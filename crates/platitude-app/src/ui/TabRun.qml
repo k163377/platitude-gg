@@ -23,14 +23,15 @@ QtObject {
         return Math.max(origin, Math.min(x, origin + Math.max(0, tabRun.view.contentWidth - tabRun.view.width)))
     }
 
-    /// Automation (`tab-edge`): how far the strip has scrolled, and whether it is at its far end — false for a strip
-    /// with nothing to scroll.
+    /// Automation (`tab-edge`): how far the strip has scrolled, and whether it stands at its far end — false for a
+    /// strip with nothing to scroll, and for one still a fraction of a pixel short of it, whose last tab is not whole
+    /// (`TabPin`).
     function offset() {
         return Math.round(tabRun.view.contentX)
     }
     function atEnd() {
         return tabRun.view.contentWidth > tabRun.view.width
-            && tabRun.view.contentX >= tabRun.view.originX + tabRun.view.contentWidth - tabRun.view.width - 1
+            && tabRun.view.contentX >= tabRun.clamp(Number.POSITIVE_INFINITY)
     }
 
     /// Calls off a travel in flight: anything else about to move the strip outranks it (two writers on `contentX` draw
