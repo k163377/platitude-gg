@@ -217,20 +217,21 @@ fn argument_for(
 
 /// The `running:` line: the verb, its argument and what it opens.
 fn announce(opts: &super::options::Options, arg: &str, repos: &[std::path::PathBuf]) {
-    let opened = repos
-        .iter()
-        .map(|r| r.display().to_string())
-        .collect::<Vec<_>>()
-        .join(", ");
+    let opened = if opts.restore {
+        "the tabs it remembers".to_string()
+    } else if repos.is_empty() {
+        "no repository".to_string()
+    } else {
+        repos
+            .iter()
+            .map(|r| r.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     println!(
-        "running: {} (arg: {}) against {}",
+        "running: {} (arg: {}) against {opened}",
         opts.verb,
         if arg.is_empty() { "-" } else { arg },
-        if opts.restore {
-            "the tabs it remembers"
-        } else {
-            &opened
-        }
     );
 }
 

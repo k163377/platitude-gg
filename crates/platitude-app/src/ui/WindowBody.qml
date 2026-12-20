@@ -51,7 +51,7 @@ Item {
     /// alone: with no tab it is null, and only that window would shrink to the band's floor. Null while the strip is
     /// starting (`blankDue`) and between a tab switch's two steps (`RepoPageStack.curPage`); the floor rises with the
     /// page that arrives (`Main.onFloorWidthChanged`).
-    /// Headless: `window-floor --restore` (`tabs=0` answers `pageW=821`; `floorW=` adds the edge, 823 on Windows).
+    /// Headless: `window-floor blank` (`floorW=` adds the window's edge to `pageW=`).
     readonly property var floorPage: mainUi.curPage !== null ? mainUi.curPage : blankPage.item
     readonly property real floorWidth:
         Math.max(topBar.floorWidth, mainUi.floorPage !== null ? mainUi.floorPage.floorWidth : 0)

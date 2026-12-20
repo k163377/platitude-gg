@@ -1123,6 +1123,7 @@ window-fill narrow-back --screen 600x700	ChangeIcon GraphRowChips GraphRowDelega
 window-fill narrow-open --screen 700x700	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody TabItemDelegate WipTallyRow
 window-fill narrow-right --screen 860x700	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody TabItemDelegate WipTallyRow
 window-floor	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
+window-floor blank	-
 window-floor --preset rebase-conflict	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpExitCard OpExitRow OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 window-floor fold	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 window-floor fold --preset rebase-conflict	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpExitCard OpExitRow OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow

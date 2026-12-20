@@ -18,6 +18,9 @@ Item {
     required property Repeater pageRepeater
     required property TopBar topBar
     required property Item mainUi
+    required property WindowShape windowShape
+    /// The blank page has stood in this run (`WindowHarness.blankStood`).
+    required property bool blankStood
 
     // _PGG_AUTO_ACT=window-fill: whether the contents reach all four edges while maximised. Numbers, because a
     // maximised app leaves no desktop beside it to show a gap against. Windowed again for the shot, as `state minimize`
@@ -463,16 +466,19 @@ Item {
             + " window=" + window.width + "x" + window.height
     }
 
-    // _PGG_AUTO_ACT=window-floor [fold|log|wip|rail] (five forms, the bare one among them). With no argument the
-    // saved shape is xtask's 320x240, under every floor (the app cannot make itself smaller than its floor); `fold` /
+    // _PGG_AUTO_ACT=window-floor [blank|fold|log|wip|rail] (six forms, the bare one among them). With no argument the
+    // saved shape is xtask's 320x240, under every floor (the app cannot make itself smaller than its floor); `blank` is
+    // the same window with no tab (the run names no repository, `verify::repos::Route::NoTab`): the floor is the blank
+    // page's, which is up as the saved shape is settled and lifts it in between (`WindowShape.applySavedWindow`) —
+    // `slop=` what that left over the size asked for, nothing here, as no frame stands around an offscreen window.
+    // `blank=` is the blank page having stood at all: under a folder on its way none does. `fold` /
     // `log` stand the window on its floor, then put the list back / open the log — the width's floor rises under a
     // window already standing on it, the height's holds still, folded or not (デザイン規約 §窓の床). `rail` folds,
     // stands on the floor and opens the log: the log comes up as far as the panes let it, over the rail's last cell
     // unless they hold it. `wip` turns the right pane to the worktree first and wants `--preset rebase-conflict`:
     // `wip=true` is the face standing with its exit card on it, `wipScrolls=` whether the card needs the scroll to be
     // reached. Only the forms that ask for it answer `wip=`; the others land on the default selection, which is the
-    // OS's. With no argument only a run handed a repository waits for it: `--restore` has no page and reports the blank
-    // page's floor (`tabs=0`).
+    // OS's.
     //
     // Related floors are read elsewhere: a band carrying a state badge by `badges`'s `bandW=`; the details pane by
     // `details-fit`'s unjudged `overH=` (`--preset edges` row 7 in a window held at the floor — a `--config-dir` whose
@@ -480,11 +486,13 @@ Item {
     //
     // The stages: the face asked for (`shaped`), the window stood on its floor (`shrunk`) and the menu read there
     // (`floored`), then the floor moved under it (`raised`, landed as `risen`); `wip` moves nothing after the menu's
-    // reading. With no argument the floor is read where it stands (`blank`).
+    // reading. With no argument, and `blank`, the floor is read where it stands (`stood`).
     WindowStage {
         id: floorActTimer
         name: "window_floor"
-        order: Harness.autoActArg === "" ? ["blank"]
+        /// The forms that read the window as it opened.
+        readonly property bool asOpened: Harness.autoActArg === "" || Harness.autoActArg === "blank"
+        order: floorActTimer.asOpened ? ["stood"]
              : Harness.autoActArg === "wip" ? ["shaped", "shrunk", "floored"]
              : ["shaped", "shrunk", "floored", "raised", "risen"]
         running: Harness.autoAct === "window-floor"
@@ -494,18 +502,17 @@ Item {
             const folds = arg === "fold" || arg === "rail"
             const logs = arg === "log" || arg === "rail"
             const floorPage = window.floorPage
-            if (op.at("start") && arg === "") {
+            if (op.at("start") && op.asOpened) {
                 // The band's marks come off the page's tree (`BandStateGroup`), so a floor read before it is an
-                // empty band's. With no repository to open (`--restore`) the floor is the blank page's.
-                if (!Awaited.all("window_floor_blank", {
+                // empty band's. `blank` has no tree to wait for.
+                if (!Awaited.all("window_floor_stood", {
                         "floorPage": floorPage !== null,
-                        "page": Harness.autoOpen === ""
-                            || PageSettled.settledUnder(window),
+                        "page": arg === "blank" || PageSettled.settledUnder(window),
                         "floor": window.width >= window.floorWidth && window.height >= window.floorHeight }))
                     return
                 // Through the report stage like the other forms: the band's floor is `bandRow.Layout.minimumWidth`,
                 // written in the layout's own pass, so a mark just put up is not in it yet.
-                op.advance("blank")
+                op.advance("stood")
                 return
             }
             if (op.at("start") || op.at("shaped")) {
@@ -569,7 +576,7 @@ Item {
                 op.advance("risen")
                 return
             }
-            // The report's reading: `blank`, `risen`, or `floored` for `wip`. The block scrolls even when not shown,
+            // The report's reading: `stood`, `risen`, or `floored` for `wip`. The block scrolls even when not shown,
             // so only `wipShown` catches a face taken away behind the run (`RepoPage.leaveWipWhenDone`).
             const terms = acts.floorLanded()
             terms["laid"] = acts.menuStood(op, terms["floor"]) && terms["floor"]
@@ -622,8 +629,7 @@ Item {
     function floorLine() {
         const floorW = Math.ceil(window.floorWidth)
         const floorH = Math.ceil(window.floorHeight)
-        const blank = Harness.autoActArg === ""
-        const floored = blank ? null : floorActTimer.witnessed("menuFloored")
+        const floored = floorActTimer.asOpened ? null : floorActTimer.witnessed("menuFloored")
         const menu = acts.menuReading()
         const held = (floored === null || floored.end <= floored.room) && menu.end <= menu.room
         return (
@@ -631,7 +637,9 @@ Item {
             "window_floor fits="
             + (window.width >= floorW && window.height >= floorH)
             // Beside `fits=`: a floor summed short passes that one, the window standing on it.
-            + " menu=" + held + " menuEnd=" + menu.end + " menuRoom=" + menu.room
+            + " menu=" + held + " blank=" + acts.blankStood
+            + " slop=" + acts.windowShape.widthSlop + "x" + acts.windowShape.heightSlop
+            + " menuEnd=" + menu.end + " menuRoom=" + menu.room
             + " floorW=" + floorW + " floorH=" + floorH
             // `floorW` is the larger of these two plus the edge's two columns (`Main.floorWidth`). Folding lowers
             // `pageW` only. Today `pageW` is the larger in every shape, on either OS, so the number of state badges
@@ -644,7 +652,7 @@ Item {
             + " edge=" + window.edgeInset
             + " w=" + window.width + " h=" + window.height
             // Where the window stood before the floor moved: one that came back up otherwise looks never let down.
-            + " from=" + (blank ? "-" : floorActTimer.witnessed("floorStoodAt"))
+            + " from=" + (floorActTimer.asOpened ? "-" : floorActTimer.witnessed("floorStoodAt"))
             // `tabs=0`: the floor was read off the blank page.
             + " tabs=" + pageRepeater.count
             + " folded=" + (window.floorPage !== null

@@ -103,11 +103,18 @@ pub(super) const TABLE: &[Verb] = &[
     // A window let past its floor frames like one held at it — the pane
     // that went past is outside the frame. `menu=` is the left menu read
     // off its own layout: a floor summed short stands the window on it
-    // and still says `fits=true`.
+    // and still says `fits=true`. `blank=` is the blank page having stood:
+    // a start that opens a folder builds none on the way, a window with no
+    // tab stands on it. `slop=` is what the window's shape took for the
+    // frame's: a lift that did not go into the size asked for would be
+    // taken off every later save.
     Verb {
         name: "window-floor",
-        when: &[],
-        plain: "window_floor fits=true menu=true",
+        when: &[(
+            Arg::Is("blank"),
+            "window_floor fits=true menu=true blank=true slop=0x0",
+        )],
+        plain: "window_floor fits=true menu=true blank=false slop=0x0",
     },
     // Which tab went: every demo tree is called `repo`, so the strip
     // photographs the same either way. `gone=` is the pressed tab's own

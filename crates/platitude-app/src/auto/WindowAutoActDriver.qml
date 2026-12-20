@@ -30,6 +30,9 @@ Item {
     property TopBar topBar
     property WindowChrome chrome
     property Item mainUi
+    property WindowShape windowShape
+    /// The blank page has stood in this run (`WindowHarness.blankStood`).
+    property bool blankStood: false
     property Item gate
     property OpenFailedDialog openFailedDialog
     property IdentityDialog identityDialog
@@ -205,6 +208,8 @@ Item {
         pageRepeater: driver.pageRepeater
         topBar: driver.topBar
         mainUi: driver.mainUi
+        windowShape: driver.windowShape
+        blankStood: driver.blankStood
     }
     WindowDialogActs {
         window: driver.window

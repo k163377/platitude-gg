@@ -42,6 +42,15 @@ Item {
     /// and a gate that closed again would take the running verb down.
     property bool beginAsked: false
     property bool begun: false
+    /// Whether the window's blank page has stood in this run (`window-floor`'s `blank=`). Noted from before the strip
+    /// starts: one built while a tab is on its way is taken down under that tab's page a turn later
+    /// (`WindowBody.blankDue`).
+    property bool blankStood: false
+    function noteBlankPage() {
+        const page = harness.window.floorPage
+        if (page !== null && page.index === -1)
+            harness.blankStood = true
+    }
     readonly property var cloneModel: harness.dialogSeat.cloneModel
     readonly property var cloneDialog: harness.dialogSeat.cloneDialog
     readonly property var settingsDialog: harness.dialogSeat.settingsDialog
@@ -51,6 +60,7 @@ Item {
     readonly property var leaveWaitDialog: harness.leaveGate.dialog
 
     Component.onCompleted: {
+        harness.noteBlankPage()
         // Only for a verb or the identity hook, which read a dialog before it opens (`WindowDialogSeat`).
         const readsFirst = Harness.autoAct !== "" || Harness.autoIdentity !== ""
         harness.dialogSeat.keepBuilt = readsFirst
@@ -101,6 +111,9 @@ Item {
                 if (paths[i] !== "")
                     harness.tabsModel.openRepositoryPath(paths[i])
             }
+        }
+        function onFloorPageChanged() {
+            harness.noteBlankPage()
         }
     }
 
@@ -371,6 +384,8 @@ Item {
             topBar: harness.topBar
             chrome: harness.chrome
             mainUi: harness.mainUi
+            windowShape: harness.windowShape
+            blankStood: harness.blankStood
             gate: harness.gate
             openFailedDialog: harness.openFailedDialog
             identityDialog: harness.identityDialog

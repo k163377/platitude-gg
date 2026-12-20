@@ -570,6 +570,8 @@ fn route_of(verb: &str, arg: &str) -> Result<Route, String> {
         // The start with no repository for the identity's question to ask
         // in.
         "identity-no-tab" => Route::NoTab,
+        // The floor of the blank page, which only a window with no tab shows.
+        "window-floor" if arg == "blank" => Route::NoTab,
         _ => Route::Presets,
     })
 }
@@ -584,4 +586,20 @@ pub(super) fn preset_is_the_default(verb: &str, arg: &str, presets: &[String]) -
             route_of(verb, arg),
             Ok(Route::Presets | Route::NamedPresets)
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::verify::options::{parse, suite_words};
+
+    /// A repository built for one of these stands beside a window that
+    /// never opens it.
+    #[test]
+    fn a_run_about_the_window_with_no_tab_builds_no_repository() {
+        for line in ["identity-no-tab", "window-floor blank"] {
+            let opts = parse(&suite_words(line)).expect("a registered line");
+            let built = super::for_run(&opts).expect("the run's repositories");
+            assert!(built.is_empty(), "{line} stands on {built:?}");
+        }
+    }
 }
