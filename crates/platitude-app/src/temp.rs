@@ -2,8 +2,9 @@
 //! inside the project the virus scanner is told to leave alone, never the
 //! system temp folder — the same folder `platitude-core`'s tests use.
 //!
-//! A git run in a folder here that holds no repository finds the checkout
-//! around it: these tests run none.
+//! The project around them is a git checkout, so git looking upward from a
+//! folder here that holds no repository would find it: the git a test runs
+//! stops that search at [`root`] (`test_git::executor`).
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;

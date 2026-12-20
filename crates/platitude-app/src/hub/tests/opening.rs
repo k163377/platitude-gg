@@ -1,11 +1,9 @@
 //! What a tab's session is opened on (`Tab::opens_at`), and what comes of it
 //! where that is another repository's folder.
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use platitude_core::{GitCommand, GitExecutor};
 use tokio::sync::Notify;
-use tokio_util::sync::CancellationToken;
 
 use super::super::testkit::bare;
 use super::super::{Hub, NOT_A_WORKTREE, TabMsg, Wake};
@@ -32,10 +30,11 @@ fn a_session_in_another_worktree_is_held_to_the_tabs_repository() {
 #[test]
 fn a_tab_opens_no_other_repository_in_its_worktrees_folder() {
     let dir = crate::temp::root().join(format!("pgg-hub-opening-{}", std::process::id()));
-    let mut hub = driven(1_250, &dir);
+    let mut hub = driven(1_250);
     let (repo, topic) = (dir.join("repo"), dir.join("topic"));
+    let runtime = hub.runtime.as_ref().expect("a runtime");
     for folder in [&repo, &topic] {
-        init(&hub, folder);
+        runtime.block_on(crate::test_git::init(&hub.executor, folder));
     }
     let id = hub.reserve_tab(topic, repo).expect("a tab");
     let answer = opening(&mut hub, id);
@@ -44,9 +43,9 @@ fn a_tab_opens_no_other_repository_in_its_worktrees_folder() {
     assert_eq!(answer, Err(NOT_A_WORKTREE));
 }
 
-/// A hub on a runtime that runs what its tabs' sessions ask, with a git kept
-/// off this machine's configuration.
-fn driven(next_tab_id: i32, dir: &Path) -> Hub {
+/// A hub on a runtime that runs what its tabs' sessions ask, with the git a
+/// test runs.
+fn driven(next_tab_id: i32) -> Hub {
     let mut hub = bare(next_tab_id);
     hub.runtime = Some(
         tokio::runtime::Builder::new_multi_thread()
@@ -55,27 +54,8 @@ fn driven(next_tab_id: i32, dir: &Path) -> Hub {
             .build()
             .expect("a runtime"),
     );
-    hub.executor = GitExecutor::new(&hub.path_git).with_env([
-        ("GIT_CONFIG_GLOBAL", dir.join("no-config").into_os_string()),
-        ("GIT_CONFIG_NOSYSTEM", "1".into()),
-        (
-            "XDG_CONFIG_HOME",
-            dir.join("no-config-home").into_os_string(),
-        ),
-    ]);
+    hub.executor = crate::test_git::executor();
     hub
-}
-
-/// A repository of its own at `folder`.
-fn init(hub: &Hub, folder: &Path) {
-    std::fs::create_dir_all(folder).expect("the repository's folder");
-    let runtime = hub.runtime.as_ref().expect("a runtime");
-    runtime
-        .block_on(hub.executor.run(
-            GitCommand::new().cwd(folder).args(["init", "-q"]),
-            &CancellationToken::new(),
-        ))
-        .expect("git init");
 }
 
 /// Opens tab `id` and waits for what its page is told of it: the folder it

@@ -27,6 +27,8 @@ mod qrc;
 mod qt_child;
 #[cfg(test)]
 mod temp;
+#[cfg(test)]
+mod test_git;
 mod urlpath;
 mod winframe;
 

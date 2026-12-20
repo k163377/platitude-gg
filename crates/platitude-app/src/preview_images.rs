@@ -747,18 +747,6 @@ mod tests {
         super::release_tab(12);
     }
 
-    /// The git the child reads with, kept off this machine's configuration.
-    fn executor(dir: &Path) -> GitExecutor {
-        GitExecutor::new(platitude_core::process::path_git()).with_env([
-            ("GIT_CONFIG_GLOBAL", dir.join("no-config").into_os_string()),
-            ("GIT_CONFIG_NOSYSTEM", "1".into()),
-            (
-                "XDG_CONFIG_HOME",
-                dir.join("no-config-home").into_os_string(),
-            ),
-        ])
-    }
-
     /// A repository at `dir/repo` holding each of `contents` as an object,
     /// and their objects, in order.
     async fn repository(
@@ -767,12 +755,8 @@ mod tests {
         contents: &[&[u8]],
     ) -> (PathBuf, Vec<Oid>) {
         let repo = dir.join("repo");
-        std::fs::create_dir_all(&repo).expect("the repository's folder");
+        crate::test_git::init(executor, &repo).await;
         let cancel = CancellationToken::new();
-        executor
-            .run(GitCommand::new().cwd(&repo).args(["init", "-q"]), &cancel)
-            .await
-            .expect("git init");
         let mut oids = Vec::new();
         for bytes in contents {
             std::fs::write(repo.join("content"), bytes).expect("the content");
@@ -800,7 +784,7 @@ mod tests {
             .enable_all()
             .build()
             .expect("a runtime");
-        let executor = executor(&dir);
+        let executor = crate::test_git::executor();
         let (repo, oids) = runtime.block_on(repository(&executor, &dir, &[&PNG]));
         let reader = PictureReader::new(
             executor,
@@ -834,7 +818,7 @@ mod tests {
             .enable_all()
             .build()
             .expect("a runtime");
-        let executor = executor(&dir);
+        let executor = crate::test_git::executor();
         let (ico, svg) = (ico(), svg());
         let (repo, oids) = runtime.block_on(repository(&executor, &dir, &[&PNG, &ico, &svg]));
         let (oid, icon, drawing) = (oids[0], oids[1], oids[2]);
