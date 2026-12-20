@@ -4,7 +4,7 @@
 use super::super::testkit::*;
 use super::super::*;
 use platitude_core::menu::Placing;
-use platitude_core::offers::Leads;
+use platitude_core::offers::{Leads, TagDeleteHeld};
 use platitude_core::remote::Owning;
 use platitude_core::worktrees::{Keeper, WorktreeEntry};
 
@@ -232,6 +232,120 @@ fn a_row_landing_on_no_branch_has_no_place_of_its_own() {
         lead(&model, "branch", "topic", "topic").placing,
         Placing::Unread
     );
+}
+
+/// What the BRANCH card reads of its upstream comes in one record
+/// (`card_of`): the reading and its commit, the upstream it is
+/// configured with, and the far side core reads off the same row. A row
+/// that is no local branch's reads nothing over there, even where a local
+/// branch carries its name.
+#[test]
+fn a_branch_card_reads_its_upstream_off_one_record() {
+    use platitude_core::offers::{BranchFar, Tracks};
+    let mut reads = local("reads", false);
+    reads.upstream = "origin/reads".into();
+    reads.upstream_oid = Some(oid("b"));
+    reads.upstream_drifted = true;
+    let mut lost = local("lost", false);
+    lost.upstream_gone = "origin/lost".into();
+    let mut list = vec![reads, lost, local("origin/reads", false)];
+    list.sort_by(|a, b| a.short.cmp(&b.short));
+    let snapshot = platitude_core::session::RefsSnapshot {
+        locals: list,
+        remote_names: vec!["origin".to_string()],
+        ..Default::default()
+    };
+    let mut model = section("branches", Source::Locals(Arc::new(snapshot)));
+    model.arrange();
+    let card = |kind: &str, name: &str| model.card_record(kind, name, String::new(), "");
+
+    assert_eq!(
+        card("branch", "reads"),
+        Some(CardRecord::Branch(BranchUpstream {
+            far: Some(BranchFar {
+                tracks: Tracks::Drifted,
+                has_remote: true,
+                ahead: 0,
+            }),
+            counterpart: "origin/reads".to_string(),
+            counterpart_oid: oid("b").to_hex(),
+            upstream: "origin/reads".to_string(),
+            upstream_here: false,
+            upstream_oid: oid("b").to_hex(),
+        }))
+    );
+    assert_eq!(
+        card("branch", "lost"),
+        Some(CardRecord::Branch(BranchUpstream {
+            far: Some(BranchFar {
+                tracks: Tracks::Gone,
+                has_remote: true,
+                ahead: 0,
+            }),
+            upstream: "origin/lost".to_string(),
+            ..BranchUpstream::default()
+        })),
+        "gone: no reading to name or lease to, an upstream to take off"
+    );
+    assert_eq!(
+        card("remote", "origin/reads"),
+        Some(CardRecord::Branch(BranchUpstream::default())),
+        "a remote branch's row, whatever local branch carries its name"
+    );
+    assert!(
+        matches!(card("tag", "reads"), Some(CardRecord::Tag(_))),
+        "a tag's row stands on its menu"
+    );
+    assert_eq!(
+        card("stash", &oid("c").to_hex()),
+        None,
+        "a row with no card"
+    );
+}
+
+/// What `GitFacts.menuOn` reads off the record a card hands it as it was
+/// read: its far side, whichever model's record it is (`CardRecord`).
+#[test]
+fn a_cards_record_is_read_as_its_far_side() {
+    use platitude_core::offers::{BranchFar, FarSide, TagFar, TagSides, Tracks};
+    let far = BranchFar {
+        tracks: Tracks::Together,
+        has_remote: true,
+        ahead: 1,
+    };
+    let upstream = BranchUpstream {
+        far: Some(far),
+        counterpart: "origin/main".to_string(),
+        counterpart_oid: oid("b").to_hex(),
+        upstream: "origin/main".to_string(),
+        upstream_here: false,
+        upstream_oid: oid("b").to_hex(),
+    };
+    let read = |map: &qtbridge::qtbridge_type_lib::QVariantMap| {
+        CardRecord::from_map(map).map(|card| card.far())
+    };
+    assert_eq!(read(&upstream.to_map()), Some(FarSide::Branch(far)));
+    assert_eq!(
+        CardRecord::from_map(&upstream.to_map()),
+        Some(CardRecord::Branch(upstream.clone())),
+        "handed back whole"
+    );
+    assert_eq!(
+        read(&BranchUpstream::default().to_map()),
+        Some(FarSide::Unread),
+        "a row that is no local branch's"
+    );
+    let tag = TagFar {
+        sides: Some(TagSides::Both),
+        push_remote: "origin".to_string(),
+        held_back: TagDeleteHeld::Drifted,
+    };
+    let menu = TagMenu {
+        reach: "origin".to_string(),
+        far: tag.clone(),
+        ..TagMenu::default()
+    };
+    assert_eq!(read(&menu.to_map()), Some(FarSide::Tag(tag)));
 }
 
 /// `undefined` is a row with no card, which reads nothing over there.
