@@ -1,10 +1,10 @@
-//! What each open menu of a tab stands under (`MenuLines`): every write out
-//! — those out as it stood fresh, and the ones asked while it is up (a row
-//! pressed in it, whose write its siblings would act on wrongly). A row
-//! waits only for a write among them that may change what it reads
-//! (`menu::Why::Running`). Of them, the ones out as it stood are kept apart:
-//! one of those settling is a wait let go, one asked since a follow
-//! ([`Moved`]).
+//! What each open menu of a tab stands under (`MenuLines`): every write
+//! out, whoever asked it — those out as it stood fresh, and the ones asked
+//! while it is up (a row pressed in it among them, whose write its siblings
+//! would act on wrongly). A row waits only for a write among them that may
+//! change what it reads (`menu::Why::Running`). Of them, the ones out as it
+//! stood are kept apart: one of those settling is a wait let go, one asked
+//! since a follow ([`Moved`]).
 //!
 //! Kept per menu, by the number each is handed as it first stands
 //! ([`MenuStands::stood`]): a menu holds that number and nothing of the

@@ -4,11 +4,11 @@ import platitude.ui
 // ---- a menu drawn off core's answer ------------------------------------
 // One stand's answer (`GitFacts.menuOn` and the other doors — core's `menu::lines`, `encode::MenuAnswer`): which rows
 // the menu and its cards have, why each is greyed, and the seat each stands in. The answer decides the menu (core's
-// `menu` module says the rule): a row is declared once, in its menu, and names its kind (`AppMenuItem.word`); this draws
-// the first level `menu` and the type's cards it carries (`AppMenu.word`) off the answer — which rows are on offer, why
-// each greys (`AppMenuItem.why`), their order, and a divider where the group changes. No row of the type writes its
-// own `offered` or `blockedReason`, and no divider stands between two of them (`cargo xtask structure`). What a press
-// sends stays the row's own.
+// `menu` module says the rule): a row is declared once, in its menu, and names its kind (`AppMenuItem.word`); this
+// draws the first level `menu` and the type's cards it carries (`AppMenu.word`) off the answer — which rows are on
+// offer, why each greys (`AppMenuItem.why`), their order, and a divider where the group changes. No row of the type
+// writes its own `offered` or `blockedReason`, and no divider stands between two of them (`cargo xtask structure`).
+// What a press sends stays the row's own.
 //
 // Drawn with every answer. A fresh stand (the shape let go — `release`) moves the rows into the answer's order and
 // parts the groups; standing again with the menu up (`again`, the shape held — `AppMenu.holdShape`) moves only what
@@ -20,15 +20,15 @@ import platitude.ui
 //
 // It also says what the menu stands under and when a standing menu stands again, one rule for every opener. **A row
 // waits only for a write out that may change what it reads** (core's `menu::decide` against each write's footprint —
-// `menu::Why::Running`): the writes out of the tab as the menu opened, and the ones asked while it is up — a row
-// pressed in it, whose write its siblings would act on wrongly —, which the tab keeps for each menu by the number it
-// hands it (`capture`, `under`, `RepoTab.standMenu`, `ops::MenuStands`). The pressed row itself keeps
-// what it said: its hold and git's answer to it stand on (`AppMenuItem.held`, `pressedWords`). It stands again when one
-// of those settles or another is asked (`outRevision`), what the rows read moved while no tree write is out (`moved`),
-// or the tree write that was out ended (`treeHeld` off, `treeLetGo`) — once a turn, as a wait where what the writes out
-// as the menu opened may change moved while a row waited, else as a follow (`settleStand`). The opener answers
-// `standAgain`: it reads what the rows stand on now and hands a new answer — or closes the menu, the thing it was
-// opened on gone.
+// `menu::Why::Running`): every write out of the tab, whoever asked it — as the menu opened or while it is up, a row
+// pressed in it among them, whose write its siblings would act on wrongly —, which the tab keeps for each menu by the
+// number it hands it (`capture`, `under`, `RepoTab.standMenu`, `ops::MenuStands`). The pressed row itself keeps
+// what it said: its hold and git's answer to it stand on (`AppMenuItem.held`, `pressedWords`). The menu stands again
+// when one of those writes settles or another is asked (`outRevision`), what the rows read moved while no tree write is
+// out (`moved`), or the tree write that was out ended (`treeHeld` off, `treeLetGo`) — once a turn, as a wait where what
+// the writes out as the menu opened may change moved while a row waited, else as a follow (`settleStand`). The opener
+// answers `standAgain`: it reads what the rows stand on now and hands a new answer — or closes the menu, the thing it
+// was opened on gone.
 //
 // A `QtObject`: the menus hold it as a property value (rules-refs/app-ui.md「Item の中に置く `QtObject` 製の部品は
 // 読み取り専用プロパティの値にする」). Nets: `tst_menulines` (the drawing), `tst_menuwait` / `tst_commitrowmenu` (the
