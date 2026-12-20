@@ -313,6 +313,39 @@ fn the_author_git_records_is_the_one_heads_is_told_from() {
     );
 }
 
+/// One read moves every face it finds moved, whichever of the others moved
+/// too: an identity names two people, and a picture assigned to an address
+/// all three share moves three.
+#[test]
+fn one_read_moves_every_face_that_moved() {
+    let face = crate::encode::avatar_code;
+    let mut tab = RepoTab::default();
+    tab.hear(vec![read(
+        person("Work Name", "work@example.com"),
+        person("Demo User", "demo@example.com"),
+    )]);
+    assert_eq!(
+        (tab.author.avatar, tab.committer.avatar),
+        (face("Work Name"), face("Demo User")),
+        "both people of the one identity read"
+    );
+
+    for person in [&mut tab.author, &mut tab.committer, &mut tab.head_author] {
+        person.shown_name = "Yuki Tanaka".to_string();
+    }
+    assert!(tab.read_faces());
+    let moved = face("Yuki Tanaka");
+    assert_eq!(
+        [
+            tab.author.avatar,
+            tab.committer.avatar,
+            tab.head_author.avatar
+        ],
+        [moved; 3]
+    );
+    assert!(!tab.read_faces(), "nothing moved since");
+}
+
 /// The second face stands for the committer an amend keeping HEAD's author
 /// records: HEAD authored as git's author now, committed by someone else,
 /// is two people as the amend records them, though nothing is offered.
