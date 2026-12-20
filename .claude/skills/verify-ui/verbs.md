@@ -22,7 +22,7 @@
 - `stash` [`named`]: ツールバーの `stash` で木ごと退避する — 詳細は `AutoActWipVerbs.qml`
 - `stash-lands --preset conflict-staged`: 作業ツリーの行に立ったまま `stash` を押した時の読み手の着地 — 詳細は `AutoActWipVerbs.qml` / `AutoActLandings.qml`
 - `stash-state ready|clean|conflicts|unborn`(4 本で 1 組。`clean` は `--preset tags` 等の綺麗な木、`conflicts` は `--preset conflict-kinds`、`unborn` は `--preset empty`): ツールバーの `stash` ボタンが木をどう読んだか — 詳細は `WindowBandActs.qml`
-- `reword <新しい subject を 1 語>`(**引数が要る**): HEAD のメッセージを書き換える — 詳細は `AutoActHistoryVerbs.qml`
+- `reword <新しい subject を 1 語>`(**引数が要る**): HEAD のメッセージを書き換える。`--preset hooked --allow-write-failure` は hook が断る側(打った語が残り、枠がまた打てる)— 詳細は `AutoActHistoryVerbs.qml`、判定は `verify/verbs/identity.rs`
 - `edit-message-focus 0 --preset co-authors`: description 枠に caret を入れた時の色(休息側の `co-authors 0` と対で読む)— 詳細は `AutoActHistoryVerbs.qml`
 - `edit-message-away`(引数・preset 不要): caret を入れてから詳細ペインの帯を押し、保存行と caret が下りること — 詳細は `AutoActHistoryVerbs.qml`
 - `cherry-pick`(引数は ref 名 / 完全な oid / `row:<n>`。下の `tip_landed` を読む)

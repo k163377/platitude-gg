@@ -17,6 +17,18 @@ AutoActPart {
     readonly property var mixedResetItem: driver.mixedResetItem
     readonly property var hardResetItem: driver.hardResetItem
 
+    /// A save answered (`reword`): `subject=` the commit the pane reads by then, `box=` / `keys=` the summary box's
+    /// words and whether it takes keys, `row=` the save row standing, `told=` the report's heading. Landed, the pane
+    /// is on the commit the save made. Turned down (`--preset hooked`: the repository's hook says no), it is on the
+    /// commit as it was, the boxes holding the typed words and writable again (`DetailsPane.settleSaving`).
+    function savedMessage() {
+        return "message_saved subject=" + detailsModel.messageSubject
+               + " box=" + detailsPane.boxSubject
+               + " keys=" + (detailsPane.editable && !detailsPane.keysHeld)
+               + " row=" + detailsPane.saveRowShown
+               + " told=" + (page.noticeCard.open ? page.noticeCard.label : "")
+    }
+
     function run(act, arg) {
         if (act === "squash" || act === "fold-first-commit") {
             // Opened first: the fold is a replay that stashes the work while it runs, and whether a graph pass
@@ -822,6 +834,7 @@ AutoActPart {
                     return true
                 })))
                     return
+                driver.reportAtCompletion(() => acts.savedMessage())
                 op.stop()
                 writeBarrier.start()
                 return

@@ -34,6 +34,26 @@ pub(super) const TABLE: &[Verb] = &[
         plain: "save_refused enabled=false tip=true \
                 why=Amending would leave the last commit empty — what is staged undoes it",
     },
+    // HEAD's message saved: the pane on the commit the save made, its boxes
+    // at rest. Turned down by the repository's own hook (`hooked`), the
+    // commit as it was and the boxes holding what was typed, taking keys
+    // again to send it anew (`keys=true row=true`). The plain row is what a
+    // save with any other words ends on.
+    Verb {
+        name: "reword",
+        when: &[
+            (
+                Arg::IsOn("reworded", "hooked"),
+                "message_saved subject=feat: add the app box=reworded keys=true row=true \
+                 told=The commit was not made",
+            ),
+            (
+                Arg::Is("reworded"),
+                "message_saved subject=reworded box=reworded keys=true row=false told=",
+            ),
+        ],
+        plain: "keys=true row=false told=",
+    },
     // The same HEAD left and opened again: `kept=true` is git's answer
     // that the amend empties still standing as the run came back — the
     // state a binding loop on the return needs (`verify::loops` reads
