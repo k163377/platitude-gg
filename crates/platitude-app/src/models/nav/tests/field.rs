@@ -265,6 +265,50 @@ fn a_tags_menu_and_note_come_off_the_readings() {
     assert_eq!(model.tag_aim_at("v-pair".into(), oid("b").to_hex()), "");
 }
 
+/// What a tag's rename here leaves over there, on the remote the question
+/// is about: the old name, on the commit the tag here stands on — read with
+/// the tag here under either name — and nothing where that remote does not
+/// carry it, whoever else does, or has it elsewhere, or where the new name
+/// is taken.
+#[test]
+fn a_renamed_tag_leaves_its_old_name_where_the_remote_has_it_on_the_same_commit() {
+    let mut model = section(
+        "tags",
+        Source::Tags(carried(
+            Vec::new(),
+            vec![
+                tag("v-both", true, true),
+                tag("v-drifted", true, true),
+                tag("v-fork", true, true),
+                tag("v-here", false, true),
+                tag("v-theirs", true, false),
+            ],
+            Vec::new(),
+            vec![
+                ("v-both", "origin", "a"),
+                ("v-drifted", "origin", "b"),
+                ("v-fork", "fork", "a"),
+                ("v-theirs", "origin", "a"),
+            ],
+        )),
+    );
+    model.arrange();
+
+    let left = |remote: &str, from: &str, to: &str| {
+        model.tag_left_on(remote.into(), from.into(), to.into())
+    };
+    let here = oid("a").to_hex();
+    assert_eq!(left("origin", "v-both", "v-new"), here, "ahead of it");
+    assert_eq!(left("origin", "v-theirs", "v-here"), here, "behind it");
+    assert_eq!(left("origin", "v-fork", "v-new"), "", "only the fork's");
+    assert_eq!(left("fork", "v-fork", "v-new"), here);
+    assert_eq!(left("origin", "v-drifted", "v-new"), "", "elsewhere there");
+    assert_eq!(left("origin", "v-here", "v-new"), "", "never sent");
+    assert_eq!(left("origin", "v-both", "v-theirs"), "", "a name taken");
+    assert_eq!(left("origin", "v-both", "v-both"), "", "no rename");
+    assert_eq!(left("", "v-both", "v-new"), "", "no remote to ask about");
+}
+
 /// Which sides a tag's name stands on — what tells the three delete rows
 /// apart, since one row of TAGS carries both (`offers::TagSides`).
 #[test]

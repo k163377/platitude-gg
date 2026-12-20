@@ -613,6 +613,20 @@ impl NavSectionModel {
         })
     }
 
+    /// The commit (hex) `remote` is left carrying the tag `from` on once the
+    /// one here is called `to`, read ahead of the rename or behind it
+    /// (`RefsSnapshot::tag_left_on`); empty where a rename leaves nothing
+    /// there to ask about, and for every section but the tags.
+    #[qslot]
+    pub(super) fn tag_left_on(&self, remote: String, from: String, to: String) -> String {
+        match &self.all {
+            Source::Tags(snapshot) => {
+                crate::encode::oid_text(snapshot.tag_left_on(&remote, &from, &to))
+            }
+            _ => String::new(),
+        }
+    }
+
     /// Whether the reading of this tag standing on `oid` (hex) stands
     /// apart from the right one (`RefsSnapshot::tag_apart_at` — `against`
     /// decides where it carries the name, else the remotes by agreeing) —

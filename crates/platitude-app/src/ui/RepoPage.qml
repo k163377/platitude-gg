@@ -1660,23 +1660,16 @@ FocusScope {
         if (!taken)
             page.noteRenameRefused(graph)
     }
-    /// The pair over there a tag's rename would carry, or undefined: the remote carrying the name too, the two names —
-    /// the tags section's answers (`NavSectionModel.tagSides`), which stop for the old name once the rename lands, so
-    /// taken before it — and the commit the bar marks, **taken before the write** (a rename never moves the object,
-    /// [`tag::rename`]): asked for the new name when the answer lands, it races the read that rebuilds the rows. Read
-    /// **only where the pair over there would change the name and nothing else**
-    /// (デザイン規約 §手元の改名の後のリモート): the remote's copy must stand where ours does, or the push and delete
-    /// would move the mark too; and the new name must be free there, or the push is refused outright.
+    /// The pair over there a tag's rename would carry, or undefined: the remote carrying the name too, the two names,
+    /// and the commit the bar marks, **taken before the write** (a rename never moves the object, [`tag::rename`]):
+    /// asked when the answer lands, it races the read that rebuilds the rows. Read **only where the pair over there
+    /// would change the name and nothing else** (デザイン規約 §手元の改名の後のリモート): that remote — not another one —
+    /// carries the old name where ours stands, or the push and delete would move the mark too; and the new name is
+    /// free, or the push is refused outright (`NavSectionModel.tagLeftOn`).
     function renameTagRemote(from, to) {
         const remote = repoTab.defaultRemote
-        if (remote === "" || from === to)
-            return undefined
-        if (tagsModel.tagSides(from) !== "both" || tagsModel.remoteTagDrift(remote, from) !== "")
-            return undefined
-        // The new name taken anywhere: here git's rename refuses first, over there the push would.
-        if (tagsModel.tagSides(to) !== "")
-            return undefined
-        return { "remote": remote, "from": from, "to": to, "oid": tagsModel.oidOfName(from) }
+        const oid = tagsModel.tagLeftOn(remote, from, to)
+        return oid === "" ? undefined : { "remote": remote, "from": from, "to": to, "oid": oid }
     }
     /// The renames' own answers in this notify (`RepoTab.renameAnswers`), each told to its own box: landed, or refused
     /// for what the box cannot fix (a half-done rename), it comes down; refused for a lock or a name taken since, it

@@ -191,6 +191,24 @@ impl RefsSnapshot {
         self.remote_tags.apart_at(short, commit, against)
     }
 
+    /// The commit `remote` is left carrying the tag `from` on once the one
+    /// here is called `to` — the pair over there a rename here leaves
+    /// behind. Read ahead of the rename, the tag here still `from`, or
+    /// behind it. `None` where renaming the pair there would change more
+    /// than the name, or could not: `remote` does not carry `from` on the
+    /// commit the tag here stands on, or the new name is somebody's already.
+    pub fn tag_left_on(&self, remote: &str, from: &str, to: &str) -> Option<Oid> {
+        let old = self.tag_named(from).filter(|tag| tag.here);
+        let here = match (old, self.tag_named(to)) {
+            (Some(tag), None) => tag,
+            (None, Some(tag)) if tag.sides() == TagSides::Here => tag,
+            _ => return None,
+        };
+        self.remote_tags
+            .commit_on(RemoteTagRef { remote, tag: from })
+            .filter(|there| *there == here.oid)
+    }
+
     /// Who the right reading of tag `short` belongs to, as the sentence of
     /// a holder apart from it names them ([`RemoteTagIndex::weighed_against`]);
     /// empty where the remotes disagree and nobody decides.
