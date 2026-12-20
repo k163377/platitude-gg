@@ -4,7 +4,9 @@
 //! press that sent it (a name box's: `drain_renames`).
 
 use super::super::*;
-use super::drain_inputs::{OURS, SOMEBODY_ELSE, answered, no_answer, reported, settle, started};
+use super::drain_inputs::{
+    OURS, SOMEBODY_ELSE, answered, commit_press, no_answer, reported, settle, started,
+};
 use super::drain_pushes::{push_pressed, pushes};
 use platitude_core::OperationKind as K;
 
@@ -628,7 +630,7 @@ fn refusals_of_different_presses_are_told_in_the_order_they_came() {
         ),
     ] {
         let mut tab = push_pressed();
-        tab.answers.asked(Some(SOMEONE), crate::ops::Asked::Commit);
+        tab.answers.asked(Some(SOMEONE), commit_press());
         tab.hear(order);
         assert_eq!(
             tab.refusals()
@@ -675,8 +677,7 @@ fn a_left_worktrees_refusal_is_told_in_its_turn() {
 fn each_press_takes_its_own_answer_and_no_others() {
     const MADE: u64 = 9;
     let mut tab = push_pressed();
-    tab.answers
-        .asked(Some(SOMEBODY_ELSE), crate::ops::Asked::Commit);
+    tab.answers.asked(Some(SOMEBODY_ELSE), commit_press());
     tab.answers.asked(
         Some(MADE),
         crate::ops::Asked::WorktreeAdd {
@@ -796,7 +797,7 @@ fn a_pop_whose_new_files_went_in_part_way_brings_its_name_back() {
 /// that finds the tree gone (`state::commit_from_fields`).
 fn editor_pressed() -> RepoTab {
     let mut tab = RepoTab::default();
-    tab.answers.asked(Some(OURS), crate::ops::Asked::Commit);
+    tab.answers.asked(Some(OURS), commit_press());
     tab
 }
 

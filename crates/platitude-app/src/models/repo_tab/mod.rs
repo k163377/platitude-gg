@@ -415,6 +415,10 @@ pub struct RepoTab {
     /// Emptied at the top of every drain, or a notify raised elsewhere
     /// would have the list read a second time.
     write_answers: Vec<WriteAnswer>,
+    /// The words of a commit of a session that went, which this notify says
+    /// landed, where the page stands in its worktree with them put back in
+    /// the boxes (`Hub::commit_landed`). Put down with it.
+    spent_draft: Option<crate::hub::Draft>,
     /// The branches presses made off remote branches that this notify says
     /// git set to track nothing (`TabMsg::NotTracking`). Put down with it.
     not_tracked: Vec<crate::encode::NotTracked>,

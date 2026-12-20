@@ -21,7 +21,7 @@ impl RepoTab {
     /// Everything else goes, and a field added to this model
     /// belongs here — it is the worktree's, or an answer the
     /// retired sink never delivers (`Hub::let_go_of_session`; of a write it
-    /// ran on, a refusal comes, and a branch's push's landing —
+    /// ran on, a refusal comes, and a landing something kept here waits on —
     /// `TabMsg::LeftAnswered`). The hub's ledgers of the session's writes go
     /// apart, after this (`hub::Tab::session_gone`); what the tab reads off
     /// them is read again here (`settling`, `busy_count`), and the copies
@@ -75,6 +75,7 @@ impl RepoTab {
         self.last_write_reworded.clear();
         self.write_watch = WriteWatch::default();
         self.write_answers = Vec::new();
+        self.spent_draft = None;
         self.not_tracked = Vec::new();
         self.rows_moved = Vec::new();
         self.stash_told = Vec::new();

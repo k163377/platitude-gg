@@ -219,6 +219,53 @@ fn a_refusal_of_a_session_the_page_left_is_told_to_it() {
     assert!(told().is_empty(), "a closed tab hears nothing");
 }
 
+/// A commit of a session the page left is told landed too, for the words its
+/// worktree's draft holds to go (`Hub::commit_landed`) — told the page as its
+/// own and not drained yet as well; another write's landing is told nobody.
+#[test]
+fn a_commit_landing_of_a_session_the_page_left_is_told_to_it() {
+    let tab = testkit::installed_tab();
+    testkit::open_installed_tab(tab);
+    let id = from_session(tab, |s| {
+        s.submit(TreeWrite::StagePaths {
+            paths: vec!["a.txt".to_string()],
+        })
+        .map(|asked| asked.id)
+    })
+    .flatten()
+    .expect("accepted");
+    let feeds = Arc::new(Feeds::default());
+    let sink = BridgeSink::new(Arc::clone(&feeds), 1, Arc::default());
+    let landed = |kind| SessionEvent::WriteFinished {
+        own_words: None,
+        id,
+        kind,
+        error: None,
+        report: None,
+        head_seq: 0,
+        reads_from: 0,
+    };
+    let told = || {
+        let words = feeds.tab.drain().into_iter();
+        words
+            .filter_map(|message| match message {
+                TabMsg::LeftAnswered { kind, error, .. } if error.is_empty() => Some(kind),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    for kind in [OperationKind::Commit, OperationKind::Stash] {
+        sink.event(landed(kind));
+    }
+    feeds.clear_queued_reads();
+    assert_eq!(told(), [OperationKind::Commit], "queued as the page's own");
+    sink.retire_reads();
+    for kind in [OperationKind::Commit, OperationKind::Stash] {
+        sink.event(landed(kind));
+    }
+    assert_eq!(told(), [OperationKind::Commit], "answered since");
+}
+
 /// A session opening over the page empties what the last one queued
 /// and tells the page, last, to read its writes out again
 /// (`Feeds::clear_queued_reads`): the word that one of them was answered

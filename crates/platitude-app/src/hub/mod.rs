@@ -66,6 +66,16 @@ pub struct Draft {
     pub amending: bool,
 }
 
+/// A draft as a tab files it (`Hub::hold_draft`).
+#[derive(Debug, Default)]
+struct FiledDraft {
+    words: Draft,
+    /// The commit these words went out with, by its write, where git had
+    /// not answered it as they were filed: its landing takes them
+    /// (`Hub::commit_landed`).
+    commit: Option<u64>,
+}
+
 struct Tab {
     /// `None` until the tab is first in front, and again after it leaves
     /// the front (`Hub::release_tab`): only a tab being shown pays for a
@@ -94,7 +104,7 @@ struct Tab {
     /// Held across a release (see [`Draft`]), one per worktree this
     /// tab has stood in: a message is about what one worktree has staged.
     /// `Hub::restand_tab` leaves the map as it is — the reader comes back.
-    drafts: HashMap<String, Draft>,
+    drafts: HashMap<String, FiledDraft>,
     /// The rows a delete has taken off the screen and the write they wait
     /// on (`ops::StandIn`). Held here, not on the page: a write still out
     /// outlives the page drawing it, and the session it was asked of.

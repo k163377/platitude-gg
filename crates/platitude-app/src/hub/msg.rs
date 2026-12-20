@@ -147,12 +147,14 @@ pub enum TabMsg {
     /// after the session took the write, it can trail the answer.
     Pressed { id: u64, asked: crate::ops::Asked },
     /// git answered a write `id` of a session the tab has left standing
-    /// elsewhere (`BridgeSink::retire_reads`) — a refusal, or a branch's
-    /// push landing (`error` empty). Handed to the press here that still
-    /// waits on it — a branch's push, whose mark is the branch's wherever
-    /// the page stands (`ops::Answers::stand_elsewhere`) —; else a refusal
-    /// is told as one nobody here pressed for (`RepoTab::left_answered`),
-    /// the reader having asked for it wherever the tab stands now.
+    /// elsewhere (`BridgeSink::retire_reads`) — a refusal, or a landing
+    /// something here waits on (`error` empty; [`told_where_left`]). Handed
+    /// to the press here that still waits on it — a branch's push, whose mark
+    /// is the branch's wherever the page stands
+    /// (`ops::Answers::stand_elsewhere`) —; else a refusal is told as one
+    /// nobody here pressed for (`RepoTab::left_answered`), the reader having
+    /// asked for it wherever the tab stands now, and a commit's landing takes
+    /// its worktree's draft (`Hub::commit_landed`).
     /// Kept when a session opening empties the feed
     /// ([`Self::outliving_its_session`]).
     LeftAnswered {
@@ -309,14 +311,24 @@ pub enum TabMsg {
     },
 }
 
+/// Whether git's answer to a write of kind `kind` is the page's to hear
+/// after it left the session that asked (`TabMsg::LeftAnswered`): every
+/// refusal, and the landings something kept past that session waits on — a
+/// branch's push, whose mark is its press's here
+/// (`ops::Answers::stand_elsewhere`), and a commit, whose words are the
+/// worktree's draft (`Hub::commit_landed`).
+#[must_use]
+pub(super) fn told_where_left(kind: OperationKind, refused: bool) -> bool {
+    refused || matches!(kind, OperationKind::Push | OperationKind::Commit)
+}
+
 impl TabMsg {
     /// What the message still says of a session that went, which the page
     /// is to hear whatever session stands next — kept when one opening
-    /// empties the tab's feed (`Feeds::clear_queued_reads`): a refusal told
-    /// as nobody's. git's refusal queued as the session's own, the page
-    /// leaving before it drained it, is told so too — and a branch's push
-    /// landing, whose mark its press here still waits on
-    /// (`ops::Answers::stand_elsewhere`).
+    /// empties the tab's feed (`Feeds::clear_queued_reads`): an answer told
+    /// as the left session's — and one queued as the session's own, the page
+    /// leaving before it drained it, where it is owed the same word
+    /// ([`told_where_left`]).
     #[must_use]
     pub fn outliving_its_session(self) -> Option<Self> {
         match self {
@@ -329,7 +341,7 @@ impl TabMsg {
                 own_words,
                 report,
                 ..
-            } if !error.is_empty() || kind == OperationKind::Push => Some(Self::LeftAnswered {
+            } if told_where_left(kind, !error.is_empty()) => Some(Self::LeftAnswered {
                 id,
                 kind,
                 error,

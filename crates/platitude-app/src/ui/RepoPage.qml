@@ -582,14 +582,26 @@ FocusScope {
         if (!answer)
             return
         const landed = answer.landed
-        if (landed) {
-            page.clearCommitEditor()
-            wipPane.setAmendChecked(false)
-            page.amending = false
-        }
+        if (landed)
+            page.emptyCommitEditor()
         // A rejected commit keeps its text (it cannot be read back off disk); its refusal is told in its turn
         // (`tellRefusals`).
         page.commitAnswered(landed)
+    }
+    /// A commit sent before the tab's session changed under this page landed (`RepoTab.spentDraft`, undefined for none):
+    /// its words, put back with the worktree's draft (`restoreDraft`), go as they would have gone here — unless typed
+    /// over since, the next commit's then.
+    function absorbSpentDraft() {
+        const spent = repoTab.spentDraft()
+        if (spent && wipPane.subjectText === spent.subject && wipPane.bodyText === spent.body
+                && page.amending === spent.amending)
+            page.emptyCommitEditor()
+    }
+    /// The boxes and the amend tick, as a commit that landed leaves them.
+    function emptyCommitEditor() {
+        page.clearCommitEditor()
+        wipPane.setAmendChecked(false)
+        page.amending = false
     }
     /// The answer to a worktree a menu asked for — its own answer, with the folder it was for
     /// (`RepoTab.worktreeAnswer`, undefined for none).
@@ -2554,6 +2566,7 @@ FocusScope {
         page.tellRefusals()
         page.absorbPopLabel()
         page.absorbCommitAnswer()
+        page.absorbSpentDraft()
         page.absorbWorktreeAnswer()
         page.absorbWorktreeMove()
         page.absorbRenameAnswers()
@@ -3551,7 +3564,8 @@ FocusScope {
         page.owedDetails = detailsModel.loading
         // Every answer still awaited was that session's and will not come here (`Hub::let_go_of_session`): the presses'
         // waits go with the tab's, but for a branch's push, whose answer the session left still gives
-        // (`ops::Answers::stand_elsewhere`, `TabMsg::LeftAnswered`). The landings go too: they are about the tree left.
+        // (`ops::Answers::stand_elsewhere`, `TabMsg::LeftAnswered`) — as it does a commit's landing, for the draft filed
+        // above (`Hub::commit_landed`). The landings go too: they are about the tree left.
         page.wantHeadMessage = false
         page.moveLanding = ""
         page.pendingHeadSelect = false

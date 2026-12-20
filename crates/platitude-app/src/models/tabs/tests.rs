@@ -154,7 +154,7 @@ fn reopening_gives_the_tab_in_front_a_session_of_its_own_where_it_stands() {
         subject: "half a message".into(),
         ..Draft::default()
     };
-    Hub::with(|hub| hub.hold_draft(front, typed.clone()));
+    Hub::with(|hub| hub.hold_draft(front, typed.clone(), None));
     let session = |tab| from_session(tab, Arc::clone);
     let before = session(front).expect("a session");
 

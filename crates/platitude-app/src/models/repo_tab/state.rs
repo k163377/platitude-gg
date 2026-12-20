@@ -98,6 +98,7 @@ impl Default for RepoTab {
             paced_worktrees: Vec::new(),
             write_watch: crate::models::repo_tab::WriteWatch::default(),
             write_answers: Vec::new(),
+            spent_draft: None,
             not_tracked: Vec::new(),
             rows_moved: Vec::new(),
             stash_told: Vec::new(),
@@ -641,8 +642,13 @@ impl RepoTab {
         amend: bool,
         reset_author: bool,
     ) {
+        let press = crate::ops::Asked::Commit {
+            subject: subject.clone(),
+            body: body.clone(),
+            amending: amend,
+        };
         if self.staging_turns_away("commit") {
-            self.answers.asked(None, crate::ops::Asked::Commit);
+            self.answers.asked(None, press);
             return;
         }
         let message = platitude_core::commit::join_message(&subject, &body);
@@ -664,7 +670,7 @@ impl RepoTab {
                 head,
             },
         );
-        self.answers.asked(asked, crate::ops::Asked::Commit);
+        self.answers.asked(asked, press);
     }
 
     /// The details pane's save of a commit's message: HEAD is amended,
@@ -716,15 +722,18 @@ impl RepoTab {
         self.with_session(|s| s.watch_amend(on));
     }
 
-    /// Behind `holdDraft`: hands the commit editor's words to the hub.
+    /// Behind `holdDraft`: hands the commit editor's words to the hub, under
+    /// the commit this tab still waits on where they are the ones it went
+    /// out with.
     pub(super) fn keep_draft(&self, subject: String, body: String, amending: bool) {
         let id = self.tab_id;
+        let commit = self.answers.commit_of(&subject, &body, amending);
         let draft = crate::hub::Draft {
             subject,
             body,
             amending,
         };
-        Hub::with(|hub| hub.hold_draft(id, draft));
+        Hub::with(|hub| hub.hold_draft(id, draft, commit));
     }
 
     /// The words the hub holds for this tab: empty where it holds none, or

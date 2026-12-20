@@ -24,6 +24,7 @@ impl RepoTab {
         // The last notify's answers are over: an answer read a second time
         // sequences the screen twice off one answer.
         self.write_answers.clear();
+        self.spent_draft = None;
         self.not_tracked.clear();
         self.rows_moved.clear();
         self.stash_told.clear();
@@ -644,7 +645,9 @@ impl RepoTab {
     /// delete took off come back with it (`ops::StandIn`). Counted in
     /// `write_seq`; its count went with that session, and it leaves the
     /// writes out at the read made for it ([`Self::read_for_heard`]). A
-    /// landing no press here waits on says nothing.
+    /// commit's landing takes the draft holding its words, and the boxes'
+    /// where this page has them (`spent_draft`). A landing nothing here
+    /// waits on says nothing.
     pub(super) fn left_answered(
         &mut self,
         id: u64,
@@ -653,11 +656,15 @@ impl RepoTab {
         report: Option<platitude_core::WriteReport>,
     ) {
         let failed = !error.is_empty();
-        if !failed && !self.answers.waits_on(id) {
-            return;
-        }
         if failed {
             self.delete_answered(id, failed, 0);
+        } else {
+            let tab_id = self.tab_id;
+            let spent = Hub::with(|hub| hub.commit_landed(tab_id, id)).flatten();
+            if spent.is_none() && !self.answers.waits_on(id) {
+                return;
+            }
+            self.spent_draft = spent.or(self.spent_draft.take());
         }
         self.write_seq += 1;
         let reported = report.is_some();

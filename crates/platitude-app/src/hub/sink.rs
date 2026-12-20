@@ -96,15 +96,15 @@ impl BridgeSink {
     /// branch's push, or as one nobody pressed for, told as any refusal — for
     /// the reader asked for it and is to hear how it ended, wherever the tab
     /// stands. A landing says nothing on the page — what it left is the
-    /// worktree left's —; a branch's push landing is told all the same, for
-    /// its press here to put the branch's mark down. Retired whole as its
+    /// worktree left's —; the ones something here waits on are told all the
+    /// same (`msg::told_where_left`). Retired whole as its
     /// tab left the front (`retire`), the answer waits in the tab's feed for
     /// the page that stands for it when it comes back (kept as a session
     /// opens: `TabMsg::outliving_its_session`); a closed tab's (`close`)
     /// tells nothing.
     fn owes_left_answer(&self, kind: OperationKind, refused: bool) -> bool {
         !self.closed.load(std::sync::atomic::Ordering::SeqCst)
-            && (refused || kind == OperationKind::Push)
+            && super::msg::told_where_left(kind, refused)
     }
 
     /// Whether `event` still goes through: everything until retired; after

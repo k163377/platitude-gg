@@ -544,12 +544,34 @@ impl Hub {
 
     /// Files a tab's commit editor words under the worktree it stands in (see
     /// [`Draft`]). An empty draft is filed too — otherwise a cleared
-    /// message would come back.
-    pub fn hold_draft(&mut self, id: i32, draft: Draft) {
+    /// message would come back. `commit` is the commit still out with these
+    /// words, by its write ([`Self::commit_landed`]); none, they are still
+    /// the words of the one they were filed under last, where they are the
+    /// same — put back while a session that went was at it, and left as they
+    /// were.
+    pub fn hold_draft(&mut self, id: i32, draft: Draft, commit: Option<u64>) {
         if let Some(tab) = self.tabs.get_mut(&id) {
             let worktree = tab.path.to_string_lossy().into_owned();
-            tab.drafts.insert(worktree, draft);
+            let filed = tab.drafts.entry(worktree).or_default();
+            let untouched = filed.words == draft;
+            filed.commit = commit.or(filed.commit.filter(|_| untouched));
+            filed.words = draft;
         }
+    }
+
+    /// The commit under `write`, asked of a session that went, landed
+    /// (`TabMsg::LeftAnswered`): its words are committed, and the draft
+    /// holding them goes, whichever worktree it is filed under. Answers them
+    /// where the tab stands in that worktree, its page having them in the
+    /// boxes.
+    pub fn commit_landed(&mut self, id: i32, write: u64) -> Option<Draft> {
+        let tab = self.tabs.get_mut(&id)?;
+        let standing = tab.path.to_string_lossy();
+        let (worktree, filed) = tab
+            .drafts
+            .extract_if(|_, filed| filed.commit == Some(write))
+            .next()?;
+        (worktree == standing).then_some(filed.words)
     }
 
     /// Files what was typed in the worktree a tab stands in under `to`: the
@@ -572,7 +594,7 @@ impl Hub {
         self.tabs
             .get(&id)
             .and_then(|tab| tab.drafts.get(tab.path.to_string_lossy().as_ref()))
-            .cloned()
+            .map(|filed| filed.words.clone())
             .unwrap_or_default()
     }
 

@@ -459,6 +459,15 @@ impl RepoTab {
         Optional::new(self.answer_as(Answer::commit))
     }
 
+    /// The words of a commit sent before the tab's session changed under the
+    /// page, which landed in this notify, or `undefined`: put back with the
+    /// worktree's draft, the boxes hold them still
+    /// (`RepoPage.absorbSpentDraft`).
+    #[qslot]
+    fn spent_draft(&self) -> Optional<crate::hub::Draft> {
+        Optional::new(self.spent_draft.clone())
+    }
+
     /// …the branches' pushes — the toolbar's, a branch row's, the
     /// question's —, every one this notify carried, in the order they came,
     /// each with the branch it was sent for.

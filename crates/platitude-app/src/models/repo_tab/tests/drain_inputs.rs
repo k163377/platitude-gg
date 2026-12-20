@@ -17,6 +17,15 @@ pub(super) fn standing_on(branch: &str) -> platitude_core::offers::TreeStanding 
 pub(super) const OURS: u64 = 7;
 pub(super) const SOMEBODY_ELSE: u64 = 8;
 
+/// The editor's commit, pressed with a summary alone.
+pub(super) fn commit_press() -> crate::ops::Asked {
+    crate::ops::Asked::Commit {
+        subject: "feat: the press".into(),
+        body: String::new(),
+        amending: false,
+    }
+}
+
 /// One answer as the bridge carries it.
 pub(super) fn reported(
     id: u64,

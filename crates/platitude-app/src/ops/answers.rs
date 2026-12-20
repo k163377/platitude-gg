@@ -36,8 +36,14 @@
 /// One press waiting for its own answer, with what it keeps until then.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Asked {
-    /// The editor's commit, which may take every uncommitted change away.
-    Commit,
+    /// The editor's commit, which may take every uncommitted change away,
+    /// and the words it went out with: what the page leaving before the
+    /// answer files as them ([`Answers::commit_of`]).
+    Commit {
+        subject: String,
+        body: String,
+        amending: bool,
+    },
     /// A stash push, which may as well.
     Stash,
     /// A branch's push — the toolbar's or a branch row's, the leased
@@ -198,7 +204,7 @@ impl Asked {
     #[must_use]
     pub fn kind(&self) -> Kind {
         match self {
-            Self::Commit => Kind::Commit,
+            Self::Commit { .. } => Kind::Commit,
             Self::Stash => Kind::Stash,
             Self::Push { .. } => Kind::Push,
             Self::BranchDelete { .. } => Kind::BranchDelete,
@@ -255,7 +261,7 @@ impl Asked {
     pub(super) fn name_box(&self) -> Option<NameBox> {
         match self {
             Self::WorktreeMove { at, .. } | Self::Rename { at, .. } => Some(*at),
-            Self::Commit
+            Self::Commit { .. }
             | Self::Stash
             | Self::Push { .. }
             | Self::BranchDelete { .. }
@@ -376,7 +382,7 @@ impl Answers {
         let (_, asked) = self.out.remove(found);
         match &asked {
             // Only a landed answer claims the tree: a refusal took nothing.
-            Asked::Commit | Asked::Stash => {
+            Asked::Commit { .. } | Asked::Stash => {
                 let kind = asked.kind();
                 self.landings.retain(|landing| landing.kind != kind);
                 if !outcome.failed {
@@ -445,6 +451,22 @@ impl Answers {
             out: pushes,
             ..Self::default()
         };
+    }
+
+    /// The editor's commit still waiting for its answer, by its write, where
+    /// `subject`, `body` and `amending` are what it went out with — `None`
+    /// with words typed since.
+    #[must_use]
+    pub fn commit_of(&self, subject: &str, body: &str, amending: bool) -> Option<u64> {
+        let words = Asked::Commit {
+            subject: subject.to_string(),
+            body: body.to_string(),
+            amending,
+        };
+        self.out
+            .iter()
+            .find(|(_, asked)| *asked == words)
+            .map(|(id, _)| *id)
     }
 
     /// Whether a press here still waits on the write `id`'s answer.

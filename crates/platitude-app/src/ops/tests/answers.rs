@@ -23,6 +23,15 @@ const AFTERWARDS: u64 = 42;
 const EMPTIED: bool = true;
 const STILL_DIRTY: bool = false;
 
+/// The editor's commit, pressed with a summary alone.
+fn commit() -> Asked {
+    Asked::Commit {
+        subject: "fix: the parser".into(),
+        body: String::new(),
+        amending: false,
+    }
+}
+
 fn landed() -> Outcome {
     Outcome {
         failed: false,
@@ -297,7 +306,7 @@ fn a_press_the_queue_took_nothing_for_leaves_the_last_landing() {
 // the first one's answer is still its own, and empties the editor.
 #[test]
 fn a_press_the_queue_took_nothing_for_leaves_the_one_out_waiting() {
-    for asked in [Asked::Commit, Asked::Stash] {
+    for asked in [commit(), Asked::Stash] {
         let mut out = pressed(asked.clone());
         out.asked(None, asked.clone());
         assert_eq!(
@@ -308,11 +317,27 @@ fn a_press_the_queue_took_nothing_for_leaves_the_one_out_waiting() {
     }
 }
 
+/// The commit out is named by the words it went out with, until its answer.
+#[test]
+fn a_commit_is_known_by_its_words_until_its_answer() {
+    let mut out = pressed(commit());
+    assert_eq!(out.commit_of("fix: the parser", "", false), Some(OURS));
+    for (subject, body, amending) in [
+        ("fix: the lexer", "", false),
+        ("fix: the parser", "Why.", false),
+        ("fix: the parser", "", true),
+    ] {
+        assert_eq!(out.commit_of(subject, body, amending), None);
+    }
+    out.answered(OURS, landed());
+    assert_eq!(out.commit_of("fix: the parser", "", false), None);
+}
+
 /// The commit's landing and the stash's are each their own press's.
 #[test]
 fn the_commit_and_the_stash_land_apart() {
     let mut out = stashed();
-    out.asked(Some(SOMEBODY_ELSE), Asked::Commit);
+    out.asked(Some(SOMEBODY_ELSE), commit());
     assert!(
         out.landing(Kind::Stash),
         "a commit asked takes the stash's landing nowhere"

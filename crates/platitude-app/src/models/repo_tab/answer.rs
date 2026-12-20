@@ -140,7 +140,7 @@ impl Answer {
 
     /// The editor's commit's (`commitAnswer()`).
     pub(super) fn commit(answer: &WriteAnswer) -> Option<Self> {
-        matches!(answer.asked(), Some(Asked::Commit)).then(|| Self::of(answer))
+        matches!(answer.asked(), Some(Asked::Commit { .. })).then(|| Self::of(answer))
     }
 
     /// A refusal the page tells, whoever's it is (`refusals()`).
