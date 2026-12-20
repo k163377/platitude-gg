@@ -186,6 +186,8 @@ Item {
         }
 
         function init() {
+            // A count gone under the focus asks nothing of Qt that it refuses (`ActionButton.countedInFocus`).
+            failOnWarning(/Cannot set activeFocusOnTab/)
             drive.settle()
             drive.letUp()
             drive.holdPresses = root.presses
@@ -456,6 +458,22 @@ Item {
             keyClickSpace(root.presses)
             compare(holds.count, 1)
             compare(clicks.count, 0)
+        }
+
+        /// A button whose count goes while it holds the keyboard is out of the tab order once the focus leaves it
+        /// (デザイン規約 §回数押し): Qt takes no item in focus out of the order, and a value it refused stands.
+        function test_a_button_left_plain_under_the_focus_leaves_the_tab_order() {
+            button.forceActiveFocus()
+            verify(button.activeFocusOnTab, "counted, it is a stop")
+            button.holdPresses = 0
+            elsewhere.forceActiveFocus()
+            verify(!button.activeFocusOnTab, "plain, it is none")
+            button.forceActiveFocus()
+            verify(!button.activeFocusOnTab, "nor with the focus a click gives it")
+            button.holdPresses = root.presses
+            button.holdPresses = 0
+            elsewhere.forceActiveFocus()
+            verify(!button.activeFocusOnTab, "nor after a count that came and went while it held the focus")
         }
 
         /// Presses dropped because their target moved under them are said, at the moment they go

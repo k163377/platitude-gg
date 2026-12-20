@@ -269,7 +269,16 @@ HoverToolButton {
     // A press-less click — the one Qt's key gives — runs only on a live, plain button (`onClicked`).
     pressRuns: actionBtn.live && actionBtn.holdPresses <= 0
     // Only confirmed buttons join the tab order (デザイン規約 §回数押し).
-    activeFocusOnTab: actionBtn.holdPresses > 0
+    activeFocusOnTab: actionBtn.holdPresses > 0 || actionBtn.countedInFocus
+    /// The button has been counted while holding the focus it holds now. One left plain there stays a stop until the
+    /// focus goes: Qt refuses to take the item in focus out of the tab order and warns, and the refused value would
+    /// stand from then on. Not `activeFocus` itself: a click gives a plain button the focus too, and Tab from there
+    /// starts at the window's first stop.
+    property bool countedInFocus: false
+    function noteCountInFocus() {
+        actionBtn.countedInFocus = actionBtn.activeFocus && (actionBtn.countedInFocus || actionBtn.holdPresses > 0)
+    }
+    onHoldPressesChanged: actionBtn.noteCountInFocus()
     // A phrase is named whole, in the order the label draws it (`ActionButtonLabel`'s phrase row): `words` alone is
     // its middle ("files to"). The faces after `by` have no words to say.
     Accessible.name: actionBtn.phraseHead === "" ? actionBtn.words
@@ -339,8 +348,12 @@ HoverToolButton {
         if (actionBtn.live)
             holdDrive.releaseKey(event)
     }
-    // Keys counted elsewhere are another gesture: the focus moved away drops them (`HoldDriver.focusLost`).
-    onActiveFocusChanged: if (!actionBtn.activeFocus) holdDrive.focusLost()
+    onActiveFocusChanged: {
+        actionBtn.noteCountInFocus()
+        // Keys counted elsewhere are another gesture: the focus moved away drops them (`HoldDriver.focusLost`).
+        if (!actionBtn.activeFocus)
+            holdDrive.focusLost()
+    }
     // The work goes out at the last press; the full fill waits on it past the floor, and the ring takes over from
     // there. An answer that takes the button away is given at the floor's end (`landed`).
     readonly property HoldDriver holdDrive: HoldDriver {
