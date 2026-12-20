@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::support::exec::{env, logged};
-use crate::support::held_worktree::listed_path;
+use crate::support::held_worktree::{another_repository_in, listed_path};
 use crate::support::remote::origin_and_clone;
 use crate::support::{TestRepo, in_each_store};
 use platitude_core::report::ReportKind;
@@ -273,10 +273,8 @@ async fn a_slow_checkout_says_nothing_before_a_refusal() {
 async fn an_operation_of_another_repository_in_a_worktrees_folder_is_not_listed() {
     let (mut repo, _tip) = two_commits();
     let turned = beside(&repo, "turned");
-    let at = turned.to_string_lossy();
-    repo.git(&["worktree", "add", "--detach", &at]);
-    std::fs::remove_dir_all(&turned).expect("the worktree's folder is cleared");
-    repo.git(&["init", "-q", &at]);
+    repo.git(&["worktree", "add", "--detach", &turned.to_string_lossy()]);
+    another_repository_in(&mut repo, &turned);
     std::fs::write(turned.join(".git/BISECT_LOG"), "").expect("a bisect stands there");
     std::fs::write(turned.join(".git/BISECT_START"), "main\n").expect("begun on main");
     let (exec, cancel) = env();

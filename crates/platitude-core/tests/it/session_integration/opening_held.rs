@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use platitude_core::GitError;
 use platitude_core::session::{OpenAt, RepoSession, RuleBook, SessionEvent};
 
+use crate::support::held_worktree::another_repository_in;
 use crate::support::session::{CaptureSink, TestSession};
 use crate::support::{TestRepo, exec};
 
@@ -66,8 +67,7 @@ async fn a_folder_that_is_no_worktree_of_the_repository_any_more_is_not_opened()
     let mut repo = one_commit();
     let home = repo.path.clone();
     let turned = linked(&mut repo, "turned");
-    std::fs::remove_dir_all(&turned).expect("the worktree's folder is cleared");
-    repo.git(&["init", "-q", &turned.to_string_lossy()]);
+    another_repository_in(&mut repo, &turned);
     assert_eq!(
         opening(&turned, &home).await,
         refused(),

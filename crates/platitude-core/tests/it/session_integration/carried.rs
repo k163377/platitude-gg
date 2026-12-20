@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use crate::support::TestRepo;
-use crate::support::held_worktree::listed_path;
+use crate::support::held_worktree::{another_repository_in, listed_path};
 use crate::support::session::{CaptureSink, opened_with, scenario};
 use crate::support::wait::bounded;
 use platitude_core::process::{Limits, Pace, Priority, Slots};
@@ -265,15 +265,6 @@ async fn a_worktree_gone_clean_is_handed_its_empty_list() {
     bounded("the pass", pass.outcome()).await;
     assert_eq!(handed(&sink, from), [("worktree".to_string(), false)]);
     session.close_and_wait().await;
-}
-
-/// Another repository in the folder of a worktree of `repo`, its files in the
-/// worktree's place. git lists the entry as before: it asks only whether a
-/// `.git` is there.
-fn another_repository_in(repo: &mut TestRepo, worktree: &std::path::Path) {
-    std::fs::remove_dir_all(worktree).expect("the worktree's folder is cleared");
-    repo.git(&["init", "-q", &worktree.to_string_lossy()]);
-    std::fs::write(worktree.join("theirs.txt"), "t\n").expect("a file of the other repository");
 }
 
 /// A worktree's folder may hold another repository by now, or its `.git` be

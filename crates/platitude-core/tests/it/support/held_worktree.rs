@@ -1,8 +1,9 @@
 //! A session beside another worktree that one of its reads is held in, for
-//! the writes that take that worktree's folder: a move, a removal. And the
-//! path git lists a worktree under.
+//! the writes that take that worktree's folder: a move, a removal. And, of any
+//! worktree's folder, the path git lists it under and another repository put
+//! in its place.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use platitude_core::details::DiffTarget;
@@ -23,6 +24,15 @@ pub fn listed_path(repo: &mut TestRepo, folder: &str) -> Option<String> {
         .filter_map(|line| line.strip_prefix("worktree "))
         .find(|path| path.ends_with(&format!("/{folder}")))
         .map(str::to_string)
+}
+
+/// Another repository in the folder of a worktree of `repo`, its files in the
+/// worktree's place. git lists the entry as before: it asks only whether a
+/// `.git` is there.
+pub fn another_repository_in(repo: &mut TestRepo, worktree: &Path) {
+    std::fs::remove_dir_all(worktree).expect("the worktree's folder is cleared");
+    repo.git(&["init", "-q", &worktree.to_string_lossy()]);
+    std::fs::write(worktree.join("theirs.txt"), "t\n").expect("a file of the other repository");
 }
 
 /// What the line of a read of a worktree's files holds, the pane's or its
