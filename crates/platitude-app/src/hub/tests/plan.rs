@@ -11,7 +11,6 @@ fn preview(from: &str) -> PlanPreview {
         from: from.to_string(),
         upstream: "base".to_string(),
         root: false,
-        range: format!("base..{from}"),
         rows: vec![PlanRow {
             oid: from.to_string(),
             subject: format!("subject of {from}"),
@@ -32,7 +31,7 @@ fn asked(feeds: &Feeds) -> Vec<String> {
             PlanMsg::Loaded { preview } => format!("loaded {}", preview.from),
             PlanMsg::Refused { from, .. } => format!("refused {from}"),
             PlanMsg::Failed { from } => format!("failed {from}"),
-            PlanMsg::Published { range, published } => format!("published {range} {published}"),
+            PlanMsg::RefsChecked { upstream, .. } => format!("refs of {upstream}"),
         })
         .collect()
 }

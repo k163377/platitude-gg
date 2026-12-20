@@ -1,5 +1,6 @@
-//! What a preview's refusal leaves behind: the name the page picks its
-//! two lines from, and the shut plan underneath it (`drain::refused`).
+//! What a preview's refusal leaves behind — the name the page picks its
+//! two lines from, and the shut plan underneath it (`drain::refused`) —
+//! and what the refs moving under an open plan bring to it.
 
 use super::super::{RebasePlanModel, refusal_kind};
 use platitude_core::rebase_plan::PlanRefusal;
@@ -48,6 +49,47 @@ fn a_refusal_for_another_click_raises_nothing() {
     };
     assert_eq!(settled.refused("deep", PlanRefusal::OffBranch), None);
     assert!(settled.active);
+}
+
+/// A plan standing on `upstream`, none of it pushed and `base` on its
+/// base.
+fn standing(upstream: &str) -> RebasePlanModel {
+    RebasePlanModel {
+        active: true,
+        onto_oid: upstream.to_string(),
+        onto_ref: "base".to_string(),
+        ..RebasePlanModel::default()
+    }
+}
+
+/// Either of the two facts moving is something to draw; the same two again
+/// are not.
+#[test]
+fn the_refs_moving_under_a_plan_reach_its_count_and_its_name() {
+    let mut model = standing("0aa1");
+    assert!(
+        model.refs_checked("0aa1", 0, "renamed".to_string()),
+        "the branch on the base changed while the count stood"
+    );
+    assert_eq!(model.onto_ref, "renamed");
+    assert!(
+        model.refs_checked("0aa1", 2, String::new()),
+        "pushed, and the branch is gone: the id is what is left to say"
+    );
+    assert_eq!((model.pushed_count, model.onto_ref.as_str()), (2, ""));
+    assert!(!model.refs_checked("0aa1", 2, String::new()));
+}
+
+#[test]
+fn an_answer_about_another_plans_refs_is_dropped() {
+    let mut model = standing("0aa1");
+    assert!(!model.refs_checked("0bb2", 2, String::new()));
+    assert_eq!((model.pushed_count, model.onto_ref.as_str()), (0, "base"));
+
+    // Put away since: what it held of the base is no plan's.
+    model.active = false;
+    assert!(!model.refs_checked("0aa1", 2, String::new()));
+    assert_eq!(model.pushed_count, 0);
 }
 
 /// The row menu's spelling of the same three is held by

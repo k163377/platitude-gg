@@ -79,21 +79,18 @@ pub struct RebasePlanModel {
     pub(super) onto_avatar_url: String,
     /// A local branch standing on the base, named in place of the id in
     /// the plan's head (`RebasePlanPane`; the id is the fallback, and the
-    /// base row's id column stands either way). Empty when none.
+    /// base row's id column stands either way). Empty when none. Read as
+    /// the plan opens (`PlanPreview::onto_ref`) and again when the refs
+    /// move (`PlanMsg::RefsChecked`).
     pub(super) onto_ref: String,
     /// The branch tip the plan was composed against (= the newest row),
     /// none while no plan with rows stands. The run pins it, and a tip
     /// that moves under the open plan closes it (`note_head`).
     pub(super) expect_head: Option<platitude_core::Oid>,
-    /// The range the plan replays, as core spelled it — what
-    /// `refreshPushed` asks the pushed count of again. Empty while no
-    /// plan stands.
-    pub(super) publish_range: String,
     /// How many of the plan's rows a remote already has (the run bar's
-    /// warning). Counted as the plan opens (`PlanPreview::published`) and
-    /// again when the refs move (`PlanMsg::Published`). The plan holds
-    /// it itself, on a read of its own (`check_plan_published`), so no
-    /// other question can take its seat.
+    /// warning), read with `onto_ref`. The plan holds it itself, on a read
+    /// of its own (`check_plan_refs`), so no other question can take its
+    /// seat.
     pub(super) pushed_count: i32,
     /// [`Self::is_dirty`] as a property, settled by every mutation — the
     /// run button binds to it, and bindings follow properties only

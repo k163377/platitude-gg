@@ -57,8 +57,8 @@ pub struct RepoSession {
     pub(super) log_run: Arc<Takeover>,
     /// The latest reads, one gate each.
     pub(super) latest: super::latest::LatestReads,
-    /// The interactive-rebase plan's reads: its rows and how much of its
-    /// range a remote has (`ask_rebase_plan`, `check_plan_published`).
+    /// The interactive-rebase plan's reads: its rows and what the refs say
+    /// about its range (`ask_rebase_plan`, `check_plan_refs`).
     pub(super) plan: super::ops_integrate::PlanReads,
     /// The write the queue is serving, from before git runs it until the
     /// reads behind its burst have published — the next write of the burst

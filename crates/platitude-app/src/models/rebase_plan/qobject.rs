@@ -112,19 +112,19 @@ impl RebasePlanModel {
         self.close();
     }
 
-    /// Asks again how many of the plan's rows a remote already has, for
-    /// refs that moved under the open plan; the answer lands on
-    /// `pushedCount`, matched by range.
+    /// Asks again what the refs say about the open plan, for refs that
+    /// moved under it: how many of its rows a remote already has
+    /// (`pushedCount`) and the branch standing on its base (`ontoRef`).
     ///
-    /// Call it on `NavSectionModel.refsMoved`, not the tick — the read is
-    /// a `rev-list`, and on the tick it would poll at the status rate.
+    /// Call it on `NavSectionModel.refsMoved`, not the tick — the read
+    /// walks the range, and on the tick it would poll at the status rate.
     #[qslot]
-    fn refresh_pushed(&mut self) {
-        if !self.active || self.publish_range.is_empty() {
+    fn refresh_refs(&mut self) {
+        if !self.active {
             return;
         }
-        let range = self.publish_range.clone();
-        crate::hub::with_session(self.tab_id, |s| s.check_plan_published(range.clone()));
+        let upstream = self.onto_oid.clone();
+        crate::hub::with_session(self.tab_id, |s| s.check_plan_refs(upstream.clone()));
     }
 
     /// The verb menu on row `row` (`RebasePlanPane`), asked as it opens and

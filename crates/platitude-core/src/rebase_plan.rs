@@ -41,19 +41,17 @@ pub struct PlanPreview {
     /// The range reaches the very first commit, so a rebase needs
     /// `--root` and there is no upstream to name.
     pub root: bool,
-    /// The range the plan replays, spelled once — the rewrite warning asks
-    /// about this string, so it cannot drift from what the rebase touches.
-    pub range: String,
-    /// How many commits of `range` a remote already has, as of this read
+    /// How many commits of the range a remote already has, as of this read
     /// (the run button's `already pushed`). Refs moving under an open plan
-    /// ask again ([`crate::session::RepoSession::check_plan_published`]).
+    /// ask again ([`crate::session::RepoSession::check_plan_refs`]).
     pub published: u32,
     pub rows: Vec<PlanRow>,
     /// The commit the rows land on, for the screen's own `onto` row.
     /// `None` when `root`.
     pub onto: Option<PlanRow>,
-    /// A local branch standing exactly on `upstream`, the name the screen
-    /// prefers to the id. Empty when none stands there, or on `root`.
+    /// A local branch standing exactly on `upstream` as of this read, the
+    /// name the screen prefers to the id. Empty when none stands there, or
+    /// on `root`; asked again with [`Self::published`].
     pub onto_ref: String,
 }
 
@@ -126,28 +124,16 @@ pub async fn preview(
     // Read with the rows: a warning arriving after the screen opened would
     // already have been pressed past. A failed count reads as 0 (logged),
     // as for a repository with no remote.
-    let published = publish::state_of(executor, workdir, &range, cancel);
-    let (onto, onto_ref, published) = if root {
-        let published = published.await;
-        (None, String::new(), published)
+    let refs = refs_around(executor, workdir, &upstream, cancel);
+    let (onto, (published, onto_ref)) = if root {
+        (None, refs.await)
     } else {
         let just_the_base = format!("{upstream}^!");
-        let (onto, named, published) = tokio::join!(
-            read_rows(executor, workdir, &just_the_base, cancel),
-            branch_at(executor, workdir, &upstream, cancel),
-            published,
-        );
-        // The name is decoration: a failed `for-each-ref` falls back to the
-        // id, as when no branch stands there
-        // (デザイン規約 §フル interactive rebase).
-        let named = named.unwrap_or_else(|error| {
-            tracing::debug!(%error, "no branch name for the plan's base; its id stands in");
-            String::new()
-        });
-        (onto?.rows.pop(), named, published)
+        let (onto, refs) = tokio::join!(read_rows(executor, workdir, &just_the_base, cancel), refs);
+        (onto?.rows.pop(), refs)
     };
     let published = match published {
-        Ok(state) => state.published(),
+        Ok(count) => count,
         Err(error) if error.is_cancelled() => return Err(error),
         Err(error) => {
             tracing::warn!(%error, "could not count what a remote has of the plan's range");
@@ -158,12 +144,42 @@ pub async fn preview(
         from: from.to_string(),
         upstream,
         root,
-        range,
         published,
         rows: read.rows,
         onto,
         onto_ref,
     })))
+}
+
+/// What the refs say about a plan onto `upstream` (empty = down to the
+/// first commit): how much of its range a remote has, and the branch
+/// standing on the base. Read as the plan opens and again when the refs
+/// move under it.
+///
+/// The name is decoration: a failed `for-each-ref` falls back to the id,
+/// as when no branch stands there (デザイン規約 §フル interactive rebase).
+pub(crate) async fn refs_around(
+    executor: &GitExecutor,
+    workdir: &Path,
+    upstream: &str,
+    cancel: &CancellationToken,
+) -> (Result<u32, GitError>, String) {
+    let root = upstream.is_empty();
+    let range = sequencer::range_arg(upstream, root);
+    let published = publish::state_of(executor, workdir, &range, cancel);
+    if root {
+        return (
+            published.await.map(|state| state.published()),
+            String::new(),
+        );
+    }
+    let (published, named) =
+        tokio::join!(published, branch_at(executor, workdir, upstream, cancel));
+    let named = named.unwrap_or_else(|error| {
+        tracing::debug!(%error, "no branch name for the plan's base; its id stands in");
+        String::new()
+    });
+    (published.map(|state| state.published()), named)
 }
 
 /// The first local branch standing exactly on `oid`, empty where none is.

@@ -64,10 +64,6 @@ impl RebasePlanModel {
                     .steps
                     .first()
                     .and_then(|s| crate::encode::oid_arg(&s.oid_hex));
-                // The range the rebase replays, spelled once by core, and
-                // its published count from the same read — so the rewrite
-                // warning counts exactly what the run touches.
-                self.publish_range = preview.range;
                 self.pushed_count = crate::encode::shown_count(preview.published);
                 let onto = preview.onto.unwrap_or_default();
                 self.onto_subject = onto.subject;
@@ -107,16 +103,36 @@ impl RebasePlanModel {
                 self.asked_from = String::new();
                 self.changed();
             }
-            // The count re-asked after the refs moved (`refreshPushed`),
-            // matched by range so an answer for a replaced plan drops.
-            PlanMsg::Published { range, published } => {
-                if !self.active || range != self.publish_range || published == self.pushed_count {
-                    return;
+            PlanMsg::RefsChecked {
+                upstream,
+                published,
+                onto_ref,
+            } => {
+                if self.refs_checked(&upstream, published, onto_ref) {
+                    self.changed();
                 }
-                self.pushed_count = published;
-                self.changed();
             }
         }
+    }
+
+    /// What the refs say about the plan, re-asked after they moved
+    /// (`refreshRefs`); matched by the base, so an answer for a replaced
+    /// plan drops. Whether anything on screen moved.
+    pub(super) fn refs_checked(
+        &mut self,
+        upstream: &str,
+        published: i32,
+        onto_ref: String,
+    ) -> bool {
+        if !self.active || upstream != self.onto_oid {
+            return false;
+        }
+        if published == self.pushed_count && onto_ref == self.onto_ref {
+            return false;
+        }
+        self.pushed_count = published;
+        self.onto_ref = onto_ref;
+        true
     }
 
     /// A refused preview: puts `loading` down and names the refusal for
@@ -165,7 +181,6 @@ impl RebasePlanModel {
         self.asked_from = String::new();
         self.selected_row = -1;
         self.head_suspect = false;
-        self.publish_range = String::new();
         self.pushed_count = 0;
         self.initial = Vec::new();
     }

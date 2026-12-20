@@ -1038,13 +1038,13 @@ FocusScope {
             detailsPane.dropDraft()
         }
     }
-    // The pushed count moves with the remote-tracking refs (fetch runs under the freeze, 規約 §フル interactive rebase),
-    // so it is asked again on `refsMoved` — the every-tick `refsSettled` would spawn a rev-list at the status rate. A
-    // branch's refusal goes with the branch on the same news.
+    // The plan's pushed count moves with the remote-tracking refs (fetch runs under the freeze, 規約 §フル interactive
+    // rebase) and the name on its base with the branches, so both are asked again on `refsMoved` — the every-tick
+    // `refsSettled` would spawn a rev-list at the status rate. A branch's refusal goes with the branch on the same news.
     Connections {
         target: branchesModel
         function onRefsMoved() {
-            planModel.refreshPushed()
+            planModel.refreshRefs()
             publishFlow.forgetUnlisted(name => branchesModel.oidOfName(name) !== "")
         }
     }

@@ -15,14 +15,14 @@ use super::*;
 static NEXT_PLAN_ASK: AtomicU64 = AtomicU64::new(1);
 
 /// The interactive-rebase plan's two reads (`session::asks`): its rows, a
-/// latest read about the commit right-clicked, and how much of its range
-/// a remote has, a follow read the refs moving asks again.
+/// latest read about the commit right-clicked, and what the refs say about
+/// its range, a follow read the refs moving asks again.
 #[derive(Default)]
 pub(super) struct PlanReads {
     pub(super) preview: Latest,
-    pub(super) published: Coalesce,
-    /// The range the last ask named — what the next run reads.
-    pub(super) range: Mutex<String>,
+    pub(super) refs: Coalesce,
+    /// The base the last ask of `refs` named — what the next run reads.
+    pub(super) refs_about: Mutex<String>,
 }
 
 /// Numbers every merge-tool ask, for the log only: a screen stuck on

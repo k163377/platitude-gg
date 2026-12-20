@@ -7,7 +7,7 @@ use crate::support::TestRepo;
 use crate::support::exec::env;
 use crate::support::integrate::conflicting_branches;
 use crate::support::remote::origin_and_clone;
-use crate::support::session::{open_unawaited, opened, poll_landed, write_result};
+use crate::support::session::{CaptureSink, open_unawaited, opened, poll_landed, write_result};
 use crate::support::wait::bounded;
 use platitude_core::session::TreeWrite;
 use platitude_core::session::{RefreshOutcome, SessionEvent};
@@ -245,11 +245,30 @@ async fn a_quiet_tick_reports_nothing_of_head() {
     session.close_and_wait().await;
 }
 
-/// Read beside the plan's rows, and again on request, echoing the range it
-/// is about.
+/// The `nth` answer about the refs around a plan onto `upstream`: the
+/// count a remote has, and the branch on the base.
+async fn plan_refs(sink: &CaptureSink, upstream: &str, nth: usize) -> (u32, String) {
+    sink.wait_for("the plan's refs", |evs| {
+        evs.iter()
+            .filter_map(|e| match e {
+                SessionEvent::PlanRefsChecked {
+                    upstream: about,
+                    published,
+                    onto_ref,
+                } if about == upstream => Some((*published, onto_ref.clone())),
+                _ => None,
+            })
+            .nth(nth)
+    })
+    .await
+}
+
+/// Read beside the plan's rows, and again on request as the refs then
+/// stand, echoing the base it is about.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_plan_opens_with_the_count_a_remote_already_has() {
+async fn a_plan_hears_what_the_refs_around_it_say_again() {
     let (_bare, mut work) = origin_and_clone();
+    work.git(&["branch", "base"]);
     let first = work.commit_file_id("b.txt", "two\n", "local one");
     work.commit_file("c.txt", "three\n", "local two");
     work.git(&["push", "origin", "main"]);
@@ -270,22 +289,44 @@ async fn a_plan_opens_with_the_count_a_remote_already_has() {
         .await;
     assert_eq!(preview.rows.len(), 3);
     assert_eq!(
-        preview.published, 2,
+        (preview.published, preview.onto_ref.as_str()),
+        (2, "base"),
         "two of the three were pushed before the last commit"
     );
 
-    session.check_plan_published(preview.range.clone());
-    let again = sink
-        .wait_for("the count asked again", |evs| {
-            evs.iter().find_map(|e| match e {
-                SessionEvent::PlanPublished { range, published } if *range == preview.range => {
-                    Some(*published)
-                }
-                _ => None,
-            })
-        })
-        .await;
-    assert_eq!(again, 2);
+    work.git(&["branch", "-m", "base", "renamed"]);
+    work.git(&["push", "origin", "main"]);
+    session.check_plan_refs(preview.upstream.clone());
+    assert_eq!(
+        plan_refs(&sink, &preview.upstream, 0).await,
+        (3, "renamed".to_string())
+    );
+
+    work.git(&["branch", "-f", "renamed", "HEAD"]);
+    session.check_plan_refs(preview.upstream.clone());
+    assert_eq!(
+        plan_refs(&sink, &preview.upstream, 1).await,
+        (3, String::new()),
+        "no branch stands on the base, so its id is what the header names"
+    );
+    session.close_and_wait().await;
+}
+
+/// A plan down to the first commit has no base to name a branch on, and
+/// its range is the whole history.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plan_with_no_base_hears_the_count_alone() {
+    let (_bare, mut work) = origin_and_clone();
+    work.commit_file("b.txt", "two\n", "local one");
+    let (sink, session) = opened(&work).await;
+    sink.opening_settled(&session).await;
+
+    session.check_plan_refs(String::new());
+    assert_eq!(
+        plan_refs(&sink, "", 0).await,
+        (1, String::new()),
+        "the remote has the first of the two commits"
+    );
     session.close_and_wait().await;
 }
 

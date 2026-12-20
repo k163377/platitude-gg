@@ -689,10 +689,15 @@ pub enum PlanMsg {
     /// The read failed (the failure itself reaches the error surface);
     /// this puts the model's waiting state down.
     Failed { from: String },
-    /// The count of the range a remote already has, asked again after the
-    /// refs moved under the open plan. Names the range, so a plan since put
+    /// What the refs say about the plan, asked again after they moved under
+    /// it: how much of its range a remote has, and the branch on its base
+    /// (empty where none stands there). Names the base, so a plan since put
     /// away drops it.
-    Published { range: String, published: i32 },
+    RefsChecked {
+        upstream: String,
+        published: i32,
+        onto_ref: String,
+    },
 }
 
 /// The diff feed: the rows, and their colours behind them (see

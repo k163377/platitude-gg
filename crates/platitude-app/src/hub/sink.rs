@@ -690,10 +690,15 @@ impl SessionSink for BridgeSink {
                     .plan
                     .push_latest(generation, PlanMsg::Failed { from });
             }
-            SessionEvent::PlanPublished { range, published } => {
-                self.feeds.plan.push(PlanMsg::Published {
-                    range,
+            SessionEvent::PlanRefsChecked {
+                upstream,
+                published,
+                onto_ref,
+            } => {
+                self.feeds.plan.push(PlanMsg::RefsChecked {
+                    upstream,
                     published: crate::encode::shown_count(published),
+                    onto_ref,
                 });
             }
             SessionEvent::HeadReachChecked { reached_elsewhere } => {

@@ -312,12 +312,14 @@ pub enum SessionEvent {
         /// delete row is one whose answer said so.
         merged: Option<bool>,
     },
-    /// Answer to [`RepoSession::check_plan_published`]: how many commits
-    /// of a plan's range a remote already has. The range is echoed back:
-    /// the asking plan may have been replaced by then.
-    PlanPublished {
-        range: String,
+    /// Answer to [`RepoSession::check_plan_refs`]: how many commits of a
+    /// plan's range a remote already has, and the branch standing on its
+    /// base (`rebase_plan::PlanPreview::onto_ref`). The base is echoed
+    /// back: the asking plan may have been replaced by then.
+    PlanRefsChecked {
+        upstream: String,
         published: u32,
+        onto_ref: String,
     },
     /// Answer to [`RepoSession::ask_rebase_plan`]: the rows the
     /// interactive-rebase screen opens over. `from` is echoed back (inside

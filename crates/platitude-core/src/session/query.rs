@@ -1,4 +1,4 @@
-//! On-demand reads answered as events: a plan's publish state,
+//! On-demand reads answered as events: what the refs say about a plan,
 //! signatures and file diffs.
 
 use tokio::task::JoinError;
@@ -53,45 +53,49 @@ impl ColourSource {
 }
 
 impl RepoSession {
-    /// Asks again how many commits of a plan's range a remote already has
-    /// (`rebase_plan::PlanPreview::published`), after the refs moved under
-    /// the open plan. The answer names the range, so a plan since put away
-    /// drops it.
+    /// Asks again what the refs say about the plan onto `upstream`
+    /// (`rebase_plan::PlanPreview::upstream`, empty on `root`) — how much of
+    /// its range a remote has, and the branch on its base — after they
+    /// moved under the open plan. The answer names the base, so a plan
+    /// since put away drops it.
     ///
     /// A plan's range starts from HEAD, which has commits, so there is no
     /// unborn case to keep off git here.
     ///
     /// A follow read (`session::asks`): asked while one is out, it is
-    /// owed to that one and read again after it on the range asked last,
-    /// so an older count never lands after a newer one.
-    pub fn check_plan_published(self: &Arc<Self>, range: String) {
-        *relock(&self.plan.range) = range;
-        let Some(turn) = self.plan.published.ask() else {
+    /// owed to that one and read again after it on the base asked last,
+    /// so an older answer never lands after a newer one.
+    pub fn check_plan_refs(self: &Arc<Self>, upstream: String) {
+        *relock(&self.plan.refs_about) = upstream;
+        let Some(turn) = self.plan.refs.ask() else {
             return;
         };
         let s = Arc::clone(self);
         self.runtime
-            .spawn(async move { s.plan_published_on_turn(turn).await });
+            .spawn(async move { s.plan_refs_on_turn(turn).await });
     }
 
-    async fn plan_published_on_turn(self: Arc<Self>, mut turn: Turn) {
+    async fn plan_refs_on_turn(self: Arc<Self>, mut turn: Turn) {
         loop {
-            self.plan.published.take_owed();
-            let range = relock(&self.plan.range).clone();
+            self.plan.refs.take_owed();
+            let upstream = relock(&self.plan.refs_about).clone();
             if let Some(workdir) = self.workdir() {
                 let cancel = self.root_cancel.clone();
-                match publish::state_of(&self.executor, &workdir, &range, &cancel).await {
-                    Ok(state) => {
+                let (published, onto_ref) =
+                    rebase_plan::refs_around(&self.executor, &workdir, &upstream, &cancel).await;
+                match published {
+                    Ok(published) => {
                         self.read_well("publish");
-                        self.sink.event(SessionEvent::PlanPublished {
-                            range,
-                            published: state.published(),
+                        self.sink.event(SessionEvent::PlanRefsChecked {
+                            upstream,
+                            published,
+                            onto_ref,
                         });
                     }
                     Err(e) => self.fail_unasked("publish", e),
                 }
             }
-            match self.plan.published.end(turn) {
+            match self.plan.refs.end(turn) {
                 Some(next) => turn = next,
                 None => return,
             }
