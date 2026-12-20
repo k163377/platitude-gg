@@ -327,33 +327,50 @@ async fn ended_off_its_branch(
 }
 
 /// The branch a replay git ran to its end could not move: every step of
-/// the todo done, and the branch the rebase began on (`head-name`) no
-/// longer on the tip it began from (`orig-head`). A commit landed on it
-/// while git replayed, after git read the tip, and git's last step — the
-/// branch moved onto the replay by compare-and-swap — failed (exit 1,
-/// `cannot lock ref … is at <landed> but expected <orig-head>`, measured
-/// on 2.55 with either ref backend), leaving the rebase standing and HEAD
-/// detached on the replay. `--continue` fails the same way for good, and
-/// `--abort` puts the branch back on `orig-head`, dropping what landed.
+/// the todo done, and the branch off the tip the replay began from
+/// ([`moved_from_under`]). git's last step — the branch moved onto the
+/// replay by compare-and-swap — failed (exit 1, `cannot lock ref … is at
+/// <landed> but expected <orig-head>`, measured on 2.55 with either ref
+/// backend), leaving the rebase standing and HEAD detached on the replay,
+/// where `--continue` fails the same way for good.
 ///
-/// Read off the state folder, the branch with one `rev-parse`. `None` for
-/// any other end — a stop over a step still to do among them — and where
-/// a read fails: the rebase is then left as git left it.
+/// `None` for any other end — a stop over a step still to do among them —
+/// and where a read fails: the rebase is then left as git left it.
 async fn finished_off_its_branch(
+    executor: &GitExecutor,
+    repo: &RepoInfo,
+    cancel: &CancellationToken,
+) -> Option<String> {
+    let todo = repo.git_dir.join(STATE_DIR).join("git-rebase-todo");
+    let finished = std::fs::read_to_string(todo)
+        .ok()?
+        .lines()
+        .map(str::trim)
+        .all(|line| line.is_empty() || line.starts_with('#'));
+    if !finished {
+        return None;
+    }
+    moved_from_under(executor, repo, cancel).await
+}
+
+/// The branch the standing replay began on (`head-name`), where it is no
+/// longer on the tip the replay began from (`orig-head`): a commit landed on
+/// it while git replayed, after git read the tip. `--abort` compares nothing
+/// and puts the branch back on `orig-head`, dropping what landed.
+///
+/// Read off the state folder, the branch with one `rev-parse`. `None` where
+/// the branch is on that tip or gone, for a replay begun on no branch, and
+/// where a read fails.
+async fn moved_from_under(
     executor: &GitExecutor,
     repo: &RepoInfo,
     cancel: &CancellationToken,
 ) -> Option<String> {
     let state = repo.git_dir.join(STATE_DIR);
     let read = |name: &str| std::fs::read_to_string(state.join(name)).ok();
-    let todo = read("git-rebase-todo")?;
-    let finished = todo
-        .lines()
-        .map(str::trim)
-        .all(|line| line.is_empty() || line.starts_with('#'));
     let branch = read("head-name")?.trim().to_string();
     let began = Oid::from_hex_str(read("orig-head")?.trim()).ok()?;
-    if !finished || !branch.starts_with("refs/heads/") {
+    if !branch.starts_with("refs/heads/") {
         return None;
     }
     let cmd = GitCommand::new()
@@ -369,8 +386,8 @@ async fn finished_off_its_branch(
     (now != began).then_some(branch)
 }
 
-/// Ends a replay [`finished_off_its_branch`] found, the branch where it
-/// is: `rebase --quit` takes the state folder and leaves HEAD, the index
+/// Ends a replay whose branch moved ([`moved_from_under`]), the branch where
+/// it is: `rebase --quit` takes the state folder and leaves HEAD, the index
 /// and the tree on the replay, then `switch` puts HEAD back on the branch,
 /// the index and the tree with it. Nothing of the reader's is in them to
 /// carry: a dirty tree goes round the replay in a stash
@@ -404,13 +421,25 @@ async fn end_on_the_branch(
     }
 }
 
-/// Puts a replay that stopped over a refused commit back where it began.
-/// A failed abort leaves the rebase standing, which the band then shows.
+/// Puts a replay that stopped over a refused commit back where it began, or
+/// on the branch where a commit landed on it meanwhile
+/// ([`moved_from_under`], asked right before the abort). A failed abort
+/// leaves the rebase standing, which the band then shows.
+///
+/// Over a branch that moved, what the refused pick left staged goes first,
+/// as the abort would take it: `switch` turns down a tree with a pick still
+/// in it (`cannot switch branch while cherry-picking`, measured on 2.55).
+/// Not `switch --discard-changes`, which answers the same.
 async fn put_back(
     executor: &GitExecutor,
     repo: &RepoInfo,
     cancel: &CancellationToken,
 ) -> Result<(), GitError> {
+    if let Some(branch) = moved_from_under(executor, repo, cancel).await {
+        let hard = crate::branch::ResetMode::Hard;
+        crate::branch::reset(executor, &repo.workdir, "HEAD", hard, cancel).await?;
+        return end_on_the_branch(executor, repo, &branch, cancel).await;
+    }
     crate::integrate::resolve(
         executor,
         &repo.workdir,

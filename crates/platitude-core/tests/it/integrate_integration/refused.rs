@@ -1,8 +1,11 @@
-//! A rewrite something here turned down after git started it: the
-//! `pre-rebase` hook before anything moved, and a commit the replay remade
-//! that could not be signed or that a hook said no to — put back where it
-//! began. Each is a report, and the rebase's row in the log is a failure
-//! with git's words under it, where the report sends the reader.
+//! A rewrite something here turned down after git started it. Before
+//! anything moved: the `pre-rebase` hook, and another git's lock or
+//! untracked files at the first checkout. Over a commit the replay remade:
+//! one that could not be signed, that a hook said no to, or that another
+//! git's lock stopped — put back where it began, or, where a commit landed
+//! on the branch meanwhile, ended with the branch where it is. Each is a
+//! report, and the rebase's row in the log is a failure with git's words
+//! under it, where the report sends the reader.
 
 use std::sync::Arc;
 
@@ -271,6 +274,52 @@ async fn a_reword_a_commit_hook_turns_down_is_put_back_and_reported() {
         failed_row(&said).contains("subject must say why"),
         "the hook's words are under the failed row"
     );
+}
+
+/// A commit lands on the branch while git replays — here from the hook that
+/// then says no — and the replay is put back without it being taken off:
+/// `--abort` would put the branch back on the tip the replay began from. The
+/// index and the tree end up the branch's. Refused in the rebase's own
+/// process, a pick stands staged; under a reword's `exec`, it is committed.
+#[tokio::test]
+async fn a_commit_landed_before_a_refusal_stays_on_the_branch() {
+    let reword = sequencer::Edit::Reword("a subject the hook will not have\n".into());
+    for (edit, hook) in [
+        (sequencer::Edit::Drop, "prepare-commit-msg"),
+        (reword, "commit-msg"),
+    ] {
+        let (mut repo, middle) = three_commits();
+        repo.git(&["switch", "-q", "-c", "elsewhere"]);
+        let landed = repo.commit_file_id("d.txt", "landed\n", "landed");
+        repo.git(&["switch", "-q", "main"]);
+        repo.git(&["branch", "-q", "-D", "elsewhere"]);
+        let body = format!("git update-ref refs/heads/main {landed}\nexit 1\n");
+        repo.write_hook(hook, &body);
+
+        let said = Arc::new(Said::default());
+        let err = run_plan(&repo, &middle, edit, &said).await;
+        assert_eq!(
+            kind_of(&err),
+            Some(ReportKind::RewriteCommitHook),
+            "{hook}: {err}"
+        );
+        assert_eq!(current_op(&repo).await, None, "{hook}: nothing standing");
+        assert_eq!(
+            repo.git(&["symbolic-ref", "HEAD"]),
+            "refs/heads/main",
+            "{hook}"
+        );
+        assert_eq!(
+            repo.git(&["log", "--format=%s"]),
+            "landed\nlast\nmiddle\nroot",
+            "{hook}: nothing dropped, nothing rewritten"
+        );
+        assert_eq!(
+            repo.git(&["status", "--porcelain"]),
+            "",
+            "{hook}: the index and the tree are the branch's"
+        );
+    }
 }
 
 /// A user's `trace2.eventBrief` would leave the times out of git's record,

@@ -920,7 +920,7 @@ QtObject {
         case "pre-push-delete":
             return qsTr("The pre-push hook turned it down — see %1").arg(Words.commandsTitle)
         // `pre-commit`, `commit-msg`, `prepare-commit-msg` alike — and a reword's or a replayed commit's, in a
-        // rewrite put back where it began. Which hook is not said: what a hook writes is up to its author.
+        // rewrite put back. Which hook is not said: what a hook writes is up to its author.
         //: %1 is the command log's own title.
         case "commit-hook":
         case "rewrite-commit-hook":

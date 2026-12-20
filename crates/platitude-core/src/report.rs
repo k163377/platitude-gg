@@ -366,7 +366,9 @@ pub enum ReportKind {
     /// The `pre-rebase` hook here turned the rewrite down; nothing moved.
     RewritePreRebase,
     /// A commit the replay remade could not be signed. The replay is put
-    /// back where it started ([`crate::sequencer::rebase_interactive`]).
+    /// back where it started, or, where a commit landed on the branch
+    /// meanwhile, ended with the branch where it is
+    /// (`sequencer::run::put_back`).
     RewriteUnsigned,
     /// A commit hook here turned down a commit the replay remade; put back
     /// the same way.
