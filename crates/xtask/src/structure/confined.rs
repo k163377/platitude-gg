@@ -1,9 +1,10 @@
 //! Spellings that belong to one file, counted by machine. A relation the
 //! types hold — a value only one module builds — is still spelled in text
 //! somewhere (a format string, a call), and the same text written in
-//! another file builds the relation a second time, past the type. Each row
-//! names the spelling, the one file that may hold it, and what to write
-//! instead.
+//! another file builds the relation a second time, past the type. A warning
+//! a run is red for is such a text too: said in other words, no run hears
+//! it. Each row names the spelling, the one file that may hold it, and what
+//! to write instead.
 //!
 //! The product's own code only: tests (`#[cfg(test)]` items and test
 //! files, as [`super::relied_messages`] tells them) build their fixtures in
@@ -25,6 +26,13 @@ struct Confined {
 
 const CORE: &str = "crates/platitude-core/src";
 const APP: &str = "crates/platitude-app/src";
+/// The app's slots: what QML hands them is said to have named nothing by
+/// the bridge, in the words a run hears (`crate::verify::misreads`).
+const MODELS: &str = "crates/platitude-app/src/models";
+const BRIDGE: &str = "crates/platitude-app/src/encode/wire.rs";
+const UNREAD: &str = "a word or an object name QML hands over that names nothing here is said by \
+                      `encode::unread_word`, in the words a run is red for — said in others, the \
+                      press it did nothing for passes unseen";
 
 const CONFINED: &[Confined] = &[
     Confined {
@@ -51,6 +59,18 @@ const CONFINED: &[Confined] = &[
         instead: "what a press relies on is core's: a door's (`doors::Door::relies`, HEAD where the \
                   tab's worktree drew it) and a menu row's (`menu`) — the app builds no reliance, so \
                   none names HEAD or a branch by what the page passed",
+    },
+    Confined {
+        under: &[MODELS],
+        spelling: "\"unknown ",
+        owner: BRIDGE,
+        instead: UNREAD,
+    },
+    Confined {
+        under: &[MODELS],
+        spelling: "\"invalid ",
+        owner: BRIDGE,
+        instead: UNREAD,
     },
 ];
 

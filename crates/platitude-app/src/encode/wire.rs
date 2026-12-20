@@ -556,6 +556,15 @@ pub(crate) fn oid_arg(hex: &str) -> Option<platitude_core::Oid> {
     pinned_oid(hex).ok().flatten()
 }
 
+/// A word or an object name a `#[qslot]` was handed that names nothing on
+/// this side — a caller's bug, and the slot does nothing with it: said in
+/// the words a record that does not read is, since the press leaves a run
+/// no other trace of it (`cargo xtask verify-ui`'s `verify::misreads`).
+/// `what` is what it was to name (`a reset mode`).
+pub(crate) fn unread_word(what: &str, word: &str) {
+    tracing::warn!(word, "{what} handed back from QML did not read");
+}
+
 /// The branch tip and the commit a `Move <branch> to <remote branch>?` question showed
 /// (`moveAskTip` / `moveAskOnto`), as answered; none where either is no
 /// object — before any question.

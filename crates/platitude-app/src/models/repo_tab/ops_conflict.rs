@@ -69,7 +69,7 @@ impl RepoTab {
             "skip" => Continuation::Skip,
             "quit" => Continuation::Quit,
             other => {
-                tracing::warn!(how = other, "unknown continuation");
+                crate::encode::unread_word("a way out of the stopped operation", other);
                 return;
             }
         };
@@ -96,7 +96,7 @@ impl RepoTab {
             "ours" => Side::Ours,
             "theirs" => Side::Theirs,
             other => {
-                tracing::warn!(side = other, "unknown conflict side");
+                crate::encode::unread_word("a side of a conflict", other);
                 return;
             }
         };

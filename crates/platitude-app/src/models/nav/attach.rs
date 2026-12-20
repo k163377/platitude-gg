@@ -30,7 +30,7 @@ impl NavSectionModel {
                 self.refusals_feed = Some(attached(&feeds.refusals, consumer));
                 self.refusals = crate::hub::refusals_of(tab_id);
             }
-            other => tracing::warn!(section = other, "unknown sidebar section"),
+            other => crate::encode::unread_word("a sidebar section", other),
         }
     }
 
@@ -49,7 +49,7 @@ impl NavSectionModel {
         self.tab_id = tab_id;
         self.section = "files".to_string();
         let Some(run) = Run::of_word(&run) else {
-            tracing::warn!(run, "unknown worktree bucket run");
+            crate::encode::unread_word("a heading of the working tree's files", &run);
             return;
         };
         self.run = Some(run);

@@ -112,10 +112,10 @@ const CHECKS: [Check; 19] = [
     },
     Check {
         ask: confined::check,
-        red: "line(s) spelling a relation's text outside the one file that builds it \
+        red: "line(s) spelling a text outside the one file it belongs to \
               (`structure::confined`)",
         rule: None,
-        green: "product files leaving each relation's spelling to its one file",
+        green: "product files leaving each confined text to its one file",
     },
     Check {
         ask: door_words::check,

@@ -25,11 +25,11 @@ use super::*;
 /// unknown bucket is a caller's bug.
 fn chosen_row(key: &str) -> Option<(Routing, String, DiscardSide)> {
     let Some((bucket, path)) = crate::encode::file_of_key(key) else {
-        tracing::warn!(key, "a chosen row without a bucket");
+        crate::encode::unread_word("a chosen row", key);
         return None;
     };
     let Some(routing) = Routing::of_word(bucket) else {
-        tracing::warn!(bucket, "a chosen row from an unknown bucket");
+        crate::encode::unread_word("a chosen row's bucket", bucket);
         return None;
     };
     let side = routing.discard_side()?;

@@ -115,6 +115,7 @@ impl DiffModel {
     /// Says whether any came in.
     pub(super) fn open_gap_at(&mut self, hunk: i32, way: &str) -> bool {
         let Some(way) = Way::of_word(way) else {
+            crate::encode::unread_word("a way to open a gap", way);
             return false;
         };
         let Some(layout) = self.opened.clone() else {

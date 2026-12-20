@@ -71,10 +71,11 @@ impl RepoTab {
     /// is turned away as a door turns one down: its button stands
     /// unpressable or asks instead then (`HeadPush::spec`,
     /// `RefsSnapshot::branch_push_spec`), so a press that comes is a turn
-    /// behind the screen. The door and the write's footprint name where the
-    /// push lands as the press decided it (`PushSpec::lands`): the name the
-    /// button's label reads (`PushFacts.target`), under any fetch refspec —
-    /// but for the arrangement the label and the send part on
+    /// behind the screen. A force word nobody knows is turned away the same
+    /// way ([`Self::push_force`]). The door and the write's footprint name
+    /// where the push lands as the press decided it (`PushSpec::lands`): the
+    /// name the button's label reads (`PushFacts.target`), under any fetch
+    /// refspec — but for the arrangement the label and the send part on
     /// (`PushMarks::upstream_name`: a renaming refspec, the mark on the
     /// tracked remote). There the button reads its door off the label's
     /// name and stands open while the push is out; a second press is
@@ -90,7 +91,7 @@ impl RepoTab {
     ) {
         let asked = match Self::push_force(force, expect) {
             Err(_) => self.pin_turned_away("push"),
-            Ok(force) => match spec_of(force) {
+            Ok(force) => match force.and_then(spec_of) {
                 None => {
                     tracing::warn!(branch, "turned away: nothing to send by this reading");
                     self.write_watch.asked(None);
@@ -205,7 +206,7 @@ impl RepoTab {
     /// selection already left can be dropped (`signature_wanted`).
     pub(super) fn look_up_signature(&mut self, oid_hex: String) {
         let Some(oid) = crate::encode::oid_arg(&oid_hex) else {
-            tracing::warn!(oid_hex, "invalid oid in signature check");
+            crate::encode::unread_word("a commit to check the signature of", &oid_hex);
             return;
         };
         self.signature_wanted = oid.to_hex();

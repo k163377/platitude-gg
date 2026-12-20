@@ -145,6 +145,7 @@ impl RebasePlanModel {
             return;
         }
         if !ACTIONS.contains(&action.as_str()) {
+            crate::encode::unread_word("a step's verb", &action);
             return;
         }
         if folds(&action) && !self.fold_lands(index) {
@@ -267,10 +268,11 @@ impl RebasePlanModel {
         self.changed();
     }
 
-    /// Runs the plan as one queued write pinned to the tip it was composed
-    /// against (`HistoryWrite::RebaseInteractive`), and puts the draft
-    /// away at once — the badge, the WIP landing and the exit card take
-    /// over (デザイン規約 §進行中の操作から出る).
+    /// Runs the plan as one queued write, pinned to the tip it was composed
+    /// against and to the branch the press saw
+    /// ([`Self::run_as_it_stands`]), and puts the draft away at once — the
+    /// badge, the WIP landing and the exit card take over (デザイン規約
+    /// §進行中の操作から出る).
     #[qslot]
     fn run_plan(&mut self) {
         // A drag whose release never came (its delegate taken away) leaves
@@ -281,13 +283,13 @@ impl RebasePlanModel {
             return;
         }
         // A plan with no tip to pin runs nothing, and stays as it was.
-        let Some(expect) = self.expect_head else {
+        let Some(run) = self.run_as_it_stands() else {
             tracing::warn!("turned away: the plan has no tip to pin");
             return;
         };
         // Turned away at its gate, or no session: the plan stays as it was
         // composed, to run again.
-        if !self.queue_run(self.onto_oid.clone(), self.todo_steps(), expect, self.root) {
+        if !self.queue_run(run) {
             return;
         }
         self.close();
@@ -325,15 +327,10 @@ impl RebasePlanModel {
     #[qslot]
     fn give_accepted(&mut self, ticket: i32) {
         match self.take_accepted(ticket) {
-            Some(answer::Answer::Run {
-                upstream,
-                steps,
-                expect,
-                root,
-            }) => {
+            Some(answer::Answer::Run(run)) => {
                 // Turned away: the plan stays, its lock let go with the
                 // answer (`take_accepted`).
-                if !self.queue_run(upstream, steps, expect, root) {
+                if !self.queue_run(run) {
                     self.changed();
                     return;
                 }

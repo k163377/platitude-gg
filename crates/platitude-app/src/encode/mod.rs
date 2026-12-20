@@ -66,7 +66,7 @@ pub use text_end::{Ended, TextEnd};
 pub use tree::{Reading, Standing, TreeReading};
 pub(crate) use wire::{
     Fields, Listed, One, Optional, Record, bridge_id, field, has_field, move_seen, oid_arg,
-    oid_text, optional_field, optional_record, optional_text, pinned_oid,
+    oid_text, optional_field, optional_record, optional_text, pinned_oid, unread_word,
 };
 // `EndingWords` is not re-exported: no caller names it, and in this private
 // module a `pub use` nobody names is an unused import.

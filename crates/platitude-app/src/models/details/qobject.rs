@@ -90,7 +90,7 @@ impl DetailsModel {
     #[qslot]
     fn request(&mut self, oid_hex: String) {
         let Some(oid) = crate::encode::oid_arg(&oid_hex) else {
-            tracing::warn!(oid_hex, "invalid oid in details request");
+            crate::encode::unread_word("a commit to show", &oid_hex);
             return;
         };
         self.clear_selection();
@@ -113,7 +113,7 @@ impl DetailsModel {
         let mut oids = Vec::new();
         for hex in ids.iter().filter(|h| !h.is_empty()) {
             let Some(oid) = crate::encode::oid_arg(hex) else {
-                tracing::warn!(hex, "invalid oid in a selection request");
+                crate::encode::unread_word("a chosen commit", hex);
                 return;
             };
             oids.push(oid);

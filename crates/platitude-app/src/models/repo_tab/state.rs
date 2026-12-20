@@ -499,19 +499,24 @@ impl RepoTab {
     /// none on screen the lease is git's own, to its remote-tracking ref
     /// (`PushForce::WithTrackingLease`). A pin that names no object is
     /// turned away ([`Self::pin_turned_away`]); the other two words carry
-    /// none.
+    /// none. An unknown word is a caller's bug and no force at all, not the
+    /// plain push (`PushForce::None`): nothing is sent under it.
     pub(super) fn push_force(
         force: &str,
         expect: &str,
-    ) -> Result<platitude_core::remote::PushForce, platitude_core::oid::OidParseError> {
+    ) -> Result<Option<platitude_core::remote::PushForce>, platitude_core::oid::OidParseError> {
         use platitude_core::remote::PushForce;
         Ok(match force {
-            "lease" => match crate::encode::pinned_oid(expect)? {
+            "lease" => Some(match crate::encode::pinned_oid(expect)? {
                 Some(expect) => PushForce::WithLease { expect },
                 None => PushForce::WithTrackingLease,
-            },
-            "force" => PushForce::Force,
-            _ => PushForce::None,
+            }),
+            "force" => Some(PushForce::Force),
+            "" => Some(PushForce::None),
+            other => {
+                crate::encode::unread_word("a push's force", other);
+                None
+            }
         })
     }
 
@@ -806,7 +811,7 @@ impl RepoTab {
             "branch" => WorktreeOn::Branch(branch),
             "track" => {
                 let Some(at) = crate::encode::oid_arg(&start) else {
-                    tracing::warn!(start, "a tracking worktree with no commit to start at");
+                    crate::encode::unread_word("the commit a worktree starts at", &start);
                     return;
                 };
                 WorktreeOn::Tracking {
@@ -816,7 +821,7 @@ impl RepoTab {
                 }
             }
             other => {
-                tracing::warn!(mode = other, "unknown worktree add mode");
+                crate::encode::unread_word("what a new worktree stands on", other);
                 return;
             }
         };
@@ -891,7 +896,7 @@ impl RepoTab {
             "mixed" => ResetMode::Mixed,
             "hard" => ResetMode::Hard,
             other => {
-                tracing::warn!(mode = other, "unknown reset mode");
+                crate::encode::unread_word("a reset mode", other);
                 return;
             }
         };
@@ -987,18 +992,21 @@ mod tests {
         let pinned = platitude_core::Oid::from_hex_str(SHA1).expect("an object name");
         assert_eq!(
             RepoTab::push_force("lease", SHA1),
-            Ok(PushForce::WithLease { expect: pinned })
+            Ok(Some(PushForce::WithLease { expect: pinned }))
         );
         assert_eq!(
             RepoTab::push_force("lease", ""),
-            Ok(PushForce::WithTrackingLease)
+            Ok(Some(PushForce::WithTrackingLease))
         );
         assert!(RepoTab::push_force("lease", "origin/main").is_err());
-        assert_eq!(RepoTab::push_force("", "origin/main"), Ok(PushForce::None));
-        assert_eq!(RepoTab::push_force("force", ""), Ok(PushForce::Force));
+        assert_eq!(
+            RepoTab::push_force("", "origin/main"),
+            Ok(Some(PushForce::None))
+        );
+        assert_eq!(RepoTab::push_force("force", ""), Ok(Some(PushForce::Force)));
         assert_eq!(
             RepoTab::push_force("force", "origin/main"),
-            Ok(PushForce::Force)
+            Ok(Some(PushForce::Force))
         );
     }
 

@@ -363,6 +363,23 @@ fn the_toolbars_push_is_held_where_the_drawn_upstream_is_filed() {
     }
 }
 
+/// A force word its slots do not know is no push: one sent without it would
+/// be another push than the one pressed (`RepoTab::push_force`).
+#[test]
+fn a_push_goes_under_the_force_words_it_knows_alone() {
+    for (force, goes) in [
+        ("", true),
+        ("lease", true),
+        ("force", true),
+        ("leese", false),
+    ] {
+        let mut tab = tab_under(&Scope::ToolConfig);
+        let before = tab.out_ids().len();
+        tab.current_push(force.into(), String::new());
+        assert_eq!(tab.out_ids().len() > before, goes, "{force:?}");
+    }
+}
+
 /// A press acting on HEAD holds its write to HEAD where the worktree drew
 /// it (`RepoTab::head_seen`, `TreeStanding::head_seen`): the branch and its
 /// commit, or detached the commit alone.
