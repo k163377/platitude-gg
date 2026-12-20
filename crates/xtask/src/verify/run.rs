@@ -258,9 +258,9 @@ fn build_for(
 /// Git reads "who is sitting here" from a config file and from the
 /// directory it runs in, so every run gets both of its own: a gitconfig
 /// (`shim::global_seed`, which the identity verbs write to) and a working
-/// directory of its own where git finds no repository: the primary
-/// checkout around it is kept out (`temp::stop_git_above`), and in the
-/// container a checkout's `.git` names a Windows path git calls fatal.
+/// directory of its own where git finds no repository: the checkout around
+/// it is kept out (`temp::stop_git_above`), and in the container a
+/// checkout's `.git` names a Windows path git calls fatal.
 /// `repos` are the run's, which `--included-identity` gives an identity to.
 fn gitconfig_for(
     opts: &super::options::Options,

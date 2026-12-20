@@ -16,6 +16,7 @@
 //! repository from a folder there that holds none finds the primary —
 //! `main`. What starts such a git carries [`stop_git_above`].
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
@@ -58,22 +59,70 @@ fn in_the_primary() -> PathBuf {
     std::path::absolute(&root).unwrap_or(root)
 }
 
-/// Keeps git from looking above [`root`] for a repository, so a folder
-/// there that holds none is not one. Children inherit it, so it is set on
-/// what starts the git: the app a verify-ui run drives, whose working
-/// directory and the folders the open-refused verbs hand it hold no
-/// repository (`verify::child`; every git the app starts inherits it),
+/// Keeps git from looking above [`root`], and above `run` where that
+/// stands elsewhere, for a repository, so a folder in either that holds
+/// none is not one. Children inherit it, so it is set on what starts the
+/// git: the app a verify-ui run drives, whose working directory (`run`, a
+/// seat's own `target` under `--shot-dir`) and the folders the
+/// open-refused verbs hand it hold no repository (`verify::child`; every
+/// git the app starts inherits it),
 /// and the gate's integration tests (`tests/gate/support.rs`,
 /// `Sandbox::env`, which spells the place again by hand). `clone` /
 /// `init` look for no repository, so a preset's git needs no ceiling; a
 /// `shipped` / `package` stand's app runs only `git --version`. A new
 /// door that starts a git which looks for a repository takes this too.
-pub(crate) fn stop_git_above(command: &mut Command) -> &mut Command {
-    command.env("GIT_CEILING_DIRECTORIES", root())
+pub(crate) fn stop_git_above<'a>(command: &'a mut Command, run: &Path) -> &'a mut Command {
+    command.env("GIT_CEILING_DIRECTORIES", ceilings(run))
+}
+
+/// The folders git is to look neither in nor above. It always looks in
+/// the one it starts in, so the folder over `run` is named.
+fn ceilings(run: &Path) -> OsString {
+    let over = std::path::absolute(run)
+        .ok()
+        .and_then(|run| run.parent().map(Path::to_path_buf));
+    std::env::join_paths([Some(root().to_path_buf()), over].into_iter().flatten())
+        // A path with the list's own separator in it cannot be listed.
+        .unwrap_or_else(|_| root().into())
 }
 
 #[cfg(test)]
 mod tests {
+    use std::process::Command;
+
+    /// A run's folder may stand in a checkout outside the throwaway one
+    /// (`verify-ui --shot-dir target/…`, every run of a film), and a folder
+    /// it makes there is no repository all the same.
+    #[test]
+    fn git_finds_no_repository_around_a_run_wherever_the_run_stands() {
+        let checkout = crate::yard::Yard::new("ceiling");
+        let mut init = Command::new("git");
+        init.args(["init", "--quiet"]).arg(&*checkout);
+        assert!(init.status().expect("git init").success());
+        let run = checkout.join("target/shots/1");
+        let notes = run.join("picked").join("notes");
+        std::fs::create_dir_all(&notes).expect("a folder in the run's");
+        let top = |from: &std::path::Path| {
+            let mut asked = Command::new("git");
+            asked
+                .args(["rev-parse", "--show-toplevel"])
+                .current_dir(from);
+            super::stop_git_above(&mut asked, &run);
+            asked.output().expect("git answers")
+        };
+        for from in [&run, &notes] {
+            let said = top(from);
+            assert!(
+                !said.status.success(),
+                "git found {} from {}",
+                String::from_utf8_lossy(&said.stdout).trim(),
+                from.display()
+            );
+        }
+        // What stands above the run is out of reach, not git itself.
+        assert!(top(&checkout).status.success());
+    }
+
     /// From a seat or from the primary itself, the one folder is the
     /// primary's: a seat's own `target` would split the claims and the
     /// templates by seat.
