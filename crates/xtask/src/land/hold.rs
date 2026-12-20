@@ -38,7 +38,7 @@
 //! It lives as long as a landing waits, so it steps out of the build slot
 //! it was started from: the gate and the landing rebuild the task runner
 //! there, and a running image cannot be replaced
-//! (`run::step_out_of_the_build_slot`). The next cargo run in the seat
+//! (`slot::step_out_of_the_build_slot`). The next cargo run in the seat
 //! builds the runner again. Not while a gate of that tree runs ([`Slot`]).
 
 use std::path::{Path, PathBuf};
@@ -160,7 +160,7 @@ impl Slot {
             return Some(why);
         }
         self.out = true;
-        super::run::step_out_of_the_build_slot(&[self.tree.as_str()])
+        super::slot::step_out_of_the_build_slot(&[self.tree.as_str()])
     }
 }
 

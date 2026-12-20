@@ -7,7 +7,7 @@ use std::fs::TryLockError;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use super::ONLY_IF_MOVED;
+use super::{ONLY_IF_MOVED, same_file};
 use crate::budget::Rank;
 use crate::subprocess::Answer;
 
@@ -721,18 +721,6 @@ fn resolve_lifted(dir: &Path, packages: &[String], alive: &mut Alive) {
 /// not it (ci/baseline/code-costs-windows-x64.md §build directory の世代).
 fn in_unit(lifted: &str) -> String {
     lifted.replace('-', "_")
-}
-
-/// Whether two names are one file: the same length, written at the same
-/// moment, which the two names of a hard link read alike.
-pub(crate) fn same_file(one: &Path, other: &Path) -> bool {
-    let (Ok(one), Ok(other)) = (std::fs::metadata(one), std::fs::metadata(other)) else {
-        return false;
-    };
-    match (one.modified(), other.modified()) {
-        (Ok(at), Ok(also)) => one.len() == other.len() && at == also,
-        _ => false,
-    }
 }
 
 /// What one profile directory came to: the bytes that went, and whether

@@ -434,7 +434,7 @@ fn cut_from(image: &str, recorded: &str) -> bool {
 
 /// Whether an image name is this runner's, however it is spelled: cargo's
 /// `xtask` or `xtask.exe`, a test binary's `xtask-<hash>`, a landing's
-/// `xtask-inflight-<pid>` (`land::step_out_of_the_build_slot`).
+/// `xtask-inflight-<pid>` (`land::slot::step_out_of_the_build_slot`).
 fn is_task_runner(image: &str) -> bool {
     basename(image)
         .get(..5)

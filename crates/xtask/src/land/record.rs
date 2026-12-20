@@ -1,7 +1,7 @@
 //! The whole landing, including admission, kept beside the seat's gate records.
 
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub(super) struct Phases {
     started: Instant,
@@ -35,10 +35,8 @@ impl Phases {
     }
 
     fn mark_at(&mut self, what: &str, now: Instant) {
-        self.marks.push(format!(
-            "{what} {}",
-            super::clock(now.duration_since(self.last))
-        ));
+        self.marks
+            .push(format!("{what} {}", clock(now.duration_since(self.last))));
         self.last = now;
     }
 
@@ -50,7 +48,7 @@ impl Phases {
         format!(
             "land: {} — {} in all\n  branch {} / {outcome}\n",
             self.marks.join(", "),
-            super::clock(self.last.duration_since(self.started)),
+            clock(self.last.duration_since(self.started)),
             self.branch,
         )
     }
@@ -67,6 +65,13 @@ impl Phases {
             eprintln!("land: could not keep the timing record: {why}");
         }
     }
+}
+
+/// A duration to the second, the way the gate says the wall clock a
+/// landing's phases are compared against.
+fn clock(took: Duration) -> String {
+    let secs = took.as_secs();
+    format!("{}m{:02}s", secs / 60, secs % 60)
 }
 
 /// Keep the newest 200 records, as gate does. A record failure cannot
@@ -95,7 +100,7 @@ fn keep(dir: &Path, report: &str) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::Phases;
+    use super::{Phases, clock};
     use std::time::Duration;
 
     #[test]
@@ -121,5 +126,13 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn a_phase_is_said_to_the_second_like_the_gates_wall_clock() {
+        assert_eq!(clock(Duration::from_secs(0)), "0m00s");
+        assert_eq!(clock(Duration::from_secs(7)), "0m07s");
+        assert_eq!(clock(Duration::from_secs(244)), "4m04s");
+        assert_eq!(clock(Duration::from_millis(59_900)), "0m59s");
     }
 }

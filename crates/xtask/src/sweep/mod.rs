@@ -18,10 +18,12 @@
 
 use crate::command::{self, Permission, Where};
 
+mod links;
 mod run;
 
+pub(crate) use links::same_file;
 pub use run::run;
-pub(crate) use run::{Tail, at_a_tail, same_file};
+pub(crate) use run::{Tail, at_a_tail};
 
 pub(crate) static SWEEP: command::Command = command::Command {
     id: "sweep.now",

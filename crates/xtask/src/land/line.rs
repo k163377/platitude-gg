@@ -22,6 +22,8 @@ use crate::locks::Locked;
 use crate::seats::{Held, Identity, Standing as Claim, WorktreeBlock, roster_letter, standing};
 use crate::subprocess::git_query;
 
+use super::commands;
+
 /// The entry's kind beside the permit's (`hook::permit::kept_file`).
 const KIND: &str = "line";
 
@@ -272,7 +274,7 @@ pub(crate) fn must_be_head(dir: &str, me: &Identity) -> Result<(), String> {
         (Some(place), _) => Err(format!(
             "{} — `{}` says when it is this seat's turn:\n{}",
             line.place_said(place),
-            super::WAIT_HEAD.line(),
+            commands::WAIT_HEAD.line(),
             line.say()
         )),
         (None, Some(entry)) => Err(format!(
@@ -319,8 +321,8 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             println!("{}", line.mine(&me));
             Ok(())
         }
-        ["wait", "next"] => wait(&here, &me, 1, &super::WAIT_NEXT),
-        ["wait", "head"] => wait(&here, &me, 0, &super::WAIT_HEAD),
+        ["wait", "next"] => wait(&here, &me, 1, &commands::WAIT_NEXT),
+        ["wait", "head"] => wait(&here, &me, 0, &commands::WAIT_HEAD),
         ["leave", why @ ..] if !why.is_empty() => {
             if me.session.is_empty() {
                 return Err("no session identity — the line is per session".into());
@@ -512,7 +514,7 @@ impl Line {
                 out.push_str(&format!(
                     ": main is at {main}. Rebase onto it, then review, fix, confirm, reorganise \
                      the commits, docs, and `{}` (the land skill's head stage).",
-                    super::LAND.line()
+                    commands::LAND.line()
                 ));
             }
             1 => {
@@ -527,7 +529,7 @@ impl Line {
             }
             _ => out.push_str(&format!(
                 " — nothing to do until `{}` ends.",
-                super::WAIT_NEXT.line()
+                commands::WAIT_NEXT.line()
             )),
         }
         out
@@ -643,7 +645,7 @@ fn said_of_the_head(changes: Option<&RuleChanges>, seat: &str, branch: &str) -> 
             "Seat {seat}'s landing changes {} — the rules every landing is held to: prepare \
              nothing, and `{}` says when main holds it.",
             changes.stop.join(", "),
-            super::WAIT_HEAD.line()
+            commands::WAIT_HEAD.line()
         );
     }
     if !changes.read.is_empty() {
@@ -658,7 +660,7 @@ fn said_of_the_head(changes: Option<&RuleChanges>, seat: &str, branch: &str) -> 
     format!(
         "Seat {seat}'s landing changes no rule or design document: read this seat's own code \
          and fix only plain defects, then `{}`.",
-        super::WAIT_HEAD.line()
+        commands::WAIT_HEAD.line()
     )
 }
 
