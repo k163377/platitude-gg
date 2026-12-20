@@ -22,7 +22,10 @@ rustflags = ["-C", "link-arg=-fuse-ld=mold"]
 # Windows an exe holding exports makes link.exe write an import library
 # nobody asked for (nothing in rustc's output says so), and keeps every
 # grammar in every exe that links platitude-core, whether it reads them or
-# not.
+# not. One grammar does not read it: tree-sitter-nix's parser.c, from an older
+# generator, makes `extern` a dllexport on Windows whatever is defined, so its
+# one export stays, and with it the import library and that grammar in every
+# exe.
 CFLAGS = "-DTREE_SITTER_HIDE_SYMBOLS"
 # Qt's headers are UTF-8, and cl reads a source in the machine's code page
 # unless told (C4819 on a Japanese Windows, where a multibyte character at a
