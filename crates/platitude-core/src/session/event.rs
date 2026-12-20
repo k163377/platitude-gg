@@ -635,6 +635,17 @@ pub enum SessionEvent {
         id: OperationId,
         kind: OperationKind,
     },
+    /// A carried write — a move, a rewrite, a merge, a pull — landed, and
+    /// something behind the landing failed: the hook git ran over a move, or
+    /// work that did not all come back out of the stash (`build::Landed`).
+    /// The [`WriteFinished`](SessionEvent::WriteFinished) that follows
+    /// carries that failure as any refusal's; this is what tells the screen
+    /// that HEAD, the index and the files stand where the write was to put
+    /// them.
+    WriteFailedBehind {
+        id: OperationId,
+        kind: OperationKind,
+    },
     /// What a landed rewrite made of the commits it laid again, each old
     /// id beside its new one (`rewritten`, `commit::reworded`): where the
     /// screen goes on reading the commit it stands on (デザイン規約

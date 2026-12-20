@@ -777,6 +777,9 @@ impl SessionSink for BridgeSink {
             }
             SessionEvent::WriteStopped { .. } => self.feeds.tab.push(TabMsg::WriteStopped),
             SessionEvent::WriteAside { .. } => self.feeds.tab.push(TabMsg::WriteAside),
+            SessionEvent::WriteFailedBehind { .. } => {
+                self.feeds.tab.push(TabMsg::WriteFailedBehind);
+            }
             SessionEvent::WriteRewrote { became, .. } => {
                 self.feeds.tab.push(TabMsg::WriteRewrote(became));
             }

@@ -281,6 +281,7 @@ impl RepoTab {
                 // flag is already standing when the answer below is read.
                 TabMsg::WriteStopped => self.last_write_stopped = true,
                 TabMsg::WriteAside => self.last_write_aside = true,
+                TabMsg::WriteFailedBehind => self.last_write_failed_behind = true,
                 TabMsg::WriteRewrote(became) => self.last_write_rewrote = became,
                 TabMsg::PacedRead { worktree: None } => {
                     self.paced_seq = self.paced_seq.wrapping_add(1)
@@ -307,9 +308,11 @@ impl RepoTab {
                         self.replaying = kind.replays_history();
                         self.busy_op = kind.label().to_string();
                         // Whatever the last write left standing, this one
-                        // has not stopped yet — nor landed aside.
+                        // has not stopped yet — nor landed, aside or
+                        // with a failure behind it.
                         self.last_write_stopped = false;
                         self.last_write_aside = false;
+                        self.last_write_failed_behind = false;
                         self.last_write_rewrote.clear();
                         self.read_writes_out(false);
                     } else {
@@ -565,8 +568,9 @@ impl RepoTab {
         let landed = error.is_empty();
         // A name taken here may be one a restore was to go under, and a
         // branch or tag made on a lost commit holds it again: the open log
-        // reads again (`RepoTab.discardSeq`).
-        if landed && names_taken(kind) {
+        // reads again (`RepoTab.discardSeq`) — whatever failed behind the
+        // name.
+        if (landed || kept || self.last_write_failed_behind) && names_taken(kind) {
             self.discard_seq += 1;
         }
         // Puts back the rows a delete took off the screen, by id;
@@ -622,6 +626,7 @@ impl RepoTab {
             landed,
             stopped: self.last_write_stopped,
             at_tip,
+            failed_behind: self.last_write_failed_behind,
             rewrote: std::mem::take(&mut self.last_write_rewrote),
             error,
             own_words,
@@ -686,6 +691,7 @@ impl RepoTab {
             landed: !failed,
             stopped: false,
             at_tip: false,
+            failed_behind: false,
             rewrote: Vec::new(),
             error,
             own_words,

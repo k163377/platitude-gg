@@ -38,6 +38,9 @@ pub(super) struct WriteAnswer {
     pub(super) stopped: bool,
     /// It left a commit at the tip to go to.
     pub(super) at_tip: bool,
+    /// It landed, and `error` is what failed behind the landing
+    /// (`TabMsg::WriteFailedBehind`): `landed` is false.
+    pub(super) failed_behind: bool,
     /// What it made of the commits it laid again, old beside new
     /// (`TabMsg::WriteRewrote`).
     pub(super) rewrote: Vec<(Oid, Oid)>,
@@ -62,6 +65,11 @@ pub(super) struct WriteAnswer {
 }
 
 impl WriteAnswer {
+    /// Whether what it asked for stands, whatever failed behind it.
+    fn went_in(&self) -> bool {
+        self.landed || self.failed_behind
+    }
+
     /// What the press it answers asked, where one here waited on it.
     pub(super) fn asked(&self) -> Option<&Asked> {
         self.press.as_ref().map(|press| &press.asked)
@@ -206,7 +214,8 @@ impl Record for Answer {
 /// because the rows on screen drifted; removing untracked files alone
 /// answers as `discard` too, so it reads the open diff once more and
 /// settles the same — a widening on purpose), `movedHead` (a checkout or a
-/// reset landed: the worktree under an open diff was rewritten),
+/// reset landed, whatever failed behind it: the worktree under an open diff
+/// was rewritten),
 /// `reworded` (a reword landed: the saved message is on its commit),
 /// `moveRefused` (git turned a move down: nothing it sent is on its way to
 /// the screen, `RepoPage.moveLanding`), `rewordRefused` (git turned a
@@ -233,7 +242,7 @@ impl AnswerMeaning {
         if answer.left {
             return None;
         }
-        let (kind, landed) = (answer.kind, answer.landed);
+        let (kind, landed, went_in) = (answer.kind, answer.landed, answer.went_in());
         Some(Self {
             answer: Answer::of(answer),
             stale_diff: matches!(
@@ -241,9 +250,9 @@ impl AnswerMeaning {
                 OperationKind::Stage | OperationKind::Unstage | OperationKind::Discard
             ) || (landed
                 && matches!(kind, OperationKind::Commit | OperationKind::Stash)),
-            moved_head: landed && matches!(kind, OperationKind::Checkout | OperationKind::Reset),
+            moved_head: went_in && matches!(kind, OperationKind::Checkout | OperationKind::Reset),
             reworded: landed && kind == OperationKind::Reword,
-            move_refused: !landed && kind == OperationKind::Checkout,
+            move_refused: !went_in && kind == OperationKind::Checkout,
             reword_refused: !landed && kind == OperationKind::Reword,
         })
     }

@@ -275,7 +275,7 @@ fn merge(
             let Landed { landing, rest } = integrate_carrying(&exec, &repo, &what, &cancel).await?;
             session.note_landing(landing);
             session.owe_page(PageRead::MergedRow { on, landing });
-            rest
+            session.answer_landed(rest)
         }),
     )
 }
@@ -319,7 +319,7 @@ fn rebase(
                 session.owe_page(PageRead::Rebased { onto, tip });
             }
             session.owe_page(PageRead::RebasedRow { onto });
-            rest
+            session.answer_landed(rest)
         }),
     )
 }
@@ -383,7 +383,7 @@ fn rebase_interactive(
                 .await;
             session.owe_page(PageRead::LeftBehind(head));
             session.owe_replayed(landing, &upstream, expect_head, &steps);
-            rest
+            session.answer_landed(rest)
         }),
     )
 }
@@ -467,7 +467,7 @@ async fn replay_edit(
         .await;
     session.owe_page(PageRead::LeftBehind(left));
     session.owe_replayed(landing, &plan.upstream, plan.tip, &plan.steps);
-    rest
+    session.answer_landed(rest)
 }
 
 fn resolve(

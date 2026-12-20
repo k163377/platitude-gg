@@ -2686,6 +2686,10 @@ FocusScope {
         // A saved message refused: the details pane's boxes take keys again, the words kept to save again.
         if (answer.rewordRefused)
             detailsPane.settleSaving(false, false)
+        // Moving HEAD rewrites the tree and index under the diff, so the centre goes back to the graph — whatever
+        // failed behind the move.
+        if (answer.movedHead)
+            page.closeDiff()
         // Whatever failed behind it: the history is rewritten all the same (`RepoTab.rewrittenBy`).
         page.followRewrite(answer)
         // Refused: told in its turn (`tellRefusals`); rows taken away for it are already back, the delete's owner
@@ -2717,9 +2721,6 @@ FocusScope {
         // the landing is owed, so the keys are never given back in between.
         if (answer.reworded)
             detailsPane.settleSaving(true, page.pendingHeadSelect)
-        // Moving HEAD rewrites the tree and index under the diff, so the centre goes back to the graph.
-        if (answer.movedHead)
-            page.closeDiff()
     }
     /// A rewrite this window ran — a rebase, a plan, `squash` / drop, a saved message — leaves the reader on the commit
     /// being read (規約 §履歴を合流させる「書き換える操作は同じコミットに留める」): a landing owed on what it became,

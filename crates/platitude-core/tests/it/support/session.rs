@@ -899,6 +899,14 @@ pub fn write_stopped(sink: &CaptureSink, kind: OperationKind) -> bool {
         .any(|e| matches!(e, SessionEvent::WriteStopped { kind: got, .. } if *got == kind))
 }
 
+/// Whether the session said the write accepted under `id` landed and failed
+/// on something behind that ([`SessionEvent::WriteFailedBehind`]).
+///
+/// Read after [`write_answer`]: it is published before that.
+pub fn failed_behind(sink: &CaptureSink, id: OperationId) -> bool {
+    sink.count(|e| matches!(e, SessionEvent::WriteFailedBehind { id: got, .. } if *got == id)) > 0
+}
+
 /// What the `nth` write to tell of it, from 0, made of the commits it laid
 /// again, each old id beside its new one ([`SessionEvent::WriteRewrote`]);
 /// empty where fewer have told.

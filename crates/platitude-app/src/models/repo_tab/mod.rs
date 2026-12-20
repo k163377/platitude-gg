@@ -362,6 +362,11 @@ pub struct RepoTab {
     /// (`WriteAnswer::at_tip`). Raised and lowered as `last_write_stopped`
     /// is.
     last_write_aside: bool,
+    /// The write in flight landed, and something behind the landing failed
+    /// (`TabMsg::WriteFailedBehind`), for its answer
+    /// (`WriteAnswer::failed_behind`). Raised and lowered as
+    /// `last_write_stopped` is.
+    last_write_failed_behind: bool,
     /// What the write in flight made of the commits it laid again
     /// (`TabMsg::WriteRewrote`), for its answer (`WriteAnswer::rewrote`).
     /// Raised and lowered as `last_write_stopped` is.

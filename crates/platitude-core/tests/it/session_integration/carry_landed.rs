@@ -3,12 +3,14 @@
 //! hook's status — still does what a landing owes (`build::Landed`): the
 //! upstream of a branch the move made, the discard record's entry of the
 //! branches a rebase moved together, and what the page is told of the
-//! landing. The answer is the failure all the same.
+//! landing. The answer is the failure all the same, said to have come behind
+//! a landing ([`SessionEvent::WriteFailedBehind`]) — as no refusal is.
 
 use crate::support::exec::env;
 use crate::support::integrate::branch_row;
+use crate::support::remote::origin_and_clone;
 use crate::support::session::{
-    CaptureSink, install_todo_editor, opened, rewrote, rows_ended, write_answer,
+    CaptureSink, failed_behind, install_todo_editor, opened, rewrote, rows_ended, write_answer,
 };
 use crate::support::{TestRepo, oid};
 use platitude_core::CommandEnd;
@@ -18,7 +20,7 @@ use platitude_core::integrate::{MergeOptions, RebaseOptions};
 use platitude_core::refs::RefNamespace;
 use platitude_core::remote::TrackingRef;
 use platitude_core::sequencer::{RebaseStep, TodoAction};
-use platitude_core::session::{HistoryWrite, MoveSeen, SessionEvent, TreeWrite};
+use platitude_core::session::{HistoryWrite, MoveSeen, RemoteWrite, SessionEvent, TreeWrite};
 use platitude_core::worktrees::WorktreeOn;
 
 /// What fails behind a landing that puts a tracked `theirs.txt` down.
@@ -130,6 +132,7 @@ async fn a_branch_made_off_a_remote_one_tracks_it_whatever_fails_behind_the_move
 
         let error = write_answer(&sink, asked).await;
         fails.answers(error.as_deref(), &format!("{fails:?}"));
+        assert!(failed_behind(&sink, asked), "{fails:?}");
         assert_eq!(on(&mut repo), "x", "{fails:?}");
         assert_eq!(entries(&mut repo), fails.entries_left(), "{fails:?}");
         let origin = ("origin".to_string(), "refs/heads/x".to_string());
@@ -231,6 +234,7 @@ async fn a_name_taken_by_the_branch_head_is_on_is_no_landing() {
         .id;
 
     assert!(write_answer(&sink, asked).await.is_some(), "git refuses");
+    assert!(!failed_behind(&sink, asked));
     let standing = ("origin".to_string(), "refs/heads/x".to_string());
     assert_eq!(upstream(&mut repo, "main"), Some(standing));
     session.close_and_wait().await;
@@ -291,6 +295,7 @@ async fn a_refused_move_of_the_branch_head_is_on_is_no_landing() {
 
         let error = write_answer(&sink, asked).await;
         assert!(error.is_some(), "{case}: git's refusal is the answer");
+        assert!(!failed_behind(&sink, asked), "{case}");
         assert_eq!(repo.git(&["rev-parse", "main"]), tip.to_hex(), "{case}");
         assert_eq!(
             sink.count(|e| matches!(e, SessionEvent::MoveRanOver { .. })),
@@ -347,6 +352,7 @@ async fn work_carried_over_a_hooks_no_comes_back_split_as_it_was() {
 
     let error = write_answer(&sink, asked).await;
     assert!(error.is_some(), "the hook's no is the answer");
+    assert!(failed_behind(&sink, asked));
     assert_eq!(on(&mut repo), "other");
     assert_eq!(entries(&mut repo), 0, "nothing left in the stash");
     assert_eq!(
@@ -400,6 +406,7 @@ async fn a_branch_moved_and_landed_on_says_what_it_took_whatever_fails_behind_it
         let case = format!("from {from}, {fails:?}");
         let error = write_answer(&sink, asked).await;
         fails.answers(error.as_deref(), &case);
+        assert!(failed_behind(&sink, asked), "{case}");
         assert_eq!(on(&mut repo), "other", "{case}");
         assert_eq!(repo.git(&["rev-parse", "other"]), onto.to_hex(), "{case}");
         assert_eq!(
@@ -503,6 +510,7 @@ async fn a_rebase_that_left_work_in_the_stash_records_and_tells_its_landing() {
 
     let error = write_answer(&sink, asked).await;
     assert!(error.is_some(), "the restore's failure is the answer");
+    assert!(failed_behind(&sink, asked));
     assert_eq!(entries(&mut repo), 1, "theirs.txt is in the stash");
     assert_eq!(
         repo.git(&["log", "-1", "--format=%s", "topic~1"]),
@@ -540,11 +548,39 @@ async fn a_merge_that_left_work_in_the_stash_tells_its_landing() {
 
     let error = write_answer(&sink, asked).await;
     assert!(error.is_some(), "the restore's failure is the answer");
+    assert!(failed_behind(&sink, asked));
     assert_eq!(entries(&mut repo), 1, "theirs.txt is in the stash");
     assert_eq!(repo.git(&["rev-parse", "HEAD^2"]), merged.to_hex());
     let main = (false, RefNamespace::LocalBranch, "main".to_string());
     assert_eq!(row_told(&sink), Some(main));
     session.close_and_wait().await;
+}
+
+/// And a pull of its fast-forward.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pull_that_left_work_in_the_stash_tells_its_landing() {
+    let (bare, mut work) = origin_and_clone();
+    work.git(&["push", "origin", "main"]);
+    work.git(&["branch", "--set-upstream-to=origin/main", "main"]);
+    let theirs = work.commit_file_id("theirs.txt", "only over there\n", "over there");
+    work.git(&["push", "origin", "main"]);
+    work.git(&["reset", "-q", "--hard", "HEAD^"]);
+    Fails::Restore.arm(&work);
+    let (sink, session) = opened(&work).await;
+
+    let asked = session
+        .submit(RemoteWrite::Pull {
+            head: work.head_seen(),
+        })
+        .expect("accepted")
+        .id;
+
+    Fails::Restore.answers(write_answer(&sink, asked).await.as_deref(), "a pull");
+    assert!(failed_behind(&sink, asked));
+    assert_eq!(entries(&mut work), 1, "theirs.txt is in the stash");
+    assert_eq!(work.git(&["rev-parse", "HEAD"]), theirs);
+    session.close_and_wait().await;
+    drop(bare);
 }
 
 /// And a replayed plan — a one-commit edit (`replay_edit`) and the rebase
@@ -594,6 +630,7 @@ async fn a_plan_that_left_work_in_the_stash_records_its_landing() {
             error.is_some(),
             "{case}: the restore's failure is the answer"
         );
+        assert!(failed_behind(&sink, asked), "{case}");
         assert_eq!(entries(&mut repo), 1, "{case}: theirs.txt is in the stash");
         assert_eq!(
             repo.git(&["log", "--format=%s"])

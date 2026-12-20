@@ -178,7 +178,8 @@ pub(super) async fn rewrite_carrying(
 ///
 /// **What a landing owes is owed however the rest went** — the upstream of
 /// the branch a move made, the discard record, the page's reads: a write
-/// does all of it and answers [`Self::rest`] last. Held by
+/// does all of it and answers [`Self::rest`] last, through
+/// [`RepoSession::answer_landed`]. Held by
 /// `session_integration::carry_landed`.
 #[must_use]
 pub(super) struct Landed {

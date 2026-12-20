@@ -157,11 +157,11 @@ pub async fn checkout(
 /// minimum to 2.55).
 ///
 /// Any other code is a refusal: git dies in 128 over a lock, a standing
-/// operation, a name taken. A 1 can be one too — unmerged paths leave HEAD
-/// where it was (measured on 2.55: `you need to resolve your current index
-/// first`) —, so it is read off where HEAD stands: on the branch, and where
-/// the branch is moved from under it, on the commit it goes to. A plain
-/// switch to the branch HEAD is on already stands there either way.
+/// operation, a name taken. A 1 can be one too, so it is read off what
+/// stands: HEAD on the branch, and where the branch is moved from under it,
+/// on the commit it goes to — and no path unmerged, which turns every move
+/// down (measured on 2.55: `you need to resolve your current index first`),
+/// a plain switch to the branch HEAD is on already among them.
 async fn landed(
     executor: &GitExecutor,
     workdir: &Path,
@@ -174,11 +174,21 @@ async fn landed(
         }
         CheckoutTarget::ForceCreate { local, start } => (local, Some(*start)),
     };
-    crate::refs::head_state(executor, workdir, cancel)
+    let stands = crate::refs::head_state(executor, workdir, cancel)
         .await
         .is_ok_and(|head| {
             head.branch.as_ref() == Some(local) && (moved_to.is_none() || head.oid == moved_to)
-        })
+        });
+    if !stands {
+        return false;
+    }
+    let unmerged = GitCommand::new()
+        .cwd(workdir)
+        .args(["ls-files", "--unmerged", "-z"]);
+    executor
+        .run(unmerged, cancel)
+        .await
+        .is_ok_and(|listed| listed.stdout.is_empty())
 }
 
 /// What a branch move held to a tip found ([`move_if_at`]).

@@ -329,7 +329,7 @@ fn pull(s: Arc<RepoSession>, timeout: Duration, seen: HeadSeen) -> Planned {
                     let Landed { landing, rest } =
                         integrate_carrying(&exec, &repo, &what, &cancel).await?;
                     s.note_landing(landing);
-                    rest
+                    s.answer_landed(rest)
                 }
                 Found::Aside(branch) => {
                     remote::fast_forward(&exec, &repo.workdir, branch, timeout, &cancel).await?;

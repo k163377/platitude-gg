@@ -86,6 +86,11 @@ pub enum TabMsg {
     /// left HEAD where it was (`SessionEvent::WriteAside`). Arrives before
     /// the `WriteState` ending that write, as [`Self::WriteStopped`] does.
     WriteAside,
+    /// The write in flight landed, and something behind the landing failed
+    /// (`SessionEvent::WriteFailedBehind`). Arrives before the `WriteState`
+    /// ending that write, whose `error` is that failure, as
+    /// [`Self::WriteStopped`] does.
+    WriteFailedBehind,
     /// What the rewrite in flight made of the commits it laid again, old
     /// beside new (`SessionEvent::WriteRewrote`). Arrives before the
     /// `WriteState` ending that write, as [`Self::WriteStopped`] does.

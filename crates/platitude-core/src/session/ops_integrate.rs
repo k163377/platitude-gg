@@ -65,6 +65,24 @@ impl RepoSession {
         }
     }
 
+    /// The answer of a write that landed (`build::Landed`): `rest`, what
+    /// failed behind the landing — told to have come behind one
+    /// ([`SessionEvent::WriteFailedBehind`]), since the answer alone reads as
+    /// a refusal. Called from inside the write's own task, as
+    /// [`Self::note_landing`] is.
+    pub(super) fn answer_landed(&self, rest: Result<(), GitError>) -> Result<(), GitError> {
+        if rest.is_err() {
+            match self.running_write() {
+                Some(write) => self.sink.event(SessionEvent::WriteFailedBehind {
+                    id: write.id,
+                    kind: write.kind,
+                }),
+                None => tracing::warn!("a landing was answered with no write being served"),
+            }
+        }
+        rest
+    }
+
     /// Asks what an interactive rebase from `from` (a full commit id)
     /// would be made of; the answer arrives as
     /// [`SessionEvent::RebasePlanLoaded`], or as

@@ -501,10 +501,10 @@ fn checkout(
             let Landed { rest, .. } = move_carrying(&exec, &repo, &target, &cancel).await?;
             s.owe_page(PageRead::LeftBehind(before));
             let CheckoutTarget::Create { local, reading, .. } = &target else {
-                return rest;
+                return s.answer_landed(rest);
             };
             let tracked = s.track_landed(&exec, &repo, local, reading, &cancel).await;
-            rest.and(tracked)
+            s.answer_landed(rest.and(tracked))
         }),
     )
 }
@@ -639,7 +639,7 @@ fn checkout_moving_branch(
                     start,
                     landed: onto,
                 });
-                return rest;
+                return session.answer_landed(rest);
             }
         }),
     )
