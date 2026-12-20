@@ -1,6 +1,6 @@
 //! Where a move puts HEAD (`branch::CheckoutTarget`), as the page holds the
-//! move it is about to send (`GitFacts.switchMove` / `moveOnto`) and hands it to
-//! `RepoTab.checkout` as it was read.
+//! move it is about to send (`GitFacts.switchMove`) and hands it to `RepoTab.checkout`
+//! as it was read.
 
 use platitude_core::branch::CheckoutTarget;
 use qtbridge::qtbridge_type_lib::QVariantMap;

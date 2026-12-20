@@ -746,7 +746,7 @@ FocusScope {
 
     // ---- moving between branches and commits ----------------------
     // Uncommitted changes come along (デザイン規約 §未コミット変更がある状態での移動). A move is handed about as core reads it
-    // (`CheckoutTarget`, from `GitFacts.switchMove` / `moveOnto`); every one lands on a branch, `local`
+    // (`CheckoutTarget`, from `GitFacts.switchMove`); every one lands on a branch, `local`
     // (デザイン規約 §ブランチ・コミットへの移動).
 
     // ---- the same chip, pressed again ------------------------------

@@ -448,7 +448,9 @@ impl GitFacts {
 
     /// The local branch `local` moved to the commit `start` before HEAD lands
     /// on it, asking nothing of what that takes off it. None for a `start`
-    /// that spells no commit.
+    /// that spells no commit. The harness's `move-branch` is its one caller:
+    /// the page moves a branch by `RepoTab.checkoutMovingBranch`, which asks
+    /// where commits would come off it.
     #[qslot]
     fn move_onto(
         &self,

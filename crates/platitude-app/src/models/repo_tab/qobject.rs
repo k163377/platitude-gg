@@ -970,10 +970,11 @@ impl RepoTab {
     /// the move's way, which git would otherwise refuse
     /// (デザイン規約 §進行中の操作から出る) — the stop drawn at the press, which
     /// the write is held to (`RepoTab::stop_seen`).
-    /// `target` is the move as the page holds it (`GitFacts.switchMove` / `moveOnto`):
-    /// onto a local branch, a new one tracking a remote-tracking ref, or a
-    /// local branch moved to a start first — what the branch alone had is
-    /// left unreferenced, so the UI asks first.
+    /// `target` is the move as the page holds it (`GitFacts.switchMove`):
+    /// onto a local branch, or a new one tracking a remote-tracking ref. A
+    /// local branch moved to a commit first (`GitFacts.moveOnto`) comes from
+    /// the harness's `move-branch` alone, and nothing is asked here of what
+    /// that takes off it: the page's goes to [`Self::checkout_moving_branch`].
     ///
     /// Answers whether the queue took it: a move its door holds is turned
     /// away (`hub::Gate`), and the page marks nothing on its way then
