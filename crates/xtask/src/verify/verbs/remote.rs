@@ -413,19 +413,25 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[(Arg::Ends(":marked"), "remote_url dialog=true box=true")],
         plain: "remote_url dialog=true box=false",
     },
-    // The surface a first push raises, read in the turn of the press. Only
-    // the state both presets share is claimed: `dialog=` / `name=` split
-    // by preset (`noremote` opens the dialog on `origin`, `unpublished`
-    // does not), a pair `Arg::WithPreset` could key.
+    // The surface a first push raises, read in the turn of the press: the
+    // question alone where there is a remote to send to.
     Verb {
         name: "publish",
-        // An ask of the far side that failed, said as no answer of its: what
-        // the line under the question becomes once it is back.
-        when: &[(
-            Arg::WithPreset("publish-unreachable"),
-            "publish asked state=unreachable says=Asking origin failed — it may already have that branch.",
-        )],
-        plain: "publish state=publish",
+        when: &[
+            // No remote yet: the press opens the remote dialog by itself, on
+            // the name `origin`.
+            (
+                Arg::WithPreset("noremote"),
+                "publish state=publish dialog=true name=origin",
+            ),
+            // An ask of the far side that failed, said as no answer of its:
+            // what the line under the question becomes once it is back.
+            (
+                Arg::WithPreset("publish-unreachable"),
+                "publish asked state=unreachable says=Asking origin failed — it may already have that branch.",
+            ),
+        ],
+        plain: "publish state=publish dialog=false",
     },
     // The first push against the three shapes a name on the far side can
     // wear, read as a set (any one alone passes an implementation that

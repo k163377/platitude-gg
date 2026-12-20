@@ -105,10 +105,10 @@ Item {
             // the push state the question's answer moved on — and kept as the dispatch's witness, which whichever
             // operation completes the run says (`publishLines`).
             driver.act.witness("publish", "publish state=" + page.pushFacts.state
-                                          + " remote=" + publishFlow.publishRemote
-                                          + " branch=" + publishFlow.publishBranch
                                           + " dialog=" + remoteDialog.visible
-                                          + " name=" + remoteDialog.wantedName)
+                                          + " name=" + remoteDialog.wantedName
+                                          + " remote=" + publishFlow.publishRemote
+                                          + " branch=" + publishFlow.publishBranch)
             driver.reportAtCompletion(() => acts.publishLines())
         } else if (act === "publish-upstream") {
             // A push with an upstream the far side does not have yet (`PublishFlow.startPublishAsk`):
