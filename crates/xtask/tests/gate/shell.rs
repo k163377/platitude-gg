@@ -132,6 +132,18 @@ fn a_wait_asked_again_is_held_where_the_work_it_waits_on_is_not() {
     assert!(held_across.contains("run_in_background"), "{held_across}");
 }
 
+/// A line refused for showing the board never ran, so no ledger counts it:
+/// asked however often, the answer stays the board's.
+#[test]
+fn a_line_that_shows_the_board_is_refused_and_is_no_run() {
+    let sb = Sandbox::new("shell-board");
+    for _ in 0..4 {
+        let answer = pre_shell(&sb, &sb.seat, "looking", "start .shots/index.html");
+        assert!(answer.contains("shots open"), "{answer}");
+    }
+    assert!(!sb.repo.join(".repeats").join("looking.tsv").exists());
+}
+
 #[test]
 fn a_file_printed_whole_is_held_and_a_part_of_it_is_not() {
     let sb = Sandbox::new("shell-dump");

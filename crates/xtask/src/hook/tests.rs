@@ -154,6 +154,21 @@ fn a_hook_run_in_a_linked_worktree_finds_each_tree_from_its_path() {
     );
 }
 
+/// `board::pre_tool` leaves the shells' lines to `board::pre_shell`, which
+/// answers only for the tools the settings hand that hook.
+#[test]
+fn the_shell_hook_is_wired_for_the_shells_the_board_leaves_to_it() {
+    let settings = include_str!("../../../../.claude/settings.json");
+    let (ahead, _) = settings
+        .split_once("pgg-claude-hook pre-shell\"")
+        .expect("the shell hook is wired");
+    let (_, matcher) = ahead.rsplit_once("\"matcher\": \"").expect("a matcher");
+    assert_eq!(
+        matcher.split('"').next(),
+        Some(super::board::SHELLS.join("|").as_str())
+    );
+}
+
 fn configured_hooks() -> Vec<Vec<String>> {
     let settings = include_str!("../../../../.claude/settings.json");
     let mut hooks = Vec::new();

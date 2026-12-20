@@ -3,11 +3,11 @@
 //! (`.permits/<session>.board`, read as [`permit::the_users_words`] reads
 //! a message) and spent by the open itself, which is where it is checked:
 //! a wrapper script reaches the command as surely as a typed line does.
-//! Any other way of showing the board — the app's browser pane, a shell
-//! handing a path under `.shots` to a browser or the desktop — is refused
-//! outright ([`pre_tool`]).
+//! Any other way of showing the board — the app's browser pane, a command
+//! line handing a path under `.shots` to a browser or the desktop — is
+//! refused outright ([`pre_tool`], [`pre_shell`]).
 
-use super::payload::{deny, own_value_field, string_field};
+use super::payload::{deny, own_string_field, own_value_field, string_field};
 use super::permit;
 use super::shell::{pipe_pieces, program_at, program_name};
 
@@ -50,6 +50,11 @@ const VIEWERS: [&str; 13] = [
     "open",
 ];
 
+/// The tools whose lines [`pre_shell`] answers for: the ones
+/// `.claude/settings.json` hands the `pre-shell` hook (`hook::tests` holds
+/// the two equal).
+pub(super) const SHELLS: [&str; 2] = ["Bash", "PowerShell"];
+
 /// The board's directory, as a path or a URL names it (slashes forward,
 /// lowercased).
 const BOARD_DIR: &str = ".shots/";
@@ -63,16 +68,36 @@ fn only_way() -> String {
 }
 
 /// PreToolUse, of any tool: the board shown any way but `shots open` — a
-/// URL under `.shots` (the browser pane), or a shell handing such a path
-/// to a viewer. Answers whether it refused.
+/// URL under `.shots` (the browser pane), or a command line handing such a
+/// path to a viewer (a monitor's, a terminal tab's; [`SHELLS`]' own are
+/// [`pre_shell`]'s). Answers whether it refused.
 pub(super) fn pre_tool(input: &str) -> bool {
     let asked = own_value_field(input, "tool_input").unwrap_or_default();
+    let a_shells =
+        own_string_field(input, "tool_name").is_some_and(|tool| SHELLS.contains(&tool.as_str()));
     let shown = string_field(asked, "url").is_some_and(|url| names_the_board(&url))
-        || string_field(asked, "command").is_some_and(|command| views_the_board(&command));
+        || (!a_shells && runs_a_viewer(asked));
+    refused_if(shown)
+}
+
+/// PreToolUse(Bash|PowerShell): the same for a shell's line, in the chain
+/// whose ledger counts every line it lets through (`repeat`) — refused in
+/// the other hook's process, the line would be counted as one that ran.
+pub(super) fn pre_shell(input: &str) -> bool {
+    refused_if(runs_a_viewer(
+        own_value_field(input, "tool_input").unwrap_or_default(),
+    ))
+}
+
+fn refused_if(shown: bool) -> bool {
     if shown {
         deny(&only_way());
     }
     shown
+}
+
+fn runs_a_viewer(asked: &str) -> bool {
+    string_field(asked, "command").is_some_and(|command| views_the_board(&command))
 }
 
 /// Whether a piece of the line runs a viewer on a path under `.shots`.
@@ -194,8 +219,8 @@ fn unpasted(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        asks_for_the_window, may_open, names_the_board, opened, permit, prompt_submit,
-        views_the_board,
+        asks_for_the_window, may_open, names_the_board, opened, permit, pre_shell, pre_tool,
+        prompt_submit, views_the_board,
     };
 
     fn asks(prompt: &str) -> bool {
@@ -295,6 +320,32 @@ mod tests {
         ] {
             assert!(!views_the_board(command), "{command}");
         }
+    }
+
+    /// Every tool's way to the board is refused in one hook or the other:
+    /// a shell's line in the shells' chain, any other tool's in the hook
+    /// every tool passes.
+    #[test]
+    fn whichever_tool_shows_the_board_is_refused_once() {
+        let call = |tool: &str, asked: &str| {
+            format!(r#"{{"session_id":"s","tool_name":"{tool}","tool_input":{{{asked}}}}}"#)
+        };
+        let line = r#""command":"start .shots/index.html""#;
+        for shell in super::SHELLS {
+            let asked = call(shell, line);
+            assert!(pre_shell(&asked) && !pre_tool(&asked), "{shell}");
+        }
+        for (tool, asked) in [
+            ("Monitor", line),
+            ("mcp__terminal__run_in_terminal", line),
+            (
+                "mcp__Claude_Browser__navigate",
+                r#""url":"file:///C:/x/.shots/index.html""#,
+            ),
+        ] {
+            assert!(pre_tool(&call(tool, asked)), "{tool}");
+        }
+        assert!(!pre_tool(&call("Monitor", r#""command":"ls .shots/runs""#)));
     }
 
     /// One ask, one window: the open spends it, the next message of the

@@ -204,7 +204,8 @@ fn session_end(input: &str) -> Result<(), String> {
 /// on stdout is not a payload — so the first refusal is the answer.
 /// `repeat` goes last because of what its ledger means: a line a guard
 /// before it refused never runs, so only lines the whole chain let
-/// through may be recorded.
+/// through may be recorded — and a guard on a shell's line stands in this
+/// chain, not in `pre_tool`, whose process answers beside this one.
 fn pre_shell(input: &str) -> Result<(), String> {
     let _refused = git::pre_git(input)?
         || seat::pre_takeover(input)?
@@ -215,6 +216,7 @@ fn pre_shell(input: &str) -> Result<(), String> {
         || python::pre_shell(input)?
         || dump::pre_shell(input)?
         || background::pre_shell(input)
+        || board::pre_shell(input)
         || repeat::pre_shell(input)?;
     Ok(())
 }
