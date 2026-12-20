@@ -1173,9 +1173,10 @@ pub(super) const TABLE: &[Verb] = &[
     },
     // A name box standing while a git outside changes what its row stands on:
     // the left menu's comes down with the row, whatever kind it is, and the
-    // graph's stands — half typed, the keyboard in it — through a commit the
-    // page follows, and comes down with its commit. `asks=true`: the
-    // questions git's answers raise have room again (`RepoPage.askRoom`).
+    // graph's stands — half typed, the keyboard in it — as the page follows
+    // the emptied tree to HEAD, and comes down with its commit. `asks=true`:
+    // the questions git's answers raise have room again
+    // (`RepoPage.askRoom`).
     Verb {
         name: "box-reread",
         when: &[(
