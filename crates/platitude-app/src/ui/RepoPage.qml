@@ -2483,7 +2483,7 @@ FocusScope {
         else
             page.hideNotice()
     }
-    /// A report dressed and waiting for the question's answer under way (`showNotice`): the question gives way to it
+    /// A report dressed and waiting for the question's answer under way (`stackNotice`): the question gives way to it
     /// (`AskBar.givesWay`).
     property bool noticeWaits: false
     /// Brings the report down over the middle, standing at `from` — the height of the bar it takes the place of, read

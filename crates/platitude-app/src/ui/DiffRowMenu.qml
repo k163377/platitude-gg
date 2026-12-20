@@ -11,10 +11,10 @@ import platitude.ui
 // reference on the new file's lines the selection names (`standPaths`); the GITHUB card under that on a commit's file
 // only.
 //
-// `Copy` is one word: the selection shows what it takes (デザイン規約 §メニュー「行が自分で示しているもの(右クリックした行のコミット)は行に任せる」);
-// `Copy full hash` names its object because its row points at nothing. `removed`, not `deleted` (GitKraken's): in this
-// app delete is the word of the operations that take things away. The count is the noun's number, as the path card's
-// rows. Ctrl+C is the same `Copy` (`DiffPane`'s key handler).
+// `Copy` is one word: the selection shows what it takes
+// (デザイン規約 §メニュー「行が自分で示しているもの(右クリックした行のコミット)は行に任せる」). `removed`, not `deleted`
+// (GitKraken's): in this app delete is the word of the operations that take things away. The count is the noun's
+// number, as the path card's rows. Ctrl+C is the same `Copy` (`DiffPane`'s key handler).
 //
 // An `Item` because a menu measures the window through the item it was declared under (`AppMenu.ownerItem`).
 Item {
