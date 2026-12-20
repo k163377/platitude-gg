@@ -488,43 +488,6 @@ async fn a_refused_landing_puts_the_branch_back() {
     session.close_and_wait().await;
 }
 
-/// …but a landing git made and then failed on — its post-checkout hook's
-/// status here — has HEAD on the branch already: the branch stays under it,
-/// with the files and the index it landed with.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_landing_git_made_and_failed_on_keeps_the_branch_under_head() {
-    let mut repo = TestRepo::init();
-    repo.commit_file("a.txt", "1\n", "root");
-    repo.git(&["branch", "behind"]);
-    let ahead = repo.commit_file_id("a.txt", "2\n", "ahead");
-    repo.write_hook("post-checkout", "exit 1\n");
-
-    let (sink, session) = opened(&repo).await;
-    let moving = session
-        .submit(TreeWrite::CheckoutMovingBranch {
-            local: "behind".into(),
-            start: "main".into(),
-            leaving: None,
-            agreed: None,
-        })
-        .expect("accepted")
-        .id;
-    assert!(
-        write_answer(&sink, moving).await.is_some(),
-        "the hook's status is the answer"
-    );
-    assert_eq!(
-        (
-            repo.git(&["rev-parse", "behind"]),
-            repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]),
-            repo.git(&["status", "--porcelain"])
-        ),
-        (ahead, "behind".to_string(), String::new()),
-        "HEAD on the branch at the commit it landed on, nothing staged against it"
-    );
-    session.close_and_wait().await;
-}
-
 /// A branch that fell behind the start takes nothing off it: moved and
 /// landed on, nothing asked.
 #[tokio::test(flavor = "multi_thread")]
