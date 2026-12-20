@@ -4,7 +4,7 @@
 // Test scaffolding may panic; `allow-*-in-tests` only covers `#[test]` fns.
 #![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
 
-use crate::support::exec::env;
+use crate::support::exec::{env, unheld};
 use crate::support::{TestRepo, info, oid};
 use platitude_core::GitError;
 use platitude_core::branch;
@@ -27,6 +27,7 @@ async fn commits_staged_content_with_a_multiline_message() {
         &repo_info,
         message,
         CommitOptions::default(),
+        unheld(),
         &cancel,
     )
     .await
@@ -58,6 +59,7 @@ async fn a_commit_asks_git_once_and_reads_nothing_back() {
         &repo_info,
         "one command",
         CommitOptions::default(),
+        unheld(),
         &cancel,
     )
     .await
@@ -93,6 +95,7 @@ async fn an_empty_commits_message_is_amended_on_its_own() {
             amend: true,
             ..Default::default()
         },
+        unheld(),
         &cancel,
     )
     .await
@@ -169,6 +172,7 @@ async fn an_amend_counts_a_mode_change_as_a_change() {
             amend: true,
             ..Default::default()
         },
+        unheld(),
         &cancel,
     )
     .await
@@ -215,6 +219,7 @@ async fn amend_without_a_message_keeps_the_old_one() {
             amend: true,
             ..Default::default()
         },
+        unheld(),
         &cancel,
     )
     .await
@@ -258,6 +263,7 @@ async fn the_two_boxes_read_back_what_they_saved() {
             amend: true,
             ..CommitOptions::default()
         },
+        unheld(),
         &cancel,
     )
     .await
@@ -298,6 +304,7 @@ async fn a_message_saved_as_the_boxes_took_it_is_the_one_they_showed() {
             amend: true,
             ..CommitOptions::default()
         },
+        unheld(),
         &cancel,
     )
     .await
@@ -342,6 +349,7 @@ async fn a_commit_made_here_is_utf_8_whatever_commit_encoding_says() {
         &repo_info,
         "日本語の件名",
         CommitOptions::default(),
+        unheld(),
         &cancel,
     )
     .await
@@ -471,6 +479,7 @@ async fn amending_keeps_the_author_until_reset_author_is_asked_for() {
             amend: true,
             ..Default::default()
         },
+        unheld(),
         &cancel,
     )
     .await
@@ -491,6 +500,7 @@ async fn amending_keeps_the_author_until_reset_author_is_asked_for() {
             reset_author: true,
             ..Default::default()
         },
+        unheld(),
         &cancel,
     )
     .await
@@ -519,6 +529,7 @@ async fn refused_commit(set_up: impl FnOnce(&mut TestRepo)) -> (TestRepo, GitErr
         &repo_info,
         "feat: something the outside will not have",
         CommitOptions::default(),
+        unheld(),
         &cancel,
     )
     .await
@@ -747,6 +758,7 @@ mod periodic {
                 amend: true,
                 ..Default::default()
             },
+            unheld(),
             &cancel,
         )
         .await
@@ -776,6 +788,7 @@ mod periodic {
             &repo_info,
             "nothing here",
             CommitOptions::default(),
+            unheld(),
             &cancel,
         )
         .await
@@ -856,6 +869,7 @@ async fn a_checked_amend_of_the_tip_it_read_is_the_one_meant() {
             &oid(&meant),
             "refs/heads/main",
             "new words\n",
+            unheld(),
             &cancel,
         )
         .await
@@ -884,6 +898,7 @@ async fn a_checked_amend_that_took_a_commit_landed_since_the_read_puts_it_back()
         &oid(&meant),
         "refs/heads/main",
         "new words\n",
+        unheld(),
         &cancel,
     )
     .await
@@ -913,6 +928,7 @@ async fn a_checked_amend_puts_back_with_reflogs_off_too() {
         &oid(&meant),
         "refs/heads/main",
         "new words\n",
+        unheld(),
         &cancel,
     )
     .await
@@ -945,6 +961,7 @@ async fn a_checked_amend_puts_back_whatever_git_made_of_the_subject() {
             &oid(&meant),
             "refs/heads/main",
             "Fix  two\tspaces\n",
+            unheld(),
             &cancel,
         )
         .await
@@ -979,6 +996,7 @@ async fn a_checked_amend_amended_again_by_a_hook_is_the_one_meant() {
         &oid(&meant),
         "refs/heads/main",
         "new words\n",
+        unheld(),
         &cancel,
     )
     .await

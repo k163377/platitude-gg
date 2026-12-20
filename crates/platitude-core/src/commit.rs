@@ -122,6 +122,10 @@ pub fn split_message(message: &str) -> (String, String) {
 /// `an_amend_empties_only_a_commit_whose_changes_are_staged_back` and
 /// `rewording_an_empty_older_commit_replaces_its_message`.
 ///
+/// `held` is what the caller holds the commit to, asked behind the read of
+/// HEAD an amend makes, as the last thing before git: its refusal is the
+/// answer, git not run.
+///
 /// Nothing is read back: a second command asking where HEAD landed could
 /// fail on its own and report a made commit as failed. The refresh after
 /// the write reads it. The one exception is [`amend_checked`], which reads
@@ -132,9 +136,10 @@ pub async fn commit(
     repo: &RepoInfo,
     message: &str,
     options: CommitOptions,
+    held: impl Future<Output = Result<(), GitError>>,
     cancel: &CancellationToken,
 ) -> Result<(), GitError> {
-    run_commit(executor, repo, message, options, false, cancel).await
+    run_commit(executor, repo, message, options, false, held, cancel).await
 }
 
 /// [`commit`], its reflog line written whatever the repository's setting
@@ -148,6 +153,7 @@ async fn run_commit(
     message: &str,
     options: CommitOptions,
     logged: bool,
+    held: impl Future<Output = Result<(), GitError>>,
     cancel: &CancellationToken,
 ) -> Result<(), GitError> {
     let allow_empty = options.allow_empty
@@ -183,6 +189,7 @@ async fn run_commit(
             .input(normalized(message));
     }
 
+    held.await?;
     let command = cmd.describe();
     let out = executor.run_unchecked(cmd, cancel).await?;
     if out.code != 0 {
@@ -402,20 +409,21 @@ pub enum Amended {
 /// the message saved on the commit that landed.
 ///
 /// A read of the reflog that fails is the answer too, though the message
-/// was saved ([`commit`]).
+/// was saved ([`commit`], whose `held` this takes for it).
 pub async fn amend_checked(
     executor: &GitExecutor,
     repo: &RepoInfo,
     meant: &Oid,
     on: &str,
     message: &str,
+    held: impl Future<Output = Result<(), GitError>>,
     cancel: &CancellationToken,
 ) -> Result<Amended, GitError> {
     let options = CommitOptions {
         amend: true,
         ..Default::default()
     };
-    run_commit(executor, repo, message, options, true, cancel).await?;
+    run_commit(executor, repo, message, options, true, held, cancel).await?;
     match amend_line(executor, &repo.workdir, on, meant, cancel).await? {
         Took::Meant => Ok(Amended::Meant),
         Took::Other { made, replaced } => {
@@ -772,6 +780,7 @@ mod tests {
             &repo,
             "   \n\n",
             CommitOptions::default(),
+            std::future::ready(Ok(())),
             &CancellationToken::new(),
         )
         .await

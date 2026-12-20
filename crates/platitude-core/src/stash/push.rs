@@ -90,12 +90,18 @@ pub async fn marked(
     Ok(entries)
 }
 
+/// `git stash push`, of the whole tree or of `paths`.
+///
+/// `held` is what the caller holds it to, asked behind the untracked files'
+/// add ([`Untracked::Added`]), as the last thing before git: its refusal is the
+/// answer, the added files off the index again.
 pub async fn push(
     executor: &GitExecutor,
     workdir: &Path,
     message: &str,
     options: PushOptions,
     paths: &[String],
+    held: impl Future<Output = Result<(), GitError>>,
     cancel: &CancellationToken,
 ) -> Result<(), GitError> {
     let added = match options.untracked {
@@ -120,7 +126,10 @@ pub async fn push(
             .arg("--")
             .args(paths.iter().map(|p| crate::process::literal_pathspec(p)));
     }
-    let pushed = executor.run(cmd, cancel).await.map(|_| ());
+    let pushed = match held.await {
+        Ok(()) => executor.run(cmd, cancel).await.map(drop),
+        Err(refusal) => Err(refusal),
+    };
     if pushed.is_err() && !added.is_empty() {
         let forget = GitCommand::new()
             .cwd(workdir)

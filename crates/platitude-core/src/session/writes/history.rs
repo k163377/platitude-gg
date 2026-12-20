@@ -410,17 +410,20 @@ fn reword(
             );
             let now =
                 head_stands(&exec, &repo, &seen, Holds::Branch, Asked::Reword, &cancel).await?;
-            stop_stands(&exec, &repo, &stop, StopPress::Reword, &cancel).await?;
-            // One landed between that read of HEAD and git's own is put back
-            // and reworded under, as one landed before it is.
-            if now.oid == Some(oid)
-                && commit::amend_checked(&exec, &repo, &oid, &on, &message, &cancel).await?
-                    == commit::Amended::Meant
-            {
-                session.note_index_committed();
-                session.owe_page(PageRead::LeftBehind(vec![oid]));
-                session.owe_page(PageRead::Reworded { from: oid, on });
-                return Ok(());
+            let held = stop_stands(&exec, &repo, &stop, StopPress::Reword, &cancel);
+            if now.oid == Some(oid) {
+                // One landed between that read of HEAD and git's own is put
+                // back and reworded under, as one landed before it is.
+                let amended =
+                    commit::amend_checked(&exec, &repo, &oid, &on, &message, held, &cancel).await?;
+                if amended == commit::Amended::Meant {
+                    session.note_index_committed();
+                    session.owe_page(PageRead::LeftBehind(vec![oid]));
+                    session.owe_page(PageRead::Reworded { from: oid, on });
+                    return Ok(());
+                }
+            } else {
+                held.await?;
             }
             let edit = sequencer::Edit::Reword(message);
             replay_edit(&session, &exec, &repo, oid, edit, &seen, &cancel).await

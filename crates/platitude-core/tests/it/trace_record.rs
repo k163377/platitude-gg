@@ -12,7 +12,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::support::exec::env;
+use crate::support::exec::{env, unheld};
 use crate::support::integrate::{current_op, helper};
 use crate::support::remote::{far, origin_and_clone};
 use crate::support::wait::bounded;
@@ -205,6 +205,7 @@ async fn a_traced_write_writes_none_of_its_record_to_disk() {
         &repo_info,
         "traced",
         CommitOptions::default(),
+        unheld(),
         &cancel,
     )
     .await
@@ -267,6 +268,7 @@ async fn a_traced_commit_leaves_nothing_whatever_daemon_it_starts() {
         &repo_info,
         "traced",
         CommitOptions::default(),
+        unheld(),
         &cancel,
     );
     leaves_nothing(&top, &top, write).await;

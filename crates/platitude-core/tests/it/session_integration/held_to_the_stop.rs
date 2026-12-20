@@ -17,7 +17,8 @@ use platitude_core::report::{ReportKind, StopPress};
 use platitude_core::session::{
     HeadSeen, HistoryWrite, RemoteWrite, SessionEvent, StashWrite, TreeWrite, Write,
 };
-use std::sync::Arc;
+use platitude_core::stash::{PushOptions, Untracked};
+use std::sync::{Arc, Mutex};
 
 /// The stop as the screen shows it: what the newest status says stands, read
 /// now.
@@ -581,11 +582,13 @@ async fn an_amend_pressed_on_a_rebases_stop_is_saved_only_while_it_stands() {
 /// git takes a stopped merge down with everything it empties out of the index
 /// or sets aside. An unstage of everything or a stash pressed on one, with
 /// another merge — settled and staged — standing by its turn, is refused and
-/// leaves that one to be finished. Pressed on the merge that stands, it goes.
+/// leaves that one to be finished, the index not written. Pressed on the merge
+/// that stands, it goes.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_unstage_of_everything_and_a_stash_put_down_only_the_merge_on_screen() {
     for press in [StopPress::Unstage, StopPress::Stash] {
         let mut repo = four_branches_over_one_line();
+        repo.write_file("new.txt", "mine\n");
         repo.git_expect_failure(&["merge", "side"]);
         let (sink, session) = opened(&repo).await;
         let side = stop_shown(&sink, &session).await;
@@ -606,6 +609,9 @@ async fn an_unstage_of_everything_and_a_stash_put_down_only_the_merge_on_screen(
         assert_eq!(repo.git(&["rev-parse", "MERGE_HEAD"]), other, "{press:?}");
         assert_eq!(repo.git(&["status", "--porcelain=v2"]), tree, "{press:?}");
         assert_eq!(repo.git(&["stash", "list"]), "", "{press:?}");
+        let lines = sink.commands_since(0);
+        let wrote = lines.iter().any(|line| line.contains("update-index"));
+        assert!(!wrote, "{press:?}: {lines:?}");
 
         let shown = stop_shown(&sink, &session).await;
         let id = session
@@ -624,9 +630,14 @@ fn putting_down(press: StopPress, stop: &StopSeen) -> Write {
     if press == StopPress::Unstage {
         return TreeWrite::UnstageAll { stop }.into();
     }
+    // As the app sends it (`RepoTab::stash_write`).
+    let options = PushOptions {
+        untracked: Untracked::Added,
+        ..PushOptions::default()
+    };
     StashWrite::Push {
         message: "set aside".into(),
-        options: platitude_core::stash::PushOptions::default(),
+        options,
         paths: Vec::new(),
         stop,
     }
@@ -688,6 +699,69 @@ const STOPS_WHERE_HEAD_IS: [(&str, &[&str]); 4] = [
     ("revert", &["revert", "--no-edit", "HEAD~1"]),
     ("rebase", &["rebase", "--exec", "false", "HEAD~1"]),
 ];
+
+/// A write held to what stands asks it behind everything it reads for itself —
+/// the untracked files a stash takes in, whether HEAD is a commit or an empty
+/// one, where the conflicts are —, as a revert can be begun while it reads:
+/// refused, and the revert, the index and the files as they were left.
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_stands_is_weighed_after_everything_the_write_reads_for_itself() {
+    use StopPress::{Amend, Reword, Stage, Stash, Unstage};
+    for (press, step) in [
+        (Stash, "ls-files"),
+        (Stash, "update-index --add"),
+        (Unstage, "rev-parse --verify"),
+        (Amend, "diff-tree"),
+        (Reword, "diff-tree"),
+        (Stage, "git status"),
+    ] {
+        let mut repo = four_branches_over_one_line();
+        repo.write_file("new.txt", "mine\n");
+        let (sink, session) = opened(&repo).await;
+        let none = StopSeen::default();
+        assert_eq!(stop_shown(&sink, &session).await, none);
+        let head = repo.head_seen();
+        let write = match press {
+            Amend => commit_of("mine", true, head.clone()).into(),
+            Reword => reword_under(&none, &mut repo, head.clone()),
+            Stage => staging_whole(true, &none).into(),
+            _ => putting_down(press, &none),
+        };
+        let repo = Arc::new(Mutex::new(repo));
+        let left = Arc::new(Mutex::new(String::new()));
+        let (beside, seen) = (Arc::clone(&repo), Arc::clone(&left));
+        sink.hook_once(
+            move |e| {
+                matches!(e, SessionEvent::CommandStarted { display, operation: Some(_), .. }
+                    if display.contains(step))
+            },
+            move || {
+                let mut repo = beside.lock().unwrap();
+                repo.git_expect_failure(&["revert", "--no-edit", "HEAD~1"]);
+                if press != Stage {
+                    settle_the_conflict(&mut repo);
+                }
+                *seen.lock().unwrap() = repo.git(&["status", "--porcelain=v2"]);
+            },
+        );
+        let id = session.submit(write).expect("accepted").id;
+        assert_eq!(
+            refused_as(&sink, id).await,
+            said(ReportKind::WhileStanding(press), "", "revert"),
+            "{press:?}, {step}"
+        );
+        session.close_and_wait().await;
+        let mut repo = repo.lock().unwrap();
+        assert_eq!(repo.head_seen(), head, "{press:?}, {step}");
+        assert!(repo.git_ok(&["rev-parse", "--verify", "REVERT_HEAD"]));
+        assert_eq!(
+            repo.git(&["status", "--porcelain=v2"]),
+            *left.lock().unwrap(),
+            "{press:?}, {step}"
+        );
+    }
+}
 
 /// HEAD off every branch: a rebase takes it off the one it is on, and that
 /// alone would refuse what was pressed there. Opened with nothing standing.

@@ -22,7 +22,7 @@ use platitude_core::process::CommandEnd;
 use platitude_core::report::ReportKind;
 use platitude_core::session::{Recording, RepoSession, SessionEvent, TreeWrite};
 
-use crate::support::exec::env;
+use crate::support::exec::{env, unheld};
 use crate::support::session::{CaptureSink, TestSession, command_words, opened, poll_landed};
 use crate::support::{TestRepo, oid};
 
@@ -1038,7 +1038,7 @@ mod periodic {
                     untracked: Untracked::Added,
                     ..PushOptions::default()
                 };
-                stash::push(exec, dir, "", options, &[], &cancel).await
+                stash::push(exec, dir, "", options, &[], unheld(), &cancel).await
             }
         };
         ran.is_err()

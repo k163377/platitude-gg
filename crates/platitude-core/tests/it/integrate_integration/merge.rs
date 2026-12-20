@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use crate::support::TestRepo;
-use crate::support::exec::{Said, env, observed_env};
+use crate::support::exec::{Said, env, observed_env, unheld};
 use crate::support::integrate::{conflicting_branches, current_op};
 use platitude_core::GitError;
 use platitude_core::commit;
@@ -203,9 +203,16 @@ async fn a_stopped_merge_finished_by_committing_records_what_continue_would() {
                 .expect("continue");
         } else {
             let info = crate::support::info(&repo).await;
-            commit::commit(&exec, &info, &waiting, Default::default(), &cancel)
-                .await
-                .expect("commit");
+            commit::commit(
+                &exec,
+                &info,
+                &waiting,
+                Default::default(),
+                unheld(),
+                &cancel,
+            )
+            .await
+            .expect("commit");
         }
         assert_eq!(current_op(&repo).await, None);
         landed.push(repo.git(&["log", "-1", "--format=%T|%s|%P"]));
@@ -390,6 +397,7 @@ mod periodic {
             &info,
             "Merge branch 'side'",
             Default::default(),
+            unheld(),
             &cancel,
         )
         .await

@@ -466,6 +466,7 @@ fn writes_that_read(root: Oid, one: Oid, loose: Oid) -> Vec<Reading> {
         lands("reset", Box::new(reset(ResetMode::Hard)), "write-tree"),
         lands("reset", Box::new(reset(ResetMode::Soft)), "HEAD^{commit}"),
         lands("amend", Box::new(amend), "HEAD^{commit}"),
+        lands("amend", Box::new(amend), "diff-tree"),
         leaves("merge", Box::new(merge("refs/heads/topic")), "for-each-ref"),
         // Its ref off the row's commit, which is merged under the ref's name.
         leaves("merge", Box::new(merge("refs/heads/side")), "fmt-merge-msg"),

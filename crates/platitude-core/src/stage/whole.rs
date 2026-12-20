@@ -59,10 +59,12 @@ pub async fn stage_paths(
 
 /// Marks every file in conflict resolved — `git add` over the paths a
 /// status read here lists, cut to the command line — and answers whether
-/// there was any.
+/// there was any. `held` is what the caller holds it to, asked behind that
+/// read, as the last thing before git: its refusal is the answer.
 pub async fn stage_conflicted(
     executor: &GitExecutor,
     workdir: &Path,
+    held: impl Future<Output = Result<(), GitError>>,
     cancel: &CancellationToken,
 ) -> Result<bool, GitError> {
     let paths: Vec<String> = status::load(executor, workdir, cancel)
@@ -70,6 +72,7 @@ pub async fn stage_conflicted(
         .conflicted()
         .map(|item| item.path().to_string())
         .collect();
+    held.await?;
     for (nth, batch) in path_batches(&paths).enumerate() {
         let cmd = GitCommand::new().cwd(workdir).args(["add", "--"]);
         let staged = run_over_paths(executor, cmd, batch, cancel).await;
@@ -117,10 +120,13 @@ const UNBORN_UNSTAGE: [&str; 7] = [
     "--",
 ];
 
-/// Empties the index back to HEAD, leaving the working tree alone.
+/// Empties the index back to HEAD, leaving the working tree alone. `held` is
+/// what the caller holds it to, asked behind the read of HEAD, as the last thing
+/// before git: its refusal is the answer.
 pub async fn unstage_all(
     executor: &GitExecutor,
     workdir: &Path,
+    held: impl Future<Output = Result<(), GitError>>,
     cancel: &CancellationToken,
 ) -> Result<(), GitError> {
     let cmd = if head_is_unborn(executor, workdir, cancel).await? {
@@ -134,6 +140,7 @@ pub async fn unstage_all(
     } else {
         GitCommand::new().cwd(workdir).args(["reset", "--quiet"])
     };
+    held.await?;
     executor
         .run(cmd, cancel)
         .await

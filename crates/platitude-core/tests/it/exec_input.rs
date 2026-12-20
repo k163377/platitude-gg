@@ -12,7 +12,7 @@ use platitude_core::process::{CommandEnd, GitCommand, Live};
 use platitude_core::{GitError, ReportKind};
 use tokio_util::sync::CancellationToken;
 
-use crate::support::exec::{env, isolated, logged};
+use crate::support::exec::{env, isolated, logged, unheld};
 use crate::support::wait::{bounded, carried_to};
 use crate::support::{TestRepo, barrier_hook, info};
 
@@ -138,7 +138,7 @@ async fn a_hooks_no_before_the_message_is_read_is_the_hooks_no() {
     };
     let err = bounded(
         "the refused commit",
-        commit::commit(&exec, &repo_info, &message, options, &cancel),
+        commit::commit(&exec, &repo_info, &message, options, unheld(), &cancel),
     )
     .await
     .expect_err("the hook says no");
@@ -189,7 +189,12 @@ async fn a_cancel_mid_send_ends_the_send_with_the_run() {
         ..CommitOptions::default()
     };
     let mut run = Box::pin(commit::commit(
-        &exec, &repo_info, &message, options, &cancel,
+        &exec,
+        &repo_info,
+        &message,
+        options,
+        unheld(),
+        &cancel,
     ));
     carried_to(&mut run, exec.slots(), |report| report.running == 1).await;
     assert_eq!(

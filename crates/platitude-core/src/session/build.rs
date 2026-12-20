@@ -399,7 +399,9 @@ pub(super) async fn leave_operation(
         )
         .await?;
     }
-    let conflicted = stage::stage_conflicted(executor, &repo.workdir, cancel).await?;
+    // Held already: the operation they were left by is down.
+    let held = std::future::ready(Ok(()));
+    let conflicted = stage::stage_conflicted(executor, &repo.workdir, held, cancel).await?;
     // Nothing in the way: stashing a tree nobody asked about would take
     // work from a reader only switching branches.
     if standing.is_none() && !conflicted {

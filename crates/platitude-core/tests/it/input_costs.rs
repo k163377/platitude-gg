@@ -44,6 +44,7 @@ use platitude_core::process::GitExecutor;
 use platitude_core::{Oid, stage};
 use tokio_util::sync::CancellationToken;
 
+use crate::support::exec::unheld;
 use crate::support::stage::file_diff_with_fingerprint;
 use crate::support::{TestRepo, info};
 
@@ -95,6 +96,7 @@ async fn commit() {
                 &repo_info,
                 &message,
                 CommitOptions::default(),
+                unheld(),
                 &cancel,
             ))
             .await

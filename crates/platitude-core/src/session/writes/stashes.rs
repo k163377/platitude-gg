@@ -104,8 +104,12 @@ impl StashWrite {
                 // alone).
                 Footprint::of([Scope::Tree, Scope::Stash, Scope::Operation]),
                 task(move |exec, repo, cancel| async move {
-                    stop_stands(&exec, &repo, &stop, StopPress::Stash, &cancel).await?;
-                    stash::push(&exec, &repo.workdir, &message, options, &paths, &cancel).await
+                    let stands = || stop_stands(&exec, &repo, &stop, StopPress::Stash, &cancel);
+                    // Ahead of the untracked files' add too, so one that stands
+                    // already is refused with the index not written.
+                    stands().await?;
+                    let dir = &repo.workdir;
+                    stash::push(&exec, dir, &message, options, &paths, stands(), &cancel).await
                 }),
             ),
             Self::Pop { oid } => pop(s, oid),

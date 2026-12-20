@@ -103,6 +103,12 @@ fn raw() -> GitExecutor {
     GitExecutor::new(path_git())
 }
 
+/// What a command that asks its caller last of all before git
+/// (`commit::commit`'s `held`) is handed by a test that holds it to nothing.
+pub fn unheld() -> std::future::Ready<Result<(), platitude_core::error::GitError>> {
+    std::future::ready(Ok(()))
+}
+
 /// git run in `dir` by another program than the session's — another git
 /// beside it, run as a test runs its own ([`isolated_env`]), committing as
 /// `Other Program`; its output, trimmed.

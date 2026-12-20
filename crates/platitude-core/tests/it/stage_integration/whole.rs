@@ -7,7 +7,7 @@
 //! An empty selection never reaches git; that is pinned in `stage::whole`.
 
 use crate::support::TestRepo;
-use crate::support::exec::{env, logged};
+use crate::support::exec::{env, logged, unheld};
 use crate::support::stage::buckets;
 use platitude_core::stage::{self, DiscardSide};
 
@@ -41,7 +41,7 @@ async fn unstage_takes_a_file_edited_after_add_on_an_unborn_branch() {
         "the edit after add stays on disk"
     );
 
-    stage::unstage_all(&exec, &repo.path, &cancel)
+    stage::unstage_all(&exec, &repo.path, unheld(), &cancel)
         .await
         .expect("unstage everything on unborn HEAD");
     let (staged, _, untracked) = buckets(&repo).await;

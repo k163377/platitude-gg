@@ -322,10 +322,10 @@ impl TreeWrite {
             Self::StageConflicted { stop } => staging(
                 OperationKind::Stage,
                 task(move |exec, repo, cancel| async move {
-                    stop_stands(&exec, &repo, &stop, StopPress::Stage, &cancel).await?;
+                    let held = stop_stands(&exec, &repo, &stop, StopPress::Stage, &cancel);
                     // None left — the bucket emptied while queued — is no
                     // failure.
-                    stage::stage_conflicted(&exec, &repo.workdir, &cancel)
+                    stage::stage_conflicted(&exec, &repo.workdir, held, &cancel)
                         .await
                         .map(drop)
                 }),
@@ -337,8 +337,8 @@ impl TreeWrite {
                 AfterWrite::Tree,
                 Footprint::of([Scope::Tree, Scope::Operation]),
                 task(move |exec, repo, cancel| async move {
-                    stop_stands(&exec, &repo, &stop, StopPress::Unstage, &cancel).await?;
-                    stage::unstage_all(&exec, &repo.workdir, &cancel).await
+                    let held = stop_stands(&exec, &repo, &stop, StopPress::Unstage, &cancel);
+                    stage::unstage_all(&exec, &repo.workdir, held, &cancel).await
                 }),
             ),
             Self::UnstagePaths { paths } => staging(
@@ -469,9 +469,11 @@ fn commit(
             } else {
                 Vec::new()
             };
-            head_stands(&exec, &repo, &seen, holds, asked, &cancel).await?;
-            stop_stands(&exec, &repo, &stop, asked.press(), &cancel).await?;
-            commit::commit(&exec, &repo, &message, options, &cancel).await?;
+            let held = async {
+                head_stands(&exec, &repo, &seen, holds, asked, &cancel).await?;
+                stop_stands(&exec, &repo, &stop, asked.press(), &cancel).await
+            };
+            commit::commit(&exec, &repo, &message, options, held, &cancel).await?;
             s.note_index_committed();
             s.owe_page(PageRead::LeftBehind(before));
             Ok(())

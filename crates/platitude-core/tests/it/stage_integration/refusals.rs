@@ -7,7 +7,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::support::exec::env;
+use crate::support::exec::{env, unheld};
 use crate::support::stage::{buckets, fp};
 use crate::support::{TestRepo, info};
 use platitude_core::details::{self, DiffTarget};
@@ -21,7 +21,7 @@ use platitude_core::{stage, status};
 async fn unstage_all_on_an_unborn_empty_index_succeeds() {
     let repo = TestRepo::init();
     let (exec, cancel) = env();
-    stage::unstage_all(&exec, &repo.path, &cancel)
+    stage::unstage_all(&exec, &repo.path, unheld(), &cancel)
         .await
         .expect("unstaging nothing succeeds at its job");
 }
@@ -549,7 +549,7 @@ async fn another_gits_index_lock_is_reported_for_each_whole_file_verb() {
         ),
         (
             report_kind(
-                stage::unstage_all(&exec, &repo.path, &cancel)
+                stage::unstage_all(&exec, &repo.path, unheld(), &cancel)
                     .await
                     .unwrap_err(),
             ),

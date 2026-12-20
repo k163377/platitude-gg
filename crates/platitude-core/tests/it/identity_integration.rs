@@ -11,7 +11,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use crate::support::exec::{env, isolated_global, observed_env};
+use crate::support::exec::{env, isolated_global, observed_env, unheld};
 use crate::support::{TestRepo, info};
 use platitude_core::commit::{self, CommitOptions};
 use platitude_core::identity::{
@@ -227,6 +227,7 @@ async fn commits_are_signed_and_verify_against_a_trusted_key() {
         &repo_info,
         "signed commit",
         CommitOptions::default(),
+        unheld(),
         &cancel,
     )
     .await
@@ -268,6 +269,7 @@ async fn commits_are_signed_and_verify_against_a_trusted_key() {
         &repo_info,
         "unsigned commit",
         CommitOptions::default(),
+        unheld(),
         &cancel,
     )
     .await
@@ -805,9 +807,16 @@ mod periodic {
         repo.git(&["add", "--", "a.txt"]);
         let (exec, cancel) = env();
         let options = CommitOptions::default();
-        commit::commit(&exec, &info(repo).await, "by whom", options, &cancel)
-            .await
-            .expect("commit");
+        commit::commit(
+            &exec,
+            &info(repo).await,
+            "by whom",
+            options,
+            unheld(),
+            &cancel,
+        )
+        .await
+        .expect("commit");
         repo.git(&["log", "-1", "--format=%an <%ae>"])
     }
 
@@ -897,6 +906,7 @@ mod periodic {
             &repo_info,
             "under the override",
             CommitOptions::default(),
+            unheld(),
             &cancel,
         )
         .await

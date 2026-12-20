@@ -4,7 +4,7 @@
 // Test scaffolding may panic; `allow-*-in-tests` only covers `#[test]` fns.
 #![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
 
-use crate::support::exec::env;
+use crate::support::exec::{env, unheld};
 use crate::support::{TestRepo, oid};
 use platitude_core::stash::{self, PushOptions};
 use platitude_core::status;
@@ -22,6 +22,7 @@ async fn a_pushed_stash_keeps_its_message_and_a_pop_puts_the_work_back() {
         "my work in progress",
         PushOptions::default(),
         &[],
+        unheld(),
         &cancel,
     )
     .await
@@ -106,6 +107,7 @@ async fn stash_includes_untracked_when_asked() {
             ..Default::default()
         },
         &[],
+        unheld(),
         &cancel,
     )
     .await
@@ -174,6 +176,7 @@ async fn stash_takes_untracked_files_in_as_added_ones() {
             ..Default::default()
         },
         &[],
+        unheld(),
         &cancel,
     )
     .await
@@ -214,6 +217,7 @@ async fn a_stash_of_chosen_paths_adds_only_theirs_and_a_refusal_takes_them_off_a
         "",
         options,
         &["chosen.txt".to_string(), "nowhere.txt".to_string()],
+        unheld(),
         &cancel,
     )
     .await;
@@ -231,6 +235,7 @@ async fn a_stash_of_chosen_paths_adds_only_theirs_and_a_refusal_takes_them_off_a
         "",
         options,
         &["chosen.txt".to_string()],
+        unheld(),
         &cancel,
     )
     .await
@@ -268,7 +273,8 @@ async fn a_file_staged_for_deletion_and_standing_untracked_turns_the_push_down()
                 ..Default::default()
             };
 
-            let refused = stash::push(&exec, &repo.path, "", options, &chosen, &cancel).await;
+            let refused =
+                stash::push(&exec, &repo.path, "", options, &chosen, unheld(), &cancel).await;
 
             let at = format!("{content:?} {chosen:?}");
             let report = match refused {
@@ -309,6 +315,7 @@ async fn a_file_staged_for_deletion_and_standing_untracked_turns_the_push_down()
         "",
         options,
         &["other.txt".to_string()],
+        unheld(),
         &cancel,
     )
     .await
@@ -344,6 +351,7 @@ async fn a_stash_of_a_folder_takes_the_untracked_files_in_it() {
         "",
         options,
         &["notes".to_string()],
+        unheld(),
         &cancel,
     )
     .await
@@ -457,6 +465,7 @@ async fn stash_limited_to_one_path_leaves_the_rest_behind() {
             ..Default::default()
         },
         &["a.txt".to_string()],
+        unheld(),
         &cancel,
     )
     .await
@@ -579,6 +588,7 @@ mod periodic {
                 ..Default::default()
             },
             &[],
+            unheld(),
             &cancel,
         )
         .await
@@ -606,9 +616,17 @@ mod periodic {
             staged_only: true,
             ..Default::default()
         };
-        stash::push(&exec, &repo.path, "index only", staged_only, &[], &cancel)
-            .await
-            .expect("stash --staged");
+        stash::push(
+            &exec,
+            &repo.path,
+            "index only",
+            staged_only,
+            &[],
+            unheld(),
+            &cancel,
+        )
+        .await
+        .expect("stash --staged");
         let s = status::load(&exec, &repo.path, &cancel)
             .await
             .expect("status");
@@ -620,9 +638,17 @@ mod periodic {
         repo.git(&["add", "--", "b.txt"]);
         repo.write_file("b.txt", "unstaged again\n");
         let before = stash::load(&exec, &repo.path, &cancel).await.expect("list");
-        let err = stash::push(&exec, &repo.path, "doomed", staged_only, &[], &cancel)
-            .await
-            .expect_err("git cannot separate a file changed on both sides");
+        let err = stash::push(
+            &exec,
+            &repo.path,
+            "doomed",
+            staged_only,
+            &[],
+            unheld(),
+            &cancel,
+        )
+        .await
+        .expect_err("git cannot separate a file changed on both sides");
         assert!(
             err.to_string().contains("Cannot remove worktree changes"),
             "git's own wording: {err}"
