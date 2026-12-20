@@ -121,7 +121,7 @@ pub(crate) async fn worktree_at(
     cancel: &CancellationToken,
 ) -> Result<Option<String>, GitError> {
     let at = Path::new(path);
-    if !at.is_dir() {
+    if !crate::repo::folder_stands(at).await {
         return Ok(None);
     }
     let cmd = GitCommand::new()
@@ -496,4 +496,20 @@ async fn store(
         .args(["stash", "store", "-m", message])
         .arg(commit.to_hex());
     executor.run(cmd, cancel).await.map(drop)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_worktree_is_asked_after_off_the_runtime_s_workers() {
+        let dir = crate::temp::dir();
+        let gone = dir.path().join("gone").to_string_lossy().into_owned();
+        let executor = GitExecutor::new(crate::process::path_git());
+        let cancel = CancellationToken::new();
+        let asking = worktree_at(&executor, &gone, &cancel);
+        let answer = crate::wait::answered_off_the_workers("the worktree", asking);
+        assert_eq!(answer.expect("no git ran"), None);
+    }
 }

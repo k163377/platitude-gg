@@ -38,9 +38,9 @@ pub async fn clone(
         .paced_elsewhere();
     // Only an existing parent: a missing working directory fails the
     // spawn before git can say anything.
-    let cmd = match into.parent().filter(|parent| parent.is_dir()) {
-        Some(parent) => cmd.cwd(parent),
-        None => cmd,
+    let cmd = match into.parent() {
+        Some(parent) if crate::repo::folder_stands(parent).await => cmd.cwd(parent),
+        _ => cmd,
     };
     executor.run(cmd, cancel).await.map(|_| ())
 }
@@ -70,6 +70,29 @@ pub fn folder_name_for(url: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The token is spent, so no git runs: what is left is the question
+    /// about the parent.
+    #[test]
+    fn the_parent_is_asked_after_off_the_runtime_s_workers() {
+        let dir = crate::temp::dir();
+        let into = dir.path().join("repo");
+        let executor = GitExecutor::new(crate::process::path_git());
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+        let cloning = clone(
+            &executor,
+            "file:///nowhere",
+            &into,
+            Duration::from_mins(1),
+            &cancel,
+        );
+        let answer = crate::wait::answered_off_the_workers("the clone", cloning);
+        assert!(
+            matches!(answer, Err(GitError::Cancelled { .. })),
+            "{answer:?}"
+        );
+    }
 
     #[test]
     fn the_name_offered_is_the_last_segment_without_its_git_suffix() {

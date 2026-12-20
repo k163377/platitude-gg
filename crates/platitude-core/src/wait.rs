@@ -28,3 +28,28 @@ pub(crate) fn poll_once<F: Future + Unpin>(future: &mut F) -> Poll<F::Output> {
     let mut cx = Context::from_waker(Waker::noop());
     Pin::new(future).poll(&mut cx)
 }
+
+/// What `ask` answers, once it is seen to put its first question to a
+/// blocking thread: the one such thread its runtime has is held, so a
+/// question put to it is out at the first poll, and one asked on the worker
+/// is answered within that poll.
+pub(crate) fn answered_off_the_workers<T>(what: &str, ask: impl Future<Output = T>) -> T {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .max_blocking_threads(1)
+        .enable_all()
+        .build()
+        .expect("a runtime");
+    runtime.block_on(async {
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let holder = tokio::task::spawn_blocking(move || held.recv_timeout(OVERALL_BUDGET).is_ok());
+        let mut asking = Box::pin(ask);
+        assert!(
+            poll_once(&mut asking).is_pending(),
+            "{what}: asked on the worker itself"
+        );
+        release.send(()).expect("the holder stands");
+        let answer = bounded(what, asking).await;
+        assert!(bounded("the holder", holder).await.expect("no panic"));
+        answer
+    })
+}

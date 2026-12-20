@@ -189,7 +189,7 @@ pub async fn load(
         .iter_mut()
         .filter(|entry| entry.detached && !entry.bare && !entry.prunable)
     {
-        let Some(git_dir) = crate::repo::git_dir_of(Path::new(&entry.path)) else {
+        let Some(git_dir) = crate::repo::git_dir_of(Path::new(&entry.path)).await else {
             continue;
         };
         entry.kept = kept_at(&git_dir);

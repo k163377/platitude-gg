@@ -207,13 +207,15 @@ pub fn shallow_edges(shallow_path: &Path) -> Option<Vec<Oid>> {
 /// `.git` without asking git: a folder for most of a repository's own
 /// worktrees, a `gitdir:` file for a linked one — and for a repository's
 /// own under `--separate-git-dir` or as a submodule's checkout
-/// (gitrepository-layout(5)). `None` where neither stands.
-pub(crate) fn git_dir_of(workdir: &Path) -> Option<PathBuf> {
+/// (gitrepository-layout(5)). `None` where neither stands. Asked off the
+/// runtime's workers ([`folder_stands`]): git lists a locked worktree
+/// without a look at its folder.
+pub(crate) async fn git_dir_of(workdir: &Path) -> Option<PathBuf> {
     let dot_git = workdir.join(".git");
-    if dot_git.is_dir() {
+    if folder_stands(&dot_git).await {
         return Some(dot_git);
     }
-    let text = std::fs::read_to_string(&dot_git).ok()?;
+    let text = tokio::fs::read_to_string(&dot_git).await.ok()?;
     Some(workdir.join(text.trim().strip_prefix("gitdir:")?.trim()))
 }
 
@@ -221,7 +223,7 @@ pub(crate) fn git_dir_of(workdir: &Path) -> Option<PathBuf> {
 /// question comes ahead of git, outside git's time limit, and a path on a
 /// server that is not answering blocks for as long as the system lets it —
 /// on the workers, a few of those would stop every other repository.
-async fn folder_stands(path: &Path) -> bool {
+pub(crate) async fn folder_stands(path: &Path) -> bool {
     tokio::fs::metadata(path)
         .await
         .is_ok_and(|meta| meta.is_dir())
@@ -318,43 +320,26 @@ mod tests {
         path
     }
 
-    /// The one thread the runtime has for blocking calls is held, so a
-    /// question put to it is out at the first poll; one asked on the worker
-    /// is answered within it.
     #[test]
     fn the_folder_is_asked_after_off_the_runtime_s_workers() {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .max_blocking_threads(1)
-            .enable_all()
-            .build()
-            .expect("a runtime");
         let dir = crate::temp::dir();
         let gone = dir.path().join("gone");
-        runtime.block_on(async {
-            let (release, held) = std::sync::mpsc::channel::<()>();
-            let holder = tokio::task::spawn_blocking(move || {
-                held.recv_timeout(crate::wait::OVERALL_BUDGET).is_ok()
-            });
-            let executor = GitExecutor::new(crate::process::path_git());
-            let cancel = CancellationToken::new();
-            let mut opening = Box::pin(open(&executor, &gone, &cancel));
-            assert!(
-                crate::wait::poll_once(&mut opening).is_pending(),
-                "asked on the worker itself"
-            );
+        let executor = GitExecutor::new(crate::process::path_git());
+        let cancel = CancellationToken::new();
+        let opening = open(&executor, &gone, &cancel);
+        let answer = crate::wait::answered_off_the_workers("the opening", opening);
+        assert!(
+            matches!(answer, Err(GitError::NotARepository { .. })),
+            "{answer:?}"
+        );
+    }
 
-            release.send(()).expect("the holder stands");
-            let answer = crate::wait::bounded("the opening", opening).await;
-            assert!(
-                matches!(answer, Err(GitError::NotARepository { .. })),
-                "{answer:?}"
-            );
-            assert!(
-                crate::wait::bounded("the holder", holder)
-                    .await
-                    .expect("no panic")
-            );
-        });
+    #[test]
+    fn a_worktrees_git_is_asked_after_off_the_runtime_s_workers() {
+        let dir = crate::temp::dir();
+        let gone = dir.path().join("gone");
+        let found = crate::wait::answered_off_the_workers("its .git", git_dir_of(&gone));
+        assert_eq!(found, None);
     }
 
     #[test]
