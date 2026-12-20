@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use crate::support::remote::origin_and_clone;
 use crate::support::session::{
-    CaptureSink, install_todo_editor, is_refs_spawn, open_with_doors, opened, poll_landed,
-    write_answer, write_settled,
+    CaptureSink, install_todo_editor, is_refs_spawn, is_status_spawn, open_with_doors, opened,
+    poll_landed, write_answer, write_settled,
 };
 use crate::support::wait::bounded;
 use crate::support::{TestRepo, oid};
@@ -142,10 +142,6 @@ fn is_worktree_row(oid: &Option<String>) -> bool {
 
 /// A graph's rows as `graphs` reads them, each with the lane its node is on.
 type LanedIds = Vec<(Option<String>, u16)>;
-
-fn is_status_spawn(event: &SessionEvent) -> bool {
-    matches!(event, SessionEvent::CommandStarted { display, .. } if display.starts_with("git status"))
-}
 
 /// The pending diffs a status pass reads the line-ending marks off.
 fn is_marks_read(event: &SessionEvent) -> bool {

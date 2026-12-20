@@ -3,7 +3,7 @@
 
 use crate::support::integrate::branch_row;
 use crate::support::session::{
-    CaptureSink, command_words, install_todo_editor, opened, write_result, write_stopped,
+    CaptureSink, command_words, install_todo_editor, opened, rewrote, write_result, write_stopped,
 };
 use crate::support::{TestRepo, oid};
 use platitude_core::OperationKind;
@@ -42,7 +42,8 @@ async fn squash_and_reword_run_through_the_write_queue() {
     assert_eq!(write_result(&sink, OperationKind::Reword).await, None);
     assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "reworded head");
     assert_eq!(repo.git(&["rev-parse", "HEAD~1"]), parent);
-    assert_eq!(became(&sink, &head), Some(repo.git(&["rev-parse", "HEAD"])));
+    let now = oid(&repo.git(&["rev-parse", "HEAD"]));
+    assert_eq!(rewrote(&sink, 1), [(oid(&head), now)]);
     session.close_and_wait().await;
 }
 
@@ -71,10 +72,9 @@ async fn a_reword_names_the_commit_it_made_under_one_landed_since_the_press() {
         repo.git(&["log", "-1", "--format=%s", "HEAD~1"]),
         "new words"
     );
-    assert_eq!(
-        became(&sink, &tip),
-        Some(repo.git(&["rev-parse", "HEAD~1"]))
-    );
+    let now = oid(&repo.git(&["rev-parse", "HEAD~1"]));
+    let told = rewrote(&sink, 0);
+    assert!(told.contains(&(oid(&tip), now)), "{told:?}");
     session.close_and_wait().await;
 }
 
@@ -121,10 +121,9 @@ async fn a_commit_landing_under_the_rewords_amend_is_kept_and_the_reword_replaye
         "three",
         "and the newcomer as it was made"
     );
-    assert_eq!(
-        became(&sink, &tip),
-        Some(repo.git(&["rev-parse", "HEAD~1"]))
-    );
+    let now = oid(&repo.git(&["rev-parse", "HEAD~1"]));
+    let told = rewrote(&sink, 0);
+    assert!(told.contains(&(oid(&tip), now)), "{told:?}");
     session.close_and_wait().await;
 }
 
@@ -132,23 +131,6 @@ async fn a_commit_landing_under_the_rewords_amend_is_kept_and_the_reword_replaye
 fn reached_the_amend(event: &SessionEvent) -> bool {
     matches!(event, SessionEvent::CommandStarted { display, operation: Some(_), .. }
         if display.starts_with("git diff-tree --quiet"))
-}
-
-/// What a rewrite said the commit `old` became
-/// (`SessionEvent::WriteRewrote`), told ahead of the write's answer.
-fn became(sink: &CaptureSink, old: &str) -> Option<String> {
-    let old = oid(old);
-    sink.events
-        .lock()
-        .unwrap()
-        .iter()
-        .find_map(|event| match event {
-            SessionEvent::WriteRewrote { became, .. } => became
-                .iter()
-                .find(|(from, _)| *from == old)
-                .map(|(_, to)| to.to_hex()),
-            _ => None,
-        })
 }
 
 /// The route a rewrite took, as the commands it issued.

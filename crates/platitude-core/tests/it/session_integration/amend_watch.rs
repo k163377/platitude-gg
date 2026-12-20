@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use crate::support::TestRepo;
 use crate::support::rename_held::RenameHeld;
-use crate::support::session::{CaptureSink, opened, write_answer, write_settled};
+use crate::support::session::{CaptureSink, is_status_spawn, opened, write_answer, write_settled};
 use crate::support::wait::bounded;
 use platitude_core::commit::CommitOptions;
 use platitude_core::session::TreeWrite;
@@ -181,10 +181,6 @@ async fn an_author_off_a_head_gone_is_let_go_of_as_an_amend_comes_into_view() {
         "the old author let go of first"
     );
     session.close_and_wait().await;
-}
-
-fn is_status_spawn(event: &SessionEvent) -> bool {
-    matches!(event, SessionEvent::CommandStarted { display, .. } if display.starts_with("git status"))
 }
 
 /// A status read asked for once the opening's are over, parked at its

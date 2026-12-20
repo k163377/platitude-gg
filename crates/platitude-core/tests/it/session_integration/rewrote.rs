@@ -3,28 +3,19 @@
 //! themselves, under their new ids, and no other.
 
 use crate::support::integrate::branch_row;
-use crate::support::session::{CaptureSink, install_todo_editor, opened, write_result};
+use crate::support::session::{CaptureSink, install_todo_editor, opened, rewrote, write_result};
 use crate::support::{TestRepo, oid};
 use platitude_core::OperationKind;
 use platitude_core::integrate::RebaseOptions;
 use platitude_core::sequencer::{RebaseStep, TodoAction};
-use platitude_core::session::{HistoryWrite, SessionEvent};
+use platitude_core::session::HistoryWrite;
 use std::collections::BTreeMap;
 
-/// What the `nth` write to say so made of its commits: the new id under
-/// the old one.
-fn rewrote(sink: &CaptureSink, nth: usize) -> BTreeMap<String, String> {
-    sink.events
-        .lock()
-        .unwrap()
-        .iter()
-        .filter_map(|event| match event {
-            SessionEvent::WriteRewrote { became, .. } => Some(became),
-            _ => None,
-        })
-        .nth(nth)
+/// What the `nth` write to say so made of its commits ([`rewrote`]): the new
+/// id under the old one, whichever way round the commits came.
+fn told(sink: &CaptureSink, nth: usize) -> BTreeMap<String, String> {
+    rewrote(sink, nth)
         .into_iter()
-        .flatten()
         .map(|(old, new)| (old.to_hex(), new.to_hex()))
         .collect()
 }
@@ -77,7 +68,7 @@ async fn a_plan_says_what_each_commit_it_laid_again_became() {
     assert_eq!(write_result(&sink, OperationKind::Rebase).await, None);
 
     assert_eq!(
-        rewrote(&sink, 0),
+        told(&sink, 0),
         beside(&mut repo, &[&three, &one, &two], &format!("{kept}..HEAD"))
     );
     session.close_and_wait().await;
@@ -103,7 +94,7 @@ async fn an_edit_of_one_commit_says_what_the_commits_on_top_became() {
         .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Squash).await, None);
     let squashed = beside(&mut repo, &[&under, &top], &since_root);
-    assert_eq!(rewrote(&sink, 0), squashed);
+    assert_eq!(told(&sink, 0), squashed);
 
     let [under, top] = [&under, &top].map(|old| squashed[old].clone());
     session
@@ -115,7 +106,7 @@ async fn an_edit_of_one_commit_says_what_the_commits_on_top_became() {
         .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Reword).await, None);
     let reworded = beside(&mut repo, &[&under, &top], &since_root);
-    assert_eq!(rewrote(&sink, 1), reworded);
+    assert_eq!(told(&sink, 1), reworded);
 
     let [under, top] = [&under, &top].map(|old| reworded[old].clone());
     session
@@ -126,7 +117,7 @@ async fn an_edit_of_one_commit_says_what_the_commits_on_top_became() {
         .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Drop).await, None);
     assert_eq!(
-        rewrote(&sink, 2),
+        told(&sink, 2),
         beside(&mut repo, &[&top], &since_root),
         "the commit dropped became nothing"
     );
@@ -158,7 +149,7 @@ async fn a_rebase_onto_says_what_each_commit_it_laid_again_became() {
     assert_eq!(write_result(&sink, OperationKind::Rebase).await, None);
 
     assert_eq!(
-        rewrote(&sink, 0),
+        told(&sink, 0),
         beside(&mut repo, &[&first, &last], "main..HEAD"),
         "what main already had became nothing here"
     );
@@ -203,7 +194,7 @@ async fn a_rebase_that_keeps_merges_says_what_the_commits_merged_in_became() {
         .into_iter()
         .map(|(subject, old)| (old, after[&subject].clone()))
         .collect();
-    assert_eq!(rewrote(&sink, 0), became);
+    assert_eq!(told(&sink, 0), became);
     session.close_and_wait().await;
 }
 

@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::support::TestRepo;
+use crate::support::held_worktree::listed_path;
 use crate::support::session::{CaptureSink, opened_with, scenario};
 use crate::support::wait::bounded;
 use platitude_core::process::{Limits, Pace, Priority, Slots};
@@ -64,7 +65,8 @@ async fn a_settled_graph_waits_from_a_paced_worktree_becoming_due_to_its_applied
     worktrees_settled(&sink, &session, 1).await;
     let before = sink.newest_picture().expect("the opening's generation");
 
-    session.read_carried_status(listed_path(&mut repo, "worktree"), "worktree".into());
+    let at = listed_path(&mut repo, "worktree").expect("the worktree is listed");
+    session.read_carried_status(at, "worktree".into());
     sink.wait_for("the pane stands on the worktree", |events| {
         handed(events).contains(&"worktree".into()).then_some(())
     })
@@ -265,18 +267,6 @@ async fn a_listing_that_alone_sees_a_worktree_s_commit_reads_its_row_again() {
     session.close_and_wait().await;
 }
 
-/// A worktree's path as `git worktree list` prints it — the spelling the app
-/// stands the pane on (`Carried::path`), which a temp path spelled by
-/// hand need not match (a short 8.3 name on Windows).
-fn listed_path(repo: &mut TestRepo, name: &str) -> String {
-    repo.git(&["worktree", "list", "--porcelain"])
-        .lines()
-        .filter_map(|line| line.strip_prefix("worktree "))
-        .find(|path| path.ends_with(&format!("/{name}")))
-        .expect("the worktree is listed")
-        .to_string()
-}
-
 /// What the pane was handed, by worktree name.
 fn handed(events: &[SessionEvent]) -> Vec<String> {
     events
@@ -298,7 +288,8 @@ async fn the_window_coming_back_reads_the_pane_s_worktree_and_hands_it_the_list(
     let worktree = a_worktree_beside(&mut repo);
     let (sink, session) = opened_with(&repo, crate::support::exec::isolated()).await;
     worktrees_settled(&sink, &session, 1).await;
-    session.read_carried_status(listed_path(&mut repo, "worktree"), "worktree".into());
+    let at = listed_path(&mut repo, "worktree").expect("the worktree is listed");
+    session.read_carried_status(at, "worktree".into());
     sink.wait_for("the pane's own read", |events| {
         (!handed(events).is_empty()).then_some(())
     })

@@ -14,7 +14,7 @@ use crate::support::rename_held::renamed_past_listings;
 use crate::support::screen::{passes_ended, screen, screen_is, screen_now};
 use crate::support::session::{
     CaptureSink, TestSession, open_by, open_hiding, open_unawaited, open_with_doors_by,
-    poll_landed, write_answer, write_settled,
+    poll_landed, quiet, write_answer, write_settled,
 };
 use crate::support::wait::bounded;
 use platitude_core::hiding::{BRANCHES, Hiding, REMOTES, STASHES, TAGS, WORKTREES};
@@ -370,16 +370,9 @@ async fn a_rule_goes_with_what_it_named_and_a_folders_stays() {
 /// Every read the opening started over, and the background ones recorded
 /// from the event answered on.
 async fn opening_over(sink: &CaptureSink, session: &TestSession) -> usize {
-    sink.opening_settled(session).await;
-    bounded(
-        "the other worktrees' reads",
-        session.wait_for_carried_pass(),
-    )
-    .await;
-    bounded("the snapshot reads", session.wait_for_snapshot_reads()).await;
-    passes_ended(session).await;
+    let from = quiet(sink, session).await;
     session.set_recording(Recording::WithBackground);
-    sink.events.lock().expect("the events").len()
+    from
 }
 
 /// Rules another session on the repository moved are the next poll's to draw

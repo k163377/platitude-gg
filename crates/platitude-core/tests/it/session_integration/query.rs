@@ -8,7 +8,9 @@ use crate::support::integrate::branch_row;
 use std::sync::Arc;
 
 use crate::support::TestRepo;
-use crate::support::session::{CaptureSink, opened, opened_with, poll_landed, write_result};
+use crate::support::session::{
+    CaptureSink, is_status_spawn, opened, opened_with, poll_landed, write_result,
+};
 use platitude_core::OperationKind;
 use platitude_core::details::DiffTarget;
 use platitude_core::session::{DiffReadOutcome, Recording, RefreshOutcome, SessionEvent};
@@ -67,10 +69,6 @@ async fn a_request_made_while_a_read_runs_gets_a_read_of_its_own() {
     })
     .await;
     session.close_and_wait().await;
-}
-
-fn is_status_spawn(event: &SessionEvent) -> bool {
-    matches!(event, SessionEvent::CommandStarted { display, .. } if display.starts_with("git status"))
 }
 
 /// The most `git status` processes running at once, read off the command log.

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use crate::support::TestRepo;
 use crate::support::exec::env;
+use crate::support::held_worktree::listed_path;
 use crate::support::remote::origin_and_clone;
 use platitude_core::report::ReportKind;
 use platitude_core::worktrees::{self, WorktreeOn};
@@ -24,13 +25,6 @@ fn two_commits() -> (TestRepo, String) {
 
 fn beside(repo: &TestRepo, leaf: &str) -> PathBuf {
     repo.path.with_file_name(leaf)
-}
-
-fn listed(repo: &mut TestRepo, worktree: &Path) -> bool {
-    let leaf = worktree.file_name().unwrap().to_string_lossy().into_owned();
-    repo.git(&["worktree", "list", "--porcelain"])
-        .lines()
-        .any(|l| l.starts_with("worktree ") && l.ends_with(&leaf))
 }
 
 async fn add(
@@ -69,7 +63,7 @@ async fn a_new_branch_is_made_where_it_was_asked_for() {
     .await
     .expect("git makes the worktree");
 
-    assert!(listed(&mut repo, &worktree));
+    assert!(listed_path(&mut repo, "fresh").is_some());
     assert_eq!(repo.git(&["rev-parse", "feature/fresh"]), root);
     assert_eq!(
         repo.git_in(&worktree, &["symbolic-ref", "--short", "HEAD"]),
@@ -232,7 +226,10 @@ async fn a_post_checkout_hook_that_fails_leaves_the_worktree_made() {
     let report = err.report().expect("a report");
     assert_eq!(report.kind, ReportKind::WorktreeHookFailed, "{err}");
     assert_eq!(report.name, "hooked");
-    assert!(listed(&mut repo, &worktree), "git kept the worktree");
+    assert!(
+        listed_path(&mut repo, "hooked").is_some(),
+        "git kept the worktree"
+    );
     assert!(
         err.to_string().contains("git-lfs was not found"),
         "the hook's words are the log's: {err}"
@@ -512,7 +509,7 @@ async fn an_empty_folder_is_filled() {
     .await
     .expect("git takes an empty folder");
 
-    assert!(listed(&mut repo, &worktree));
+    assert!(listed_path(&mut repo, "empty").is_some());
 }
 
 /// A `-b` name git's own `git branch` turns down ends the add with 255
@@ -536,7 +533,7 @@ async fn a_branch_git_would_not_make_leaves_nothing_behind() {
     let report = err.report().expect("a refusal is a report");
     assert_eq!(report.kind, ReportKind::WorktreeNotAdded, "{err}");
     assert!(report.fact.is_empty());
-    assert!(!listed(&mut repo, &worktree));
+    assert!(listed_path(&mut repo, "bad").is_none());
 }
 
 /// A `-b` name taken since the menu opened: git's `git branch` turns it
@@ -564,7 +561,7 @@ async fn a_name_taken_since_is_not_a_branch_left_behind() {
         report.fact.is_empty(),
         "nothing of git's own was left: {report:?}"
     );
-    assert!(!listed(&mut repo, &worktree));
+    assert!(listed_path(&mut repo, "taken").is_none());
 }
 
 /// What git itself does behind the fixed command lines the tests above
@@ -656,7 +653,7 @@ mod periodic {
                 "{name}"
             );
             repo.git_expect_failure(&["worktree", "add", "--", &worktree.to_string_lossy(), name]);
-            assert!(!listed(&mut repo, &worktree), "{name}");
+            assert!(listed_path(&mut repo, name).is_none(), "{name}");
         }
     }
 

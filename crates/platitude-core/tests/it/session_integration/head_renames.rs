@@ -11,7 +11,7 @@ use crate::support::TestRepo;
 use crate::support::exec::beside;
 use crate::support::rename_held::{Renaming, let_go_past, renaming_beside, renaming_head_beside};
 use crate::support::session::{
-    CaptureSink, TestSession, is_refs_spawn, opened, pass_of, poll_landed, quiet,
+    CaptureSink, TestSession, is_refs_spawn, is_status_spawn, opened, pass_of, poll_landed, quiet,
 };
 use crate::support::wait::bounded;
 use platitude_core::refs::HeadState;
@@ -66,13 +66,6 @@ struct Heard {
     sent: Vec<(At, Option<String>, Option<String>)>,
     /// The rows of each graph put up.
     rows: Vec<u32>,
-}
-
-fn is_status_spawn(event: &SessionEvent) -> bool {
-    matches!(
-        event,
-        SessionEvent::CommandStarted { display, .. } if display.contains("status --porcelain")
-    )
 }
 
 /// `ask` made, and everything it led to landed.

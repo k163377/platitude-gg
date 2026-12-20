@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use crate::support::session::{opened, write_settled};
+use crate::support::session::{is_status_spawn, opened, write_settled};
 use crate::support::wait::bounded;
 use crate::support::{TestRepo, barrier_hook};
 use platitude_core::OperationId;
@@ -38,10 +38,6 @@ fn started(events: &[SessionEvent], id: OperationId) -> usize {
         events,
         |e| matches!(e, SessionEvent::WriteStarted { id: got, .. } if *got == id),
     )
-}
-
-fn status_read(event: &SessionEvent) -> bool {
-    matches!(event, SessionEvent::CommandStarted { display, .. } if display.starts_with("git status"))
 }
 
 /// A commit its hook holds until `release` is written, so the hunks pressed
@@ -127,7 +123,7 @@ async fn hunks_pressed_one_after_another_join_one_burst() {
         assert!(answered(events, first) < started(events, second));
         let between = &events[answered(events, commit)..answered(events, second)];
         assert_eq!(
-            between.iter().filter(|e| status_read(e)).count(),
+            between.iter().filter(|e| is_status_spawn(e)).count(),
             0,
             "nothing was read between the writes"
         );

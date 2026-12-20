@@ -32,13 +32,6 @@ fn with_worktree_at(folder: &str, branch: &str) -> (TestRepo, PathBuf) {
     (repo, worktree)
 }
 
-fn listed(repo: &mut TestRepo, worktree: &std::path::Path) -> bool {
-    let leaf = worktree.file_name().unwrap().to_string_lossy().into_owned();
-    repo.git(&["worktree", "list", "--porcelain"])
-        .lines()
-        .any(|l| l.starts_with("worktree ") && l.ends_with(&leaf))
-}
-
 /// The folder and its entry go — ignored files with them — and the
 /// branch stays.
 #[tokio::test]
@@ -65,7 +58,7 @@ async fn a_clean_worktree_goes_with_its_ignored_files_and_leaves_its_branch() {
         "the folder is gone, ignored file and all"
     );
     assert!(
-        !listed(&mut repo, &worktree),
+        listed_path(&mut repo, "clean").is_none(),
         "and so is git's record of it"
     );
     assert!(
@@ -108,7 +101,7 @@ async fn uncommitted_work_keeps_the_worktree_and_the_reason_is_the_screens() {
         "the log keeps git's words: {err}"
     );
     assert!(worktree.join("draft.txt").exists(), "nothing was deleted");
-    assert!(listed(&mut repo, &worktree));
+    assert!(listed_path(&mut repo, "dirty").is_some());
 }
 
 /// A lock the menu did not see (taken after it opened) keeps the worktree,
@@ -217,7 +210,7 @@ async fn a_worktree_already_gone_is_removed_as_asked() {
     )
     .await
     .expect("nothing left to remove is no refusal");
-    assert!(!listed(&mut repo, &worktree));
+    assert!(listed_path(&mut repo, "twice").is_none());
 }
 
 /// The repository's own worktree is never git's to remove.
@@ -387,7 +380,7 @@ mod periodic {
         .await
         .expect("a missing folder is no refusal");
 
-        assert!(!listed(&mut repo, &worktree));
+        assert!(listed_path(&mut repo, "gone").is_none());
     }
 
     /// Windows deletes no folder a process stands in: git empties it, fails
@@ -423,6 +416,9 @@ mod periodic {
         assert_eq!(report.kind, ReportKind::WorktreeHalfRemoved);
         assert!(worktree.exists(), "the folder is left");
         assert!(!worktree.join("a.txt").exists(), "and emptied");
-        assert!(!listed(&mut repo, &worktree), "and no worktree of git's");
+        assert!(
+            listed_path(&mut repo, "stood-in").is_none(),
+            "and no worktree of git's"
+        );
     }
 }

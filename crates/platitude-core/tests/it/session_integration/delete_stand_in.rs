@@ -15,7 +15,7 @@ use platitude_core::session::{
 use crate::support::oid;
 use crate::support::remote::{origin_and_clone, row};
 use crate::support::session::{
-    CaptureSink, PassDoors, TestSession, open_with_doors, opened, scenario, write_answer,
+    CaptureSink, PassDoors, TestSession, open_with_doors, opened, quiet, scenario, write_answer,
     write_settled,
 };
 use crate::support::wait::bounded;
@@ -798,13 +798,6 @@ impl Deleting {
     }
 }
 
-/// Waits out everything an opening reads and draws.
-async fn opening_over(sink: &CaptureSink, session: &Arc<RepoSession>) {
-    sink.opening_settled(session).await;
-    bounded("the opening's worktrees", session.wait_for_carried_pass()).await;
-    bounded("the opening's graph", session.wait_for_graph_passes()).await;
-}
-
 fn ever_drew(sink: &CaptureSink, oid: &str) -> bool {
     sink.count(|e| drawn_in(e, oid)) > 0
 }
@@ -827,7 +820,7 @@ async fn read_for(sink: &CaptureSink, next: &Arc<RepoSession>, id: platitude_cor
 async fn a_delete_still_out_keeps_its_commits_off_in_the_worktree_the_tab_stands_in_next() {
     let mut deleting = deleting("").await;
     let (sink, next) = deleting.stand_beside(None);
-    opening_over(&sink, &next).await;
+    quiet(&sink, &next).await;
     assert!(!answered(&deleting.sink, deleting.id), "git was still held");
     let listed = sink.count(|e| {
         matches!(e, SessionEvent::RefsLoaded { snapshot, .. }
@@ -859,7 +852,7 @@ const REFUSED: &str = "if [ \"$1\" = prepared ]; then exit 1; fi\n";
 async fn a_delete_refused_after_the_tab_moved_on_puts_its_commits_back() {
     let deleting = deleting(REFUSED).await;
     let (sink, next) = deleting.stand_beside(None);
-    opening_over(&sink, &next).await;
+    quiet(&sink, &next).await;
     assert!(!ever_drew(&sink, &deleting.tip), "drawn back by the walk");
 
     assert!(deleting.let_go().await.is_some(), "the hook refused it");
@@ -879,7 +872,7 @@ async fn a_delete_refused_ahead_of_the_first_walk_there_is_drawn_by_it() {
     let (sink, next) = deleting.stand_beside(None);
     next.left_refused(deleting.id.as_u64());
     assert!(deleting.let_go().await.is_some(), "the hook refused it");
-    opening_over(&sink, &next).await;
+    quiet(&sink, &next).await;
     let first = sink.events.lock().unwrap().iter().find_map(|e| match e {
         SessionEvent::LogRelaid { .. } => Some(("laid", drawn_in(e, &deleting.tip))),
         SessionEvent::LogReplaced { .. } => Some(("walked", drawn_in(e, &deleting.tip))),
@@ -907,7 +900,7 @@ async fn a_landed_delete_no_walk_answered_for_is_put_down_by_the_first_walk_ther
         [FollowUp::Graph]
     );
     let (sink, next) = deleting.stand_beside(None);
-    opening_over(&sink, &next).await;
+    quiet(&sink, &next).await;
     assert!(!ever_drew(&sink, &deleting.tip));
     assert!(
         deleting.drawn_once_made_again(&sink, &next).await,
@@ -926,7 +919,7 @@ async fn a_delete_read_for_is_walked_for_where_nothing_moved() {
     let doors = Arc::new(PassDoors::default());
     doors.fail_every_pass(PassStep::Swapping);
     let (sink, next) = deleting.stand_beside(Some(Arc::clone(&doors) as _));
-    opening_over(&sink, &next).await;
+    quiet(&sink, &next).await;
     assert_eq!(deleting.let_go().await, None);
     let polled = next.refresh_poll_tracked().outcome();
     assert_eq!(

@@ -9,6 +9,7 @@
 use std::sync::Arc;
 
 use crate::support::TestRepo;
+use crate::support::held_worktree::listed_path;
 use crate::support::session::{CaptureSink, opened_with, scenario};
 use crate::support::wait::bounded;
 use platitude_core::process::{Limits, Pace, Priority, Slots};
@@ -198,18 +199,6 @@ fn handed(sink: &CaptureSink, from: usize) -> Vec<(String, bool)> {
     handed_in(&sink.events.lock().unwrap()[from..])
 }
 
-/// A worktree's path as `git worktree list` prints it — the spelling the app
-/// stands the pane on (`Carried::path`), which a temp path spelled by
-/// hand need not match (a short 8.3 name on Windows).
-fn listed_path(repo: &mut TestRepo, name: &str) -> String {
-    repo.git(&["worktree", "list", "--porcelain"])
-        .lines()
-        .filter_map(|line| line.strip_prefix("worktree "))
-        .find(|path| path.ends_with(&format!("/{name}")))
-        .expect("the worktree is listed")
-        .to_string()
-}
-
 /// Opened beside one worktree carrying a file, with the opening's pass over,
 /// and the pane standing on that worktree with its own read in.
 async fn standing_on_the_worktree(
@@ -219,7 +208,7 @@ async fn standing_on_the_worktree(
     let (sink, session) = opened_with(repo, exec).await;
     sink.opening_settled(&session).await;
     bounded("the opening's pass", session.wait_for_carried_pass()).await;
-    let at = listed_path(repo, "worktree");
+    let at = listed_path(repo, "worktree").expect("the worktree is listed");
     session.read_carried_status(at, "worktree".into());
     sink.wait_for("the pane's own read", |events| {
         (!handed_in(events).is_empty()).then_some(())
@@ -307,7 +296,8 @@ async fn a_pass_hands_nothing_to_a_pane_that_moved_on() {
     .await
     .expect("the pool is free");
     let pass = session.refresh_carried().expect("a pass begins");
-    session.read_carried_status(listed_path(&mut repo, "other"), "other".into());
+    let at = listed_path(&mut repo, "other").expect("the worktree is listed");
+    session.read_carried_status(at, "other".into());
     drop(held);
     bounded("the pass", pass.outcome()).await;
     sink.wait_for("the pane's read of the other worktree", |events| {

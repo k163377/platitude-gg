@@ -10,7 +10,7 @@ use platitude_core::session::{
     Carried, FollowUp, LogRow, PassHooks, PassStep, RelaidRow, RepoSession, RowNode, RuleBook,
     SessionEvent, SessionSink, Whose,
 };
-use platitude_core::{GitError, OperationId, OperationKind};
+use platitude_core::{GitError, Oid, OperationId, OperationKind};
 
 /// Picks the event a [`CaptureSink`] hook fires on.
 type When = Box<dyn Fn(&SessionEvent) -> bool + Send>;
@@ -809,6 +809,11 @@ pub async fn quiet(sink: &CaptureSink, session: &Arc<RepoSession>) -> usize {
     sink.events.lock().unwrap().len()
 }
 
+/// The git of a status read, this tree's or another worktree's.
+pub fn is_status_spawn(event: &SessionEvent) -> bool {
+    matches!(event, SessionEvent::CommandStarted { display, .. } if display.starts_with("git status"))
+}
+
 /// The refs listing, told from the walk's narrower one by what it lists.
 pub fn is_refs_spawn(event: &SessionEvent) -> bool {
     matches!(
@@ -839,6 +844,24 @@ pub fn write_stopped(sink: &CaptureSink, kind: OperationKind) -> bool {
         .unwrap()
         .iter()
         .any(|e| matches!(e, SessionEvent::WriteStopped { kind: got, .. } if *got == kind))
+}
+
+/// What the `nth` write to tell of it, from 0, made of the commits it laid
+/// again, each old id beside its new one ([`SessionEvent::WriteRewrote`]);
+/// empty where fewer have told.
+///
+/// Read after the write's answer: it is published before that.
+pub fn rewrote(sink: &CaptureSink, nth: usize) -> Vec<(Oid, Oid)> {
+    sink.events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|event| match event {
+            SessionEvent::WriteRewrote { became, .. } => Some(became.clone()),
+            _ => None,
+        })
+        .nth(nth)
+        .unwrap_or_default()
 }
 
 /// Waits for the first write of `kind` to finish and returns git's error,

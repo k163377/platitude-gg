@@ -1,5 +1,6 @@
 //! A session beside another worktree that one of its reads is held in, for
-//! the writes that take that worktree's folder: a move, a removal.
+//! the writes that take that worktree's folder: a move, a removal. And the
+//! path git lists a worktree under.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -12,7 +13,10 @@ use super::repo::{TestRepo, barrier_filter};
 use super::session::{CaptureSink, TestSession, opened_at, quiet, write_answer, write_settled};
 use super::wait::bounded;
 
-/// The worktree whose folder is `folder`, as `git worktree list` spells it.
+/// The path of the worktree whose folder is `folder`, as `git worktree list`
+/// spells it; `None` where git lists none. The app stands the pane on that
+/// spelling (`Carried::path`), which a temp path spelled by hand need not
+/// match (a short 8.3 name on Windows).
 pub fn listed_path(repo: &mut TestRepo, folder: &str) -> Option<String> {
     repo.git(&["worktree", "list", "--porcelain"])
         .lines()
