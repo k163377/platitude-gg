@@ -93,13 +93,9 @@ Item {
             compare(Words.tipNameSeat("Checked out in another worktree — rework", "work"), -1,
                     "the letters, not the word")
             compare(Words.tipNameSeat("Den Ordner topic gibt es", "topic"), -1, "a translation that moved it: none")
-            compare(Words.tipNameSeat("Cannot rename — vaulted is locked", "vaulted"), 16,
-                    "a tip may open what follows its conclusion with the name")
-            compare(Words.tipNameSeat("Cannot rename — revaulted is locked", "vaulted"), -1,
-                    "the letters, not the word")
             compare(Words.tipNameSeat("topic has no commits yet", "topic"), 0, "a tip may open with what it is about")
             compare(Words.tipNameSeat("topics have no commits yet", "topic"), -1, "the letters, not the word")
-            compare(Words.tipNameSeat("Cannot rename — Cannot is locked", "Cannot"), 16,
+            compare(Words.tipNameSeat("Checked out in another worktree — Checked", "Checked"), 34,
                     "the seat after the conclusion before the sentence's first word")
             compare(Words.tipNameSeat("anything", ""), -1)
             // A heading's: the seat its own sentence gives the name, first or within, its length with it.

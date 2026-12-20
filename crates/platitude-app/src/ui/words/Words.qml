@@ -1563,10 +1563,10 @@ QtObject {
     }
     /// Where a tip's sentence puts `word`, the name a drawn mark goes in front of (`TipAsk.markWordNow`): a
     /// whole word at its end — a tip names it after its conclusion, `<conclusion> — <name>`, and a cut row's line ends
-    /// in it —, opening what follows the conclusion, `<conclusion> — <name> is locked`, or opening the sentence
-    /// that is about it, `<name> has no commits yet` — in that order, so a name that is also the sentence's first
-    /// word takes the seat after the conclusion. -1 anywhere else — a translation that moved it, or the same letters
-    /// inside another word (`old` in `folder`) — so the sentence is drawn as it came, with no mark on the wrong word.
+    /// in it —, or opening the sentence that is about it, `<name> has no commits yet` — in that order, so a name that
+    /// is also the sentence's first word takes the seat after the conclusion. -1 anywhere else — a translation that
+    /// moved it, or the same letters inside another word (`old` in `folder`) — so the sentence is drawn as it came,
+    /// with no mark on the wrong word.
     function tipNameSeat(sentence, word) {
         if (word === "")
             return -1
@@ -1576,9 +1576,6 @@ QtObject {
             if (before === "" || before === " ")
                 return seat
         }
-        const after = sentence.indexOf(" — " + word + " ")
-        if (after >= 0)
-            return after + 3
         return sentence.startsWith(word + " ") ? 0 : -1
     }
     /// Where each name of a `, `-joined list stands in a sentence that ends in it (`severalRemotesHave`,
