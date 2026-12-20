@@ -7,10 +7,10 @@ use crate::integrate::StopSeen;
 use crate::report::StopPress;
 
 /// Refuses the write — `press`, made on the stop `seen` — before git runs
-/// anything where another stands ([`StopSeen::holds`]). What stands is read
-/// off the git directory, so this is asked last of all, behind where HEAD
-/// stands; a command that reads for itself first asks it behind that (the
-/// `held` of `commit::commit`, `stash::push`, `stage::unstage_all`).
+/// anything where another stands ([`StopSeen::holds`]). What stands
+/// ([`opstate::detect_in`]) is read last of all, behind where HEAD stands;
+/// a command that reads for itself first asks it behind that (the `held` of
+/// `commit::commit`, `stash::push`, `stage::unstage_all`).
 pub(super) async fn stop_stands(
     exec: &GitExecutor,
     repo: &RepoInfo,

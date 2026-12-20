@@ -109,9 +109,8 @@ pub enum HistoryWrite {
     /// `--continue` typed in a terminal) or another operation standing — of
     /// another kind, or begun anew from other commits — is refused with
     /// nothing touched (`ReportKind::StopMoved` / `StopEnded`). What stands
-    /// is read off the git directory with no process, so the read is the last
-    /// thing before git. With nothing standing by then there is nothing to
-    /// leave, and nothing is said.
+    /// is read last of all before git ([`opstate::detect_in`]). With nothing
+    /// standing by then there is nothing to leave, and nothing is said.
     Resolve {
         continuation: integrate::Continuation,
         seen: integrate::StopSeen,
