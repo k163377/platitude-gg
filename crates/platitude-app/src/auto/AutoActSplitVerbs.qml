@@ -7,7 +7,9 @@ import platitude.ui
 /// The verbs of the diff read side by side (`DiffRowDelegate`). All three open one file's diff as
 /// `diff-file` does and flip it through the band's own toggle before doing their one thing (`act`). All three run on
 /// `--preset manyhunks`' `notes.txt`, whose tally is `pairs=20 alone=0 both=120`; `diff-split` also on
-/// `src/steps.rs --preset coloured`, the side where colours are painted again onto the two columns' rows.
+/// `src/steps.rs --preset coloured`, whose rows wear colours — laid over the two columns or laid out with them, as the
+/// colours land after the flip or before it, which the run does not choose (`models::diff::tests::coloured` holds
+/// both).
 ///
 /// Any run that puts other rows in the diff just after the first landed may log `DelegateModel::cancel: index out range
 /// N 0` once (`diff-find-split` and `hunk-run` do too): Qt takes back the row its cache buffer was still building as
