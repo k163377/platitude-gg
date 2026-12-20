@@ -903,14 +903,16 @@ pub(super) const TABLE: &[Verb] = &[
             // rests on the first line, which here is the one apart.
             (
                 Arg::Is("v1.5:drift:tip"),
-                "apart=fork here_apart=true by=origin why= path= tip=true text=Differs from origin",
+                "apart=fork here_apart=true by=origin why= supplement= tip=true \
+                 text=Differs from origin",
             ),
             // The same for the row's own name: the copy here stands where
             // the fork does, off origin's commit, and says so in the same
             // words.
             (
                 Arg::Is("v1.5:drift:name"),
-                "apart=fork here_apart=true by=origin why= path= tip=true text=Differs from origin",
+                "apart=fork here_apart=true by=origin why= supplement= tip=true \
+                 text=Differs from origin",
             ),
             // Origin silent, fork and mirror agreeing: they decide, and the
             // copy here — moved off their commit — is the one apart, named
@@ -918,14 +920,14 @@ pub(super) const TABLE: &[Verb] = &[
             (
                 Arg::Is("v3.1-moved:name"),
                 "remotes=fork,mirror against=origin apart= here_apart=true by=fork,mirror \
-                 why= path= tip=true text=Differs from fork, mirror",
+                 why= supplement= tip=true text=Differs from fork, mirror",
             ),
             // Origin silent, fork and mirror disagreeing: nobody decides,
             // and every holder — the copy here too — stands apart.
             (
                 Arg::Is("v3.2-split:tip"),
                 "remotes=fork,mirror against=origin apart=fork,mirror here_apart=true by= \
-                 why= path= tip=true text=Remotes disagree",
+                 why= supplement= tip=true text=Remotes disagree",
             ),
             // Only fork and mirror, agreeing, and nothing here: nobody apart.
             (
