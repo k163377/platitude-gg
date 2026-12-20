@@ -189,10 +189,12 @@ pub(super) const TABLE: &[Verb] = &[
     // becomes this tree's own, so the graph is swapped, where a worktree with
     // the same picture swaps nothing (`worktree-stand`); both are read against the
     // record of the graph the new session is handed (`session::DrawnGraph`).
+    // `lit=`: the graph's current row is the one the pane reads, the arrived
+    // worktree's own (`RepoPage.settleTreeAfterPass`).
     Verb {
         name: "carried-open",
         when: &[],
-        plain: "carried_open tabs=1 grew=false stood=true drew=true kept=true",
+        plain: "carried_open tabs=1 grew=false stood=true drew=true kept=true lit=true",
     },
     // The same landing by the left menu's door: one tab before and after,
     // and the worktree the row named is the one the session opened. `log=`
@@ -387,12 +389,14 @@ pub(super) const TABLE: &[Verb] = &[
     // `empty=` / `back=` / `wip=` are `worktree-draft`'s, with the page thrown
     // away and read again in between. Left under a diff's own fold (`left=`),
     // the list stands open on the next tab: only a reader's fold is carried
-    // (`RepoPage.keptCollapsed`).
+    // (`RepoPage.keptCollapsed`). `lit=` is the current row on the one the
+    // pane reads, which a clean tree draws none of: judged where the tab come
+    // back to is dirty.
     Verb {
         name: "tab-carry",
         when: &[(
             Arg::Is("diff"),
-            "left=true sessions=1 folded=false log=true empty=true back=true wip=true",
+            "left=true sessions=1 folded=false log=true empty=true back=true wip=true lit=true",
         )],
         plain: "sessions=1 folded=true log=true empty=true back=true wip=true",
     },

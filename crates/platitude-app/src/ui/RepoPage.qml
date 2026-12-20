@@ -360,7 +360,7 @@ FocusScope {
     /// That worktree is the repository's own, whose name wears the house (規約 §ref の種別「名前の印」).
     property bool carriedHome: false
     /// The commit that worktree's row stood on when last drawn (`GraphModel.carriedAt`'s `head`) — the row's parent,
-    /// kept for the pass that takes the row while the worktree stands on nothing drawn (`settleCarriedAfterPass`).
+    /// kept for the pass that takes the row while the worktree stands on nothing drawn (`settleTreeAfterPass`).
     property string carriedOn: ""
     /// The last worktree whose changes were asked here, as it went by then (`NavSectionModel.worktreeName`) — the name
     /// such a report says, which carries the folder alone, and whether it was the repository's own, the mark that name
@@ -418,23 +418,30 @@ FocusScope {
         if (page.carriedPath !== "")
             page.readRow(GitFacts.hereKey())
     }
-    /// Follows the worktree being read across a graph pass, and lets go where the worktree has gone clean and taken
-    /// its row. **Addressed by its key**: rows move under a rebuild (`GraphModel.rowOfKey`).
-    function settleCarriedAfterPass() {
-        if (page.carriedPath === "")
+    /// Puts the graph's current row on the tree being read as a pass draws it, the view left where it is — this
+    /// window's own as much as another worktree's: a pane put on this tree ahead of its row (`restoreDraft`,
+    /// `dropCarried`) has the current row still where the last press left it. Lets go where another worktree has gone
+    /// clean and taken its row. **Addressed by its key**: rows move under a rebuild (`GraphModel.rowOfKey`).
+    function settleTreeAfterPass() {
+        if (!page.wipShown)
             return
         const row = graphModel.rowOfKey(page.readKey)
         if (row >= 0) {
-            // The repository's own worktree goes by the branch it has out, which a switch over there changes under
-            // the pane: the bands take the row's name again.
-            const carried = graphModel.carriedAt(row)
-            if (carried.name !== page.carriedName)
-                page.standOnWorktree(page.carriedPath, carried)
-            page.carriedOn = carried.head
+            if (!page.wipWritable) {
+                // The repository's own worktree goes by the branch it has out, which a switch over there changes under
+                // the pane: the bands take the row's name again.
+                const carried = graphModel.carriedAt(row)
+                if (carried.name !== page.carriedName)
+                    page.standOnWorktree(page.carriedPath, carried)
+                page.carriedOn = carried.head
+            }
             page.selectedRow = row
             graphPane.placeAfterPass(row)
             return
         }
+        // This window's own tree gone clean is left off the status, not the rows (`leaveWipWhenDone`).
+        if (page.wipWritable)
+            return
         // The worktree committed or stashed: **land where that worktree now stands** — the row named a worktree, not
         // a branch (`NavSectionModel.headOfWorktree`). A listing a tick behind lands on its previous HEAD, still its
         // own history. One that stands on nothing drawn — a branch with no commits yet, or gone from the listing
@@ -3711,9 +3718,9 @@ FocusScope {
         // leaves a worktree page alone).
         page.showWip()
         wipPane.setMessage(draft.subject, draft.body)
-        // `pendingWipSelect` stays down: a dirty tree's row is already at the top, and on a clean tree the flag would
-        // stand until the tree got dirty, then jump the reader's view (rules-refs/app-ui.md — the
-        // `ListView.highlightFollowsCurrentItem` line).
+        // The current row comes onto this tree's with the pass that draws it (`settleTreeAfterPass`).
+        // `pendingWipSelect` stays down: on a clean tree the flag would stand until the tree got dirty, then jump the
+        // reader's view (rules-refs/app-ui.md — the `ListView.highlightFollowsCurrentItem` line).
     }
 
     // ---- what this page is laid out at ------------------------------
@@ -4322,7 +4329,7 @@ FocusScope {
                 graphPane.noteHand()
                 // A stopped operation lands on the worktree's own row, which this pass is what puts there.
                 page.tryPendingWipSelect()
-                page.settleCarriedAfterPass()
+                page.settleTreeAfterPass()
                 if (page.pendingHeadSelect) {
                     page.tryPendingHeadSelect()
                 } else if (page.selectedOid !== "") {

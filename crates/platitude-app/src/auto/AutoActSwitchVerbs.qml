@@ -760,7 +760,8 @@ AutoActPart {
                                              + " back=" + op.said("back")
                                              + " back_live=" + op.said("back_live")
                                              + " home=" + op.standsAt(op.homePath)
-                                             + " out=" + (repoTab.writesOutIds().length > 0) : "")
+                                             + " out=" + (repoTab.writesOutIds().length > 0)
+                                             + " lit=" + WorktreeStand.lightsTheRead(page) : "")
                                 + " wanted=" + op.wanted
                                 + " where=" + repoTab.repoPath,
                 "arriving": op.owed })

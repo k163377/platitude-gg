@@ -265,13 +265,15 @@ pub(super) const TABLE: &[Verb] = &[
     // made and no commit puts a worktree on another branch, so the left
     // menu's `Open` row stays pressable (`live=true`, `back_live=true`) and
     // the press goes. A build whose doors hold one ends where it stood, the
-    // press turned away.
+    // press turned away. `lit=`: back on the words of that commit, the
+    // graph's current row is the one the pane reads, the tree's own
+    // (`RepoPage.settleTreeAfterPass`).
     Verb {
         name: "switch-held",
         when: &[(
             Arg::Ends(":busy"),
             "switch_held stood=true bar=false went=true live=true back=true \
-             back_live=true home=true out=true",
+             back_live=true home=true out=true lit=true",
         )],
         plain: "switch_held stood=true bar=false went=true",
     },

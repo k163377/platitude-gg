@@ -16,6 +16,12 @@ QtObject {
         return page !== null && page.pageTab.state === "open" && !page.pageTab.standing
                && page.pageWorktree.loaded && standsIn(page, path)
     }
+    /// Whether the graph's current row is the one the right pane of `page` reads (`RepoPage.readKey`); false too where
+    /// the graph draws no row for it.
+    function lightsTheRead(page) {
+        const row = page.pageGraph.rowOfKey(page.readKey)
+        return row >= 0 && page.pageGraphPane.view.currentIndex === row
+    }
     /// The first worktree listed that `page` does not stand in, by its path; empty before the list holds one.
     function elsewhere(page) {
         const trees = page.pageSidebar.worktreesModel

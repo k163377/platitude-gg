@@ -198,7 +198,7 @@ pub(super) struct CarriedRow {
     pub(super) home: bool,
     /// That worktree's HEAD, the commit the row is drawn over — where a
     /// reading of the row lands once the row is gone and the worktree stands
-    /// on nothing drawn (`RepoPage.settleCarriedAfterPass`).
+    /// on nothing drawn (`RepoPage.settleTreeAfterPass`).
     pub(super) head: String,
     pub(super) tally: Option<Tally>,
 }

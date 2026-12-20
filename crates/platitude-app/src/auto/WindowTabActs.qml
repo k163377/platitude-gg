@@ -289,11 +289,13 @@ Item {
                 if (item === null)
                     return
                 // The row's answer is the press's: a double-click it did not take is pressed again.
-                // What stood before it is read first, and kept once the row took it.
+                // What stood before it is read first, and kept once the row took it. Both presses, as a hand's: the
+                // first puts the pane and the current row on the worktree's row, which the arrival takes away.
                 op.input("asked", () => {
                     const wanted = page.pageGraph.carriedAt(row).path
                     const beforeCount = pageRepeater.count
                     const stand = acts.standOf(page)
+                    item.leftClick(Qt.NoModifier)
                     if (item.doubleClick(Qt.NoModifier) !== true)
                         return false
                     op.witness("wanted", wanted)
@@ -324,6 +326,7 @@ Item {
                            + " stood=" + WorktreeStand.standsIn(front, op.witnessed("wanted"))
                            + " drew=" + acts.standDrew(op, front)
                            + " kept=" + acts.standKept(op, front)
+                           + " lit=" + WorktreeStand.lightsTheRead(front)
                            + " wanted=" + op.witnessed("wanted")
                            + " where=" + front.pageTab.repoPath
                 } })
@@ -1028,6 +1031,7 @@ Item {
                            // …and the pane holding them is the one on screen: words put back behind the commit
                            // details are only half of them being kept.
                            + " wip=" + page.wipShown
+                           + " lit=" + WorktreeStand.lightsTheRead(page)
                 } })
         }
     }
