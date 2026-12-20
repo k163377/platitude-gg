@@ -4,8 +4,8 @@
 //!
 //! **A commit shows what it left when git answers** (user decision — ask
 //! before changing): the staged rows go, and where nothing is left the
-//! worktree row with them, without waiting for a status — the longest read
-//! there is (ci/baseline/code-costs-windows-x64.md §git のプロセス代).
+//! worktree row with them, without waiting for a status — a read of the whole
+//! working tree (ci/baseline/code-costs-windows-x64.md §git のプロセス代).
 //! Whoever committed with changes left over stages the next ones over rows
 //! that are already the commit's.
 //!

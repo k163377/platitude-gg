@@ -493,8 +493,8 @@ impl RepoSession {
         reads: Option<PassReads>,
         answer: &PassAnswer,
     ) -> RefreshOutcome {
-        // Superseded before it began: skip the walk, the most expensive
-        // read in the app. One half of closing a baseline; the other is
+        // Superseded before it began: skip the walk, whose rows nobody
+        // takes. One half of closing a baseline; the other is
         // `wait_for_graph_passes` (`support::session::CaptureSink::opened_graph`).
         // The check under the lock below stops a finished pass from
         // installing.

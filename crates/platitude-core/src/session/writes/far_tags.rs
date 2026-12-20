@@ -12,7 +12,7 @@
 //!
 //! **The refresh comes after the task returns**: `AfterWrite::Graph` reads
 //! the refs then, and asking for one inside would be a second pass over
-//! every ref — the longest read this application makes.
+//! every ref.
 
 use super::super::discard_record::{held_before, record_token};
 use super::super::leaving::LeavingRef;

@@ -510,7 +510,8 @@ async fn a_remote_added_outside_the_app_is_picked_up_by_a_poll() {
 
 /// A fetch never touches the index or the working tree, so its refresh
 /// reads a status only where refs moved: a tick that brings nothing down —
-/// nearly every one — spends no `git status`, the longest read in the app.
+/// nearly every one — spends no `git status`, a read of the whole working
+/// tree.
 ///
 /// Counted between the writes' starts: `WriteFinished` precedes the
 /// refreshes it triggers, and the serial queue advances only once they have

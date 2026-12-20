@@ -428,7 +428,7 @@ async fn the_two_passes_of_one_ask_read_the_stashes_once() {
 }
 
 /// A rebuild taken over before it started does not walk: a cancelled pass
-/// has nobody left to answer, and the walk is the most expensive read.
+/// has nobody left to answer, and its walk would be read for nothing.
 ///
 /// The opening hits this: its tag-inclusive pass waits out the tag-less one
 /// (`restart_log`), and a walk left running there turns up after the

@@ -805,8 +805,7 @@ async fn learning_what_the_remotes_carry_repaints_chips_without_swapping_the_gra
         settled_swaps,
         "badges are not a reason to hand the consumer a new graph"
     );
-    // A walk that ends in "the same picture" is, on a reference-size
-    // repository, the most expensive read there is.
+    // A walk that ends in "the same picture" reads the history for nothing.
     assert_eq!(
         walks(&sink),
         settled_walks,

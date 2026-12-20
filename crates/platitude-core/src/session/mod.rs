@@ -301,16 +301,16 @@ impl FollowUp {
 pub enum AfterWrite {
     /// The index and the working tree, and nothing else: staging,
     /// unstaging, discarding, cleaning — so refs, stashes and worktrees
-    /// are not read again (on a large repository the refs listing is most
-    /// of a full refresh's wait). What it gives up: the write does not
-    /// double as a poll for ref moves made outside this window.
+    /// are not read again (the refs listing grows with every ref the
+    /// repository has). What it gives up: the write does not double as a
+    /// poll for ref moves made outside this window.
     Tree,
     /// Refs and nothing else (a fetch): reads the refs first, and the
     /// status and the history only where they moved — the one status field
     /// such a write can move, `# branch.ab`, follows the upstream's
     /// remote-tracking ref (`joins::refs_keys`), and the walk reads nothing
-    /// else a fetch writes. Saves a `git status -uall`, the longest read in
-    /// the app, and a walk of the history on almost every auto-fetch tick
+    /// else a fetch writes. Saves a `git status -uall`, a read of the whole
+    /// working tree, and a walk of the history on almost every auto-fetch tick
     /// (ci/baseline/code-costs-windows-x64.md §git のプロセス代). Nothing
     /// derived is dropped and no listing is read: a fetch reaches no config,
     /// attributes, stash or worktree.

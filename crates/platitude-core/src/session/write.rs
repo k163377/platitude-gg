@@ -602,7 +602,7 @@ impl RepoSession {
     /// worktree still in them), one on the listing's news.
     ///
     /// An index-only write reads the tree alone: the refs are where they
-    /// were, and theirs is the longest read (`AfterWrite::Tree`).
+    /// were, and their listing grows with every ref (`AfterWrite::Tree`).
     ///
     /// A write that cannot reach index or tree reads the refs first and the
     /// tree only where they moved, the one thing a status could then report
@@ -654,7 +654,8 @@ impl RepoSession {
     /// commit's, worked out at its answer (`session::foretold`, whose
     /// decision this is the other half of): the history is walked as soon
     /// as the refs and the listings are in, beside the status read and not
-    /// behind it, so the commit's row does not wait for the longest read.
+    /// behind it, so the commit's row does not wait for a read of the whole
+    /// working tree.
     ///
     /// The tree's word is in for that walk: it lays the worktree row from
     /// what was told (`Standing::wip_dirty`). A status read that finds the
