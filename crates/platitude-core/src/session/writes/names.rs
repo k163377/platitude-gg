@@ -109,6 +109,7 @@ impl NameWrite {
                         let renamed = async {
                             branch::rename(&exec, &repo.workdir, &from, &to, force, &cancel)
                                 .await?;
+                            s.took_branch(&from);
                             Ok(format!("{BRANCHES}{to}"))
                         };
                         let from = format!("{BRANCHES}{from}");
@@ -199,6 +200,7 @@ fn delete_branch(s: &Arc<RepoSession>, name: String, force: bool, at: Oid) -> Pl
                 s.owe_status();
             }
             branch::delete(&exec, &repo.workdir, &name, force, &cancel).await?;
+            s.took_branch(&name);
             s.own_config_rewrite();
             if let Some(before) = before {
                 let written = discards::record_branch_delete(

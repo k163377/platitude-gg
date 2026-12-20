@@ -10,9 +10,12 @@ use std::sync::Arc;
 use crate::support::TestRepo;
 use crate::support::rename_held::{renamed_past_listings, renaming_beside};
 use crate::support::session::{
-    CaptureSink, TestSession, is_refs_spawn, opened, poll_landed, quiet,
+    CaptureSink, TestSession, is_refs_spawn, opened, poll_landed, quiet, write_settled,
 };
-use platitude_core::session::{Recording, RefsSnapshot, SessionEvent};
+use platitude_core::OperationId;
+use platitude_core::session::{
+    NameWrite, Recording, RefsSnapshot, RemoteWrite, RepoSession, SessionEvent,
+};
 
 /// What `answer` reads off the last snapshot `listing` holds for.
 async fn read_off<T>(
@@ -164,26 +167,51 @@ async fn an_old_name_made_again_is_a_branch_of_its_own() {
     session.close_and_wait().await;
 }
 
-/// [`with_topic`] opened, the opening's reads over and the background ones
-/// recorded.
-async fn topic_listed() -> (TestRepo, Arc<CaptureSink>, TestSession) {
-    let repo = with_topic();
+/// [`with_topic`] with `beside` on the same commit, opened, the opening's
+/// reads over and the background ones recorded.
+async fn topic_listed(beside: &[&str]) -> (TestRepo, Arc<CaptureSink>, TestSession) {
+    let mut repo = with_topic();
+    for branch in beside {
+        repo.git(&["branch", branch]);
+    }
     let (sink, session) = opened(&repo).await;
     quiet(&sink, &session).await;
     session.set_recording(Recording::WithBackground);
     (repo, sink, session)
 }
 
-/// One poll: the refs listings it took, and the snapshots it sent, each as
-/// the branches it lists with the name `topic` answers to.
-async fn polled(
-    sink: &CaptureSink,
-    session: &TestSession,
-) -> (usize, Vec<(Vec<String>, Option<String>)>) {
+/// A snapshot as the branches it lists and the name `topic` answers to.
+type Sent = (Vec<String>, Option<String>);
+
+fn listing(branches: &[&str], topic: Option<&str>) -> Sent {
+    let branches = branches.iter().map(ToString::to_string).collect();
+    (branches, topic.map(str::to_string))
+}
+
+/// What a read was heard to do: the refs listings it took, and the
+/// snapshots it sent.
+type Heard = (usize, Vec<Sent>);
+
+/// One poll.
+async fn polled(sink: &CaptureSink, session: &TestSession) -> Heard {
     let from = sink.events.lock().unwrap().len();
     poll_landed(session).await;
-    let events = sink.events.lock().unwrap();
-    let events = &events[from..];
+    heard(&sink.events.lock().unwrap()[from..])
+}
+
+/// The reads behind a write of the session's own.
+async fn read_behind(
+    sink: &CaptureSink,
+    session: &TestSession,
+    submit: impl FnOnce(&Arc<RepoSession>) -> Option<OperationId>,
+) -> Heard {
+    let from = sink.events.lock().unwrap().len();
+    let id = submit(session).expect("accepted");
+    assert_eq!(write_settled(sink, id).await, []);
+    heard(&sink.events.lock().unwrap()[from..])
+}
+
+fn heard(events: &[SessionEvent]) -> Heard {
     let sent = events
         .iter()
         .filter_map(|e| match e {
@@ -209,15 +237,12 @@ async fn polled(
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_rename_read_midway_answers_to_its_new_name() {
     for inside in [1, 3] {
-        let (repo, sink, session) = topic_listed().await;
+        let (repo, sink, session) = topic_listed(&[]).await;
         renamed_past_listings(&repo, &sink, ("topic", "topic-two"), inside).await;
         let (listings, sent) = polled(&sink, &session).await;
         assert_eq!(
             sent,
-            [(
-                vec!["main".to_string(), "topic-two".to_string()],
-                Some("topic-two".to_string())
-            )],
+            [listing(&["main", "topic-two"], Some("topic-two"))],
             "{inside} listings from inside the rename"
         );
         assert_eq!(listings, inside + 1);
@@ -225,32 +250,125 @@ async fn a_rename_read_midway_answers_to_its_new_name() {
     }
 }
 
+/// A name gained on the commit between the same two reads — another branch
+/// renamed, or one made there — is not what the branch is being renamed to.
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_rename_read_midway_is_told_from_a_name_gained_beside_it() {
+    for (made, listed) in [
+        (
+            &["branch", "-m", "other", "other-two"][..],
+            &["main", "other-two", "topic-two"][..],
+        ),
+        (
+            &["branch", "spare", "topic"],
+            &["main", "other", "spare", "topic-two"],
+        ),
+    ] {
+        let (mut repo, sink, session) = topic_listed(&["other"]).await;
+        repo.git(made);
+        renamed_past_listings(&repo, &sink, ("topic", "topic-two"), 1).await;
+        let (listings, sent) = polled(&sink, &session).await;
+        assert_eq!(
+            sent,
+            [listing(listed, Some("topic-two"))],
+            "behind {made:?}"
+        );
+        assert_eq!(listings, 2);
+        session.close_and_wait().await;
+    }
+}
+
+/// Behind a write of the session's own the same: a fetch takes no branch
+/// here, and a delete only its own.
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_rename_read_midway_behind_a_write_answers_to_its_new_name() {
+    for delete in [false, true] {
+        let (repo, sink, session) = topic_listed(&["other"]).await;
+        renamed_past_listings(&repo, &sink, ("topic", "topic-two"), 1).await;
+        let (listings, sent) = read_behind(&sink, &session, |session| {
+            if delete {
+                session
+                    .submit(NameWrite::DeleteBranch {
+                        at: crate::support::seen::at(session, "refs/heads/other"),
+                        name: "other".into(),
+                        force: false,
+                    })
+                    .map(|asked| asked.id)
+            } else {
+                session
+                    .submit(RemoteWrite::Fetch { remote: None })
+                    .map(|asked| asked.id)
+            }
+        })
+        .await;
+        let listed: &[&str] = if delete {
+            &["main", "topic-two"]
+        } else {
+            &["main", "other", "topic-two"]
+        };
+        assert_eq!(
+            sent,
+            [listing(listed, Some("topic-two"))],
+            "behind the delete of another: {delete}"
+        );
+        assert_eq!(listings, 2);
+        session.close_and_wait().await;
+    }
+}
+
+/// A branch a write of the session's own took is looked for no further,
+/// where no reflog says it was renamed either (`-M` over another, whose
+/// name stays listed).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_branch_renamed_here_over_another_is_listed_for_once() {
+    let (_repo, sink, session) = topic_listed(&["other"]).await;
+    let behind = read_behind(&sink, &session, |session| {
+        session
+            .submit(NameWrite::RenameBranch {
+                from: "topic".into(),
+                to: "other".into(),
+                force: true,
+            })
+            .map(|asked| asked.id)
+    })
+    .await;
+    assert_eq!(behind, (1, vec![listing(&["main", "other"], None)]));
+    session.close_and_wait().await;
+}
+
 /// A rename no listing of one read sees the end of counts as the branch
-/// gone, and its new name as a branch of its own.
+/// gone, and its new name as a branch of its own. The read goes on listing
+/// for as long as git is seen at the rename, up to its most; a branch with
+/// no reflog shows nothing of it, and is listed for once more.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_rename_that_outlasts_the_read_is_a_branch_gone() {
-    let (repo, sink, session) = topic_listed().await;
-    let (held, git) = renaming_beside(&repo, "topic", "topic-two").await;
-    let (_, sent) = polled(&sink, &session).await;
-    assert_eq!(sent, [(vec!["main".to_string()], None)]);
+    for (reflog, most) in [(true, 8), (false, 2)] {
+        let (repo, sink, session) = topic_listed(&[]).await;
+        if !reflog {
+            std::fs::remove_file(repo.path.join(".git/logs/refs/heads/topic"))
+                .expect("the branch's reflog removed");
+        }
+        let (held, git) = renaming_beside(&repo, "topic", "topic-two").await;
+        let gone = (most, vec![listing(&["main"], None)]);
+        assert_eq!(polled(&sink, &session).await, gone, "a reflog: {reflog}");
 
-    drop(held);
-    git.join().expect("the rename landed");
-    let (_, sent) = polled(&sink, &session).await;
-    assert_eq!(
-        sent,
-        [(vec!["main".to_string(), "topic-two".to_string()], None)]
-    );
-    session.close_and_wait().await;
+        drop(held);
+        git.join().expect("the rename landed");
+        let (_, sent) = polled(&sink, &session).await;
+        assert_eq!(sent, [listing(&["main", "topic-two"], None)]);
+        session.close_and_wait().await;
+    }
 }
 
 /// A branch deleted outside is listed for once more, in case it was being
 /// renamed, and by no read after.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_branch_deleted_outside_is_listed_for_once_more() {
-    let (mut repo, sink, session) = topic_listed().await;
+    let (mut repo, sink, session) = topic_listed(&[]).await;
     repo.git(&["branch", "-D", "topic"]);
-    let gone = || vec![(vec!["main".to_string()], None)];
+    let gone = || vec![listing(&["main"], None)];
     assert_eq!(polled(&sink, &session).await, (2, gone()));
     assert_eq!(polled(&sink, &session).await, (1, gone()));
     session.close_and_wait().await;

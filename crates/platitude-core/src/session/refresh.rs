@@ -84,7 +84,7 @@ impl RepoSession {
             return Reread::Failed;
         };
         let cancel = self.root_cancel.clone();
-        let (looked, refs) = self.list_refs(&workdir, &cancel).await;
+        let (looked, refs, renamed) = self.list_refs(&workdir, &cancel).await;
         // Only detached and unborn have no marked ref in the listing and
         // pay for asking again (`refs::head_in`).
         let head = match refs.as_ref().ok().and_then(|refs| refs::head_in(refs)) {
@@ -132,13 +132,6 @@ impl RepoSession {
                         .await
                 } else {
                     None
-                };
-                // What a menu on a branch renamed outside follows: asked, as
-                // the counts are, only where the snapshot looks to be rebuilt.
-                let renamed = if unmoved.is_none() {
-                    self.read_renames(&workdir, &refs, &cancel).await
-                } else {
-                    Vec::new()
                 };
                 // Fenced by a write that ended after this looked
                 // (`Standing::current`): read again.
@@ -218,71 +211,85 @@ impl RepoSession {
         }
     }
 
-    /// The refs listing this pass goes by, and when it looked: the first, or
-    /// where that one may come from inside a rename the one taken behind it
+    /// The refs listing this pass goes by, when it looked, and the local
+    /// branches renamed since the held snapshot, by old and new short name:
+    /// the first listing, or where that one lost a branch nothing accounts
+    /// for, as one from inside a rename does, the one taken behind it
     /// (`session::renames`).
     async fn list_refs(
         &self,
         workdir: &Path,
         cancel: &CancellationToken,
-    ) -> (u64, Result<Vec<RefEntry>, GitError>) {
-        // Stamped before git is spawned: the stamp orders when the
-        // repository was looked at (`Standing`).
-        let mut looked = Standing::stamp();
-        let mut refs = refs::load(&self.executor, workdir, cancel).await;
-        for _ in 1..renames::LISTINGS {
-            if !refs.as_ref().is_ok_and(|refs| self.lost_a_branch(refs)) {
-                break;
+    ) -> (
+        u64,
+        Result<Vec<RefEntry>, GitError>,
+        Vec<(crate::Name, crate::Name)>,
+    ) {
+        let held = self.published_snapshot();
+        let before = held.as_ref().map_or(&[][..], |held| &held.locals);
+        let mut renamed = Vec::new();
+        let mut left = renames::LISTINGS;
+        loop {
+            // Stamped before git is spawned: the stamp orders when the
+            // repository was looked at (`Standing`).
+            let looked = Standing::stamp();
+            let refs = refs::load(&self.executor, workdir, cancel).await;
+            left -= 1;
+            let told = match refs
+                .as_ref()
+                .ok()
+                .and_then(|now| renames::lost(before, now))
+            {
+                Some(lost) => {
+                    self.read_renames(workdir, &lost, &mut renamed, cancel)
+                        .await;
+                    lost.told(&renamed, &relock(&self.unread.branches_gone))
+                }
+                None => true,
+            };
+            if told || left == 0 {
+                return (looked, refs, renamed);
             }
-            // Asked ahead of the listing: that of a rename over by then has
-            // the new name, and what it still lacks is gone.
+            // Asked ahead of the listing behind this one, the last where git
+            // is at no rename: what that one lacks too is gone.
             let underway = self
                 .config_path()
                 .is_some_and(|config| config.parent().is_some_and(renames::underway));
-            looked = Standing::stamp();
-            refs = refs::load(&self.executor, workdir, cancel).await;
             if !underway {
-                break;
+                left = 1;
             }
         }
-        (looked, refs)
     }
 
-    /// Whether `refs` lost a branch the held snapshot has, as a listing from
-    /// inside a rename does ([`renames::midway`]). Not asked behind a write
-    /// of the queue's (`RepoSession::unread`): what went there the write
-    /// took, and a delete is read behind with one listing
-    /// (`session_integration::delete_reads`).
-    fn lost_a_branch(&self, refs: &[RefEntry]) -> bool {
-        !self.unread.refs.load(Ordering::SeqCst)
-            && self
-                .published_snapshot()
-                .is_some_and(|held| renames::midway(&held.locals, refs))
-    }
-
-    /// The local branches renamed outside since the held snapshot, by old
-    /// and new short name: each name this listing gained on a commit a name
-    /// it lost stood on asks its own reflog once ([`branch::renamed_from`]),
-    /// and nothing is asked where no branch went. A read that fails tells no
-    /// rename: the old name is gone, as a deleted branch's is.
+    /// Adds to `renamed` the names `lost` gives for branches renamed: each
+    /// one gained on a commit a lost one stood on asks its own reflog
+    /// ([`branch::renamed_from`]), one already in `renamed` no more. A read
+    /// that fails tells no rename.
     async fn read_renames(
         &self,
         workdir: &Path,
-        refs: &[RefEntry],
+        lost: &renames::Lost<'_>,
+        renamed: &mut Vec<(crate::Name, crate::Name)>,
         cancel: &CancellationToken,
-    ) -> Vec<(crate::Name, crate::Name)> {
-        let Some(held) = self.published_snapshot() else {
-            return Vec::new();
-        };
-        let mut found = Vec::new();
-        for (new, olds) in renames::candidates(&held.locals, refs) {
+    ) {
+        for (new, olds) in lost.candidates() {
+            if renamed.iter().any(|(_, told)| told == new) {
+                continue;
+            }
             if let Ok(Some(old)) = branch::renamed_from(&self.executor, workdir, new, cancel).await
                 && olds.contains(&old.as_str())
             {
-                found.push((crate::Name::from(old.as_str()), crate::Name::from(new)));
+                renamed.push((crate::Name::from(old), crate::Name::from(new)));
             }
         }
-        found
+    }
+
+    /// Said by a running write that took the local branch `name` away: the
+    /// listing behind it lacks that one for a reason, and is not taken again
+    /// over it (`renames::Lost::told`,
+    /// `session_integration::delete_reads`).
+    pub(super) fn took_branch(&self, name: &str) {
+        relock(&self.unread.branches_gone).push(name.into());
     }
 
     /// What the listing alone does not give a rebuilt snapshot: the

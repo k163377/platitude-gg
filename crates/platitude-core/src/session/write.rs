@@ -879,6 +879,9 @@ pub(super) struct Unread {
     pub(super) tree: AtomicBool,
     /// The same for the refs.
     pub(super) refs: AtomicBool,
+    /// The local branches those writes took away
+    /// ([`RepoSession::took_branch`]).
+    pub(super) branches_gone: Mutex<Vec<crate::Name>>,
 }
 
 impl Unread {
@@ -886,6 +889,7 @@ impl Unread {
     fn made(&self) {
         self.tree.store(false, Ordering::SeqCst);
         self.refs.store(false, Ordering::SeqCst);
+        relock(&self.branches_gone).clear();
     }
 }
 

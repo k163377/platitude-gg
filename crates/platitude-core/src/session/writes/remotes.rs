@@ -484,6 +484,7 @@ fn delete_branch_everywhere(
                 s.owe_status();
             }
             branch::delete(&exec, &repo.workdir, &branch, force, &cancel).await?;
+            s.took_branch(&branch);
             s.own_config_rewrite();
             let result =
                 remote::delete_remote_branch(&exec, &repo.workdir, far, expect, timeout, &cancel)

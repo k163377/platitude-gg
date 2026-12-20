@@ -8,21 +8,21 @@
 //! the repository's `reference-transaction` hook runs, where it has one: git
 //! runs it for the old name going. Sent out, such a listing ends what stands
 //! on the branch — a menu on it closes, its hidden rule is let go —, and the
-//! one behind it has a new name with no lost one beside it. So a listing that
-//! lost a branch ([`midway`]) is taken again before anything reads it, and
+//! one behind it has a new name with no lost one beside it. So a branch a
+//! listing lost is accounted for ([`Lost::told`]) — by the reflog of the name
+//! it was renamed to, or as one a write of the session's own took —, and a
+//! listing that lost any other is taken again before anything reads it, and
 //! again while git is still at a rename ([`underway`]), [`LISTINGS`] at the
 //! most; where a branch was deleted, that is one listing for nothing.
 //!
 //! What this does not catch counts as gone, as a deleted branch does: a
-//! rename the last of those listings is still inside of, one the session's
-//! first listing is — nothing is held to tell a loss by —, and one the
-//! listing behind a write of the session's own is, which is taken at its
-//! word (`RepoSession::lost_a_branch`).
+//! rename the last of those listings is still inside of — for a branch with
+//! no reflog the second one, nothing saying that git is at its rename —, and
+//! one the session's first listing is: nothing is held to tell a loss by.
 
 use std::collections::HashSet;
 use std::path::Path;
 
-use crate::oid::Oid;
 use crate::refs::{RefEntry, RefNamespace};
 use crate::session::{BranchItem, RefsSnapshot};
 
@@ -38,12 +38,17 @@ const HELD: usize = 16;
 /// hangs, and for the file of [`underway`] left by a git that was killed.
 pub(super) const LISTINGS: usize = 8;
 
-/// The local branches `before` held that `now` does not, and the ones `now`
-/// holds that `before` did not — not looked for where none went.
-fn gone_and_gained<'a>(
-    before: &'a [BranchItem],
-    now: &'a [RefEntry],
-) -> (Vec<&'a BranchItem>, Vec<&'a RefEntry>) {
+/// What a listing lost of the local branches held before it ([`lost`]).
+pub(super) struct Lost<'a> {
+    /// The ones it no longer has.
+    gone: Vec<&'a BranchItem>,
+    /// The ones it has that were not held.
+    gained: Vec<&'a RefEntry>,
+}
+
+/// What `now` lost of the branches `before` held; `None` where none went,
+/// and nothing more is looked for.
+pub(super) fn lost<'a>(before: &'a [BranchItem], now: &'a [RefEntry]) -> Option<Lost<'a>> {
     let listed_now: HashSet<&str> = now
         .iter()
         .filter(|r| r.kind == RefNamespace::LocalBranch)
@@ -54,7 +59,7 @@ fn gone_and_gained<'a>(
         .filter(|b| !listed_now.contains(b.short.as_str()))
         .collect();
     if gone.is_empty() {
-        return Default::default();
+        return None;
     }
     let listed_before: HashSet<&str> = before.iter().map(|b| b.short.as_str()).collect();
     let gained = now
@@ -63,51 +68,56 @@ fn gone_and_gained<'a>(
             r.kind == RefNamespace::LocalBranch && !listed_before.contains(r.short.as_str())
         })
         .collect();
-    (gone, gained)
+    Some(Lost { gone, gained })
 }
 
-/// Whether `now` may be a listing from inside a `git branch -m` (module
-/// doc): a branch of `before` is gone, and no name gained stands on its
-/// commit. A branch deleted reads the same.
-pub(super) fn midway(before: &[BranchItem], now: &[RefEntry]) -> bool {
-    let (gone, gained) = gone_and_gained(before, now);
-    let gained: HashSet<Oid> = gained.into_iter().map(RefEntry::commit_oid).collect();
-    gone.iter().any(|b| !gained.contains(&b.oid))
+impl<'a> Lost<'a> {
+    /// The branches gained, each with the ones that went from its commit:
+    /// the pair a `git branch -m` leaves once it is over — the first
+    /// [`HELD`] of them. A branch renamed and moved between two reads leaves
+    /// no such pair, and counts as gone.
+    pub(super) fn candidates(&self) -> Vec<(&'a str, Vec<&'a str>)> {
+        self.gained
+            .iter()
+            .filter_map(|r| {
+                let olds: Vec<&str> = self
+                    .gone
+                    .iter()
+                    .filter(|b| b.oid == r.commit_oid())
+                    .map(|b| b.short.as_str())
+                    .collect();
+                (!olds.is_empty()).then(|| (r.short.as_str(), olds))
+            })
+            .take(HELD)
+            .collect()
+    }
+
+    /// Whether every branch that went is accounted for: `renamed` says what
+    /// it is called now, or a write of the session's own took it (`taken`).
+    /// One that is not was deleted outside, or is midway of its rename
+    /// (module doc) — whatever was gained on its commit, which may be
+    /// another's new name or a branch made there.
+    pub(super) fn told(
+        &self,
+        renamed: &[(crate::Name, crate::Name)],
+        taken: &[crate::Name],
+    ) -> bool {
+        self.gone.iter().all(|gone| {
+            renamed.iter().any(|(old, _)| *old == gone.short) || taken.contains(&gone.short)
+        })
+    }
 }
 
 /// Whether a git is inside a rename in the repository whose common git
-/// folder is `common`: the files store keeps the branch's reflog under a
-/// name of its own from before the old name goes, and puts it under the new
-/// one as it writes that (pinned by `session_integration::branch_renames`)
-/// — the file gone, a git started then finds the new name. A branch that
-/// keeps no reflog leaves no such file, nor any word of the rename to find
-/// after it ([`crate::branch::renamed_from`]).
+/// folder is `common`: the files store parks the branch's reflog under a
+/// name of its own before the old name goes, and gives it the new one just
+/// before it writes that (measured; pinned by
+/// `session_integration::branch_renames`). In between the file is gone and
+/// the new name not there yet, for less than a git asked for then takes to
+/// reach the refs. A branch with no reflog parks nothing, though its rename
+/// is written into the new name's where git keeps reflogs.
 pub(super) fn underway(common: &Path) -> bool {
     common.join("logs/refs/.tmp-renamed-log").exists()
-}
-
-/// The local branches this listing `now` holds that the held snapshot's
-/// `before` did not, each with the ones `before` held on the same commit
-/// that `now` does not: the pair a `git branch -m` leaves once it is over —
-/// the first [`HELD`] of them. A branch renamed and moved between two reads
-/// leaves no such pair, and counts as gone.
-pub(super) fn candidates<'a>(
-    before: &'a [BranchItem],
-    now: &'a [RefEntry],
-) -> Vec<(&'a str, Vec<&'a str>)> {
-    let (gone, gained) = gone_and_gained(before, now);
-    gained
-        .into_iter()
-        .filter_map(|r| {
-            let olds: Vec<&str> = gone
-                .iter()
-                .filter(|b| b.oid == r.commit_oid())
-                .map(|b| b.short.as_str())
-                .collect();
-            (!olds.is_empty()).then(|| (r.short.as_str(), olds))
-        })
-        .take(HELD)
-        .collect()
 }
 
 /// The renames `found` in this read folded into the ones `held` holds: an
@@ -209,8 +219,9 @@ mod tests {
             listed("moved", b'4', RefNamespace::LocalBranch),
             listed("origin/topic-two", b'2', RefNamespace::RemoteBranch),
         ];
+        let lost_of = |now| lost(&before, now).expect("two went");
         assert_eq!(
-            candidates(&before, &now),
+            lost_of(&now).candidates(),
             vec![("topic-two", vec!["topic"])],
             "a name on another commit is a branch made, not a rename; a remote one is no branch here"
         );
@@ -219,35 +230,31 @@ mod tests {
             listed("topic", b'2', RefNamespace::LocalBranch),
         ];
         assert!(
-            candidates(&before[..2], &unchanged).is_empty(),
+            lost(&before[..2], &unchanged).is_none(),
             "nothing went, nothing is asked"
         );
     }
 
     #[test]
-    fn a_branch_gone_with_no_name_gained_on_its_commit_may_be_one_being_renamed() {
-        let before = [local("main", b'1'), local("topic", b'2')];
-        let main = listed("main", b'1', RefNamespace::LocalBranch);
-        let with = |more: RefEntry| [main.clone(), more];
-        assert!(midway(&before, std::slice::from_ref(&main)));
+    fn a_branch_gone_is_accounted_for_by_its_new_name_or_by_a_write_that_took_it() {
+        let before = [
+            local("main", b'1'),
+            local("topic", b'2'),
+            local("other", b'2'),
+        ];
+        let now = [
+            listed("main", b'1', RefNamespace::LocalBranch),
+            listed("other-two", b'2', RefNamespace::LocalBranch),
+        ];
+        let lost = lost(&before, &now).expect("two went");
+        let other = [pair("other", "other-two")];
         assert!(
-            midway(
-                &before,
-                &with(listed("other", b'3', RefNamespace::LocalBranch))
-            ),
-            "a branch made on another commit says nothing of it"
+            !lost.told(&other, &[]),
+            "a name gained on its commit is another's"
         );
-        assert!(!midway(
-            &before,
-            &with(listed("topic-two", b'2', RefNamespace::LocalBranch))
-        ));
-        assert!(
-            !midway(
-                &before,
-                &with(listed("topic", b'3', RefNamespace::LocalBranch))
-            ),
-            "moved, it is still there"
-        );
+        assert!(lost.told(&other, &["topic".into()]));
+        assert!(lost.told(&[pair("topic", "three"), pair("other", "other-two")], &[]));
+        assert!(!lost.told(&[], &["topic".into()]));
     }
 
     #[test]
