@@ -180,8 +180,12 @@ Item {
             shown(text)
             compare(ruler.xOf(text.length), drawn.implicitWidth)
             asMarkup.hold(text, false)
-            verify(asMarkup.xOf(text.length) < drawn.implicitWidth,
-                   "the same column read as markup ended at " + asMarkup.xOf(text.length)
+            // The tags dropped, the markup has fewer places than the column: asked for its end, Qt says so
+            // (`LineRuler.xOf`).
+            ignoreWarning(/QTextCursor::setPosition: Position '\d+' out of range/)
+            const ended = asMarkup.xOf(text.length)
+            verify(ended < drawn.implicitWidth,
+                   "the same column read as markup ended at " + ended
                    + ", the same place the row drew it to — so this says nothing about the format")
         }
     }
