@@ -58,6 +58,29 @@ Item {
         item.leftClick(Qt.NoModifier)
         return true
     }
+    /// Whether the worktree's own files are in: until they arrive the lists hold this window's.
+    function carriedFilesIn() {
+        const files = page.wipUnstaged
+        return page.carriedPath !== "" && files.carriedAt === page.carriedPath && files.total !== 0
+    }
+    /// Presses that worktree's first file, on the row, so what is read is what the row makes of the model — handing
+    /// the model's answer to `openDiff` would skip that (verify-ui §壊れない動詞の実装と反復). False until the list
+    /// builds the row.
+    function pressCarriedFile() {
+        const files = page.wipUnstaged
+        // The pane's own numbering — one run, and a folder row in the tree view answers with no key at all.
+        let key = ""
+        for (let i = 0; key === "" && i < files.shownRows; i++)
+            key = files.fileKeyAt(i)
+        if (key === "")
+            return false
+        const file = GitFacts.fileOfKey(key)
+        const row = driver.carriedPane.filesWalk.rowFor(file.bucket, file.path)
+        if (row === null)
+            return false
+        row.press()
+        return true
+    }
     /// Whether HEAD has moved off `was` and the graph holds the commit it moved to.
     function headLandedFrom(was) {
         return worktree.headOid !== was && graphModel.rowOf(worktree.headOid) >= 0
@@ -500,29 +523,10 @@ Item {
                 op.input("asked", () => acts.pressCarriedRow())
                 return
             }
-            // Until the worktree's own files arrive the lists hold this window's.
-            const files = page.wipUnstaged
-            if (!Awaited.all("carried_read_files", {
-                    "files": !(page.carriedPath === "" || files.carriedAt !== page.carriedPath || files.total === 0) }))
+            if (!Awaited.all("carried_read_files", { "files": acts.carriedFilesIn() }))
                 return
             if (op.at("asked")) {
-                op.input("opened", () => {
-                    // The pane's own numbering — one run, and a folder row in the tree view answers with no key at all.
-                    let key = ""
-                    for (let i = 0; key === "" && i < files.shownRows; i++)
-                        key = files.fileKeyAt(i)
-                    if (key === "")
-                        return false
-                    const file = GitFacts.fileOfKey(key)
-                    // Pressed on the row, so what is read is what the row makes of the model — handing the model's
-                    // answer to `openDiff` would skip that (verify-ui §壊れない動詞の実装と反復). Null until the list
-                    // builds the row.
-                    const row = driver.carriedPane.filesWalk.rowFor(file.bucket, file.path)
-                    if (row === null)
-                        return false
-                    row.press()
-                    return true
-                })
+                op.input("opened", () => acts.pressCarriedFile())
                 return
             }
             if (!Awaited.all("carried_read_diff", { "diff": driver.diffPane.diffSettled() }))
@@ -597,9 +601,7 @@ Item {
                 return
             }
             // The worktree's own files arrived and their rows built: until then nothing is lit or bare.
-            const files = page.wipUnstaged
-            if (!Awaited.all("carried_stand_files", {
-                    "files": !(page.carriedPath === "" || files.carriedAt !== page.carriedPath || files.total === 0) }))
+            if (!Awaited.all("carried_stand_files", { "files": acts.carriedFilesIn() }))
                 return
             // `folderPath=` and `litRows=` are read off the rows as built (`Awaited.built`).
             carriedStandTimer.complete({
