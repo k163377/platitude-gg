@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::command::{Command, Permission};
 
 /// The markdown this reads — wider than the torn-block count's
-/// (`super::ROOTS`). Left out: `ci/baseline`, the record of runs that
+/// (`super::roots::ROOTS`). Left out: `ci/baseline`, the record of runs that
 /// happened, and the shell under `ci` / `packaging`, which builds its
 /// lines from variables.
 const ROOTS: [&str; 5] = [

@@ -383,7 +383,7 @@ readonly property string uiFamily: _pickFamily(fontFamilyUi)
         )
         .expect("a document");
 
-        let after = crate::docs::quote(&root, true).expect("a quote");
+        let after = crate::docs::run::quote(&root, true).expect("a quote");
         let written = std::fs::read_to_string(&doc).expect("the document, written");
         assert!(written.contains("| `bgBase` | `#020617` |"), "{written}");
         assert_eq!(after.findings.len(), 1, "{:?}", after.findings);
