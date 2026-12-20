@@ -50,6 +50,7 @@ pub(crate) mod singletons;
 mod source;
 mod textboxes;
 mod throwaway;
+mod types;
 
 use crate::command::{self, Permission, Where};
 use source::{collect, qml_docs, relative, without_comments_and_strings};
