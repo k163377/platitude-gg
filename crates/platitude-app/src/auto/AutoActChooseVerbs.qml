@@ -60,11 +60,13 @@ AutoActPart {
             // The argument is the rows, `:`-separated — Ctrl one at a time, or `-range`'s one Shift press from the
             // first to the last, so that one wants exactly two. `compared=` is 2 for a choice of two (the two-point
             // comparison) and more for the union of three or more. `graph-choose-range 0:3:saved` goes on from a range
-            // measured from the working tree's own row, row 0 of `--preset basic` (`chosenRowTimer.savedUnder`).
+            // measured from the working tree's own row, row 0 of `--preset basic` (`chosenRowTimer.savedUnder`), and
+            // `graph-choose 1:3:5:committed` to a commit made outside under the choice (`committedUnder`).
             const sweeps = act === "graph-choose-range"
-            const saved = sweeps && arg.endsWith(":saved")
-            acts.choose(acts.rowsArg(saved ? arg.slice(0, arg.lastIndexOf(":")) : arg, sweeps ? [1, 5] : [1, 3, 5]),
-                        sweeps, saved ? "saved" : "")
+            const word = arg.slice(arg.lastIndexOf(":") + 1)
+            const goesOn = word === (sweeps ? "saved" : "committed") ? word : ""
+            acts.choose(acts.rowsArg(goesOn === "" ? arg : arg.slice(0, arg.lastIndexOf(":")),
+                                     sweeps ? [1, 5] : [1, 3, 5]), sweeps, goesOn)
         } else {
             return false
         }
@@ -79,7 +81,7 @@ AutoActPart {
         /// Whether the presses after the first sweep a range (Shift) or take one row each (Ctrl).
         property bool sweeps: false
         /// What `chosenRowTimer` goes on to once the choice stands (`said` / `sweep` / `drop` / `show` / `showdiff` /
-        /// `diff` / `dbl` / `saved`); `""` stops at the choice itself.
+        /// `diff` / `dbl` / `saved` / `committed`); `""` stops at the choice itself.
         property string goesOn: ""
         /// The file `graph-choose-diff` and `graph-choose-show-diff` open: the argument, `src/topic.txt` by default.
         readonly property string diffPath: Harness.autoAct !== "graph-choose-diff"
@@ -162,6 +164,7 @@ AutoActPart {
                                      : op.goesOn === "show" ? ["scrolled", "air_click", "words_click"]
                                      : op.goesOn === "showdiff" ? ["diff_asked", "words_click"]
                                      : op.goesOn === "saved" ? ["saved", "pressed_on"]
+                                     : op.goesOn === "committed" ? ["committed", "read", "stepped"]
                                      : op.goesOn === "sweep" ? ["swept"] : []
                 chosenRowTimer.start()
                 return
@@ -189,7 +192,7 @@ AutoActPart {
         // without the modifier (`dropTakes`), and the commits held after the plain press (`dropKept`) — unchanged
         // means the plain click dropped nothing; the double's own answer and the row's (`dblLed`,
         // `dblMovable`), the report waiting for the reads the clicks set going; what the sweep came away with
-        // (`swept`); and `savedUnder`'s own.
+        // (`swept`); and `savedUnder`'s and `committedUnder`'s own.
         /// The two clicks, then the double the second is also reported as.
         function doubled() {
             const op = chosenRowTimer
@@ -258,6 +261,44 @@ AutoActPart {
                                 + " chosen=" + page.chosenCount
                                 + " lit=" + driver.litRowsTo(op.rowPressedOn())
                                 + " of=" + chooseTimer.commitsIn(chooseTimer.rows[0], op.rowPressedOn()) })
+        }
+        /// A commit made outside under the choice: the pass that draws it leaves the current row on the one pressed
+        /// last, by its commit (`RepoPage.placeRead`) — `current=`, witnessed with the commits still held (`chosen=`)
+        /// at the arrow that goes on from there (`stepped=`: the commit under it is the one read).
+        function committedUnder() {
+            const op = chosenRowTimer
+            if (op.at("start")) {
+                op.input("committed", () => {
+                    op.witness("head", worktree.headOid)
+                    op.witness("pressed", graphModel.oidAt(chooseTimer.rows[chooseTimer.rows.length - 1]))
+                    const commit = ["commit", "-q", "--allow-empty", "-m", "chore: commit outside"]
+                    return Harness.runGit(repoTab.repoPath, commit.join("\n")).startsWith("0 ")
+                })
+                return
+            }
+            if (op.at("committed")) {
+                op.input("read", () => driver.askReadUntil(() => worktree.headOid !== op.witnessed("head")
+                                                                 && graphModel.rowOf(worktree.headOid) >= 0))
+                return
+            }
+            if (op.at("read")) {
+                if (!Awaited.all("chosen_committed_read", { "page": PageSettled.settled(page) }))
+                    return
+                op.input("stepped", () => {
+                    const pressed = graphModel.rowOf(op.witnessed("pressed"))
+                    op.witness("current", graphPane.view.currentIndex === pressed)
+                    op.witness("chosen", page.chosenCount)
+                    op.witness("under", graphModel.oidAt(pressed + 1))
+                    return graphPane.stepRow(1)
+                })
+                return
+            }
+            op.complete({
+                "name": "chosen_committed_stepped",
+                "when": () => ({ "page": PageSettled.settled(page) }),
+                "report": () => "chosen_committed current=" + op.witnessed("current")
+                                + " chosen=" + op.witnessed("chosen")
+                                + " stepped=" + (page.selectedOid === op.witnessed("under")) })
         }
         /// The row `savedUnder`'s Shift press lands on, two under the range's end.
         function rowPressedOn() {
@@ -459,6 +500,10 @@ AutoActPart {
             }
             if (goesOn === "saved") {
                 op.savedUnder()
+                return
+            }
+            if (goesOn === "committed") {
+                op.committedUnder()
                 return
             }
             const row = detailsPane.chosenRowAt(0)

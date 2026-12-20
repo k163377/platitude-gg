@@ -818,9 +818,16 @@ pub(super) const TABLE: &[Verb] = &[
     // of which one the right pane describes. `spare=0`: the list stands
     // as tall as it holds, its own top margin counted — counted from the
     // rows alone it scrolls two pixels to reach nothing.
+    // `:committed`, a commit made outside under the choice: the pass that
+    // draws it leaves the graph's current row on the one pressed last
+    // (`current=true`) and the choice whole (`chosen=3`), and the arrow
+    // goes on from there (`stepped=true`).
     Verb {
         name: "graph-choose",
-        when: &[],
+        when: &[(
+            Arg::Ends(":committed"),
+            "chosen_committed current=true chosen=3 stepped=true",
+        )],
         plain: "read=true wip=false spare=0",
     },
     // `:saved`, a range measured from the working tree's own row and a file

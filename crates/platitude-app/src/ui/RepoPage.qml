@@ -2020,8 +2020,10 @@ FocusScope {
         commitMenuSeat.active = true
         const menu = commitMenuSeat.item
         if (detailsModel.comparing
-                && menu.offerChoice(githubLinks.ofPair(detailsModel.compareFrom, detailsModel.compareTo)))
+                && menu.offerChoice(githubLinks.ofPair(detailsModel.compareFrom, detailsModel.compareTo))) {
+            page.chosenPressOid = oidHex
             return
+        }
         page.pickRow(oidHex, atRow, Qt.NoModifier)
         page.openRowMenu(oidHex, chip)
     }
@@ -3884,9 +3886,13 @@ FocusScope {
     /// where the worktree's row is what is shown — that row is not a commit.
     property var chosenOids: ({})
     property int chosenCount: 0
-    /// The commit the last press landed on, which a Shift click measures its range from — an id for the same reason:
-    /// a row number kept across a pass would measure from whatever moved into it. Empty before the first press.
+    /// The commit the last plain or Ctrl press landed on, which a Shift click measures its range from — an id for the
+    /// same reason: a row number kept across a pass would measure from whatever moved into it. Empty before the first
+    /// press.
     property string chosenAnchorOid: ""
+    /// The commit last pressed on the graph while several are held, by a Shift click and a right-click on the pair too:
+    /// where the graph's current row stands, and a pass puts it back (`placeRead`).
+    property string chosenPressOid: ""
     /// The choice as the models want it: the ids in walk order, and the rows that name them. Settled together, so the
     /// list on the right and the files under it can never be of different commits.
     property var chosenIds: []
@@ -3914,6 +3920,7 @@ FocusScope {
             page.activateRow(oidHex, atRow)
             return
         }
+        page.chosenPressOid = oidHex
         if (mods & Qt.ShiftModifier) {
             // An anchor the graph no longer draws leaves the range to measure from the row being read.
             const anchorRow = page.chosenAnchorOid === "" ? -1 : graphModel.rowOf(page.chosenAnchorOid)
@@ -4176,12 +4183,19 @@ FocusScope {
             return
         page.pendingHeadSelect = false
         const row = page.selectedOid !== "" ? graphModel.rowOf(page.selectedOid) : -1
-        if (row >= 0) {
-            page.selectedRow = row
-            graphPane.placeAfterPass(row)
-        } else if (page.selectedRow >= 0) {
+        if (row >= 0)
+            page.placeRead(row)
+        else if (page.selectedRow >= 0)
             page.followVanishedCommit()
-        }
+    }
+    /// Takes the page across a pass that has the commit being read on `row`: the graph's current row goes back there —
+    /// **with several held, to the row pressed last** (`chosenPressOid`), as long as the graph draws it. A held press
+    /// moves the current row and not what is read; the arrows and the menu key go on from it, and a pass is no press.
+    /// Headless: `graph-choose 1:3:5:committed`.
+    function placeRead(row) {
+        page.selectedRow = row
+        const pressed = page.chosenCount > 1 ? graphModel.rowOf(page.chosenPressOid) : -1
+        graphPane.placeAfterPass(pressed >= 0 ? pressed : row)
     }
 
     // An operation stopped part-way and this page owes it a landing on the worktree, where the conflicts and the way
@@ -4367,8 +4381,7 @@ FocusScope {
                 } else if (page.selectedOid !== "") {
                     const row = graphModel.rowOf(page.selectedOid)
                     if (row >= 0) {
-                        page.selectedRow = row
-                        graphPane.placeAfterPass(row)
+                        page.placeRead(row)
                         if (page.hiddenLanding === page.selectedOid) {
                             // The row the walk for what was clicked put on (`followSidebarRef`).
                             page.hiddenLanding = ""

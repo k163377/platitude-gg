@@ -380,6 +380,7 @@ github-remote upstream --preset github	AppCardFace AppMenu AppMenuItem AppMenuSe
 graph-bar	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 graph-bar-away	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 graph-choose	ChangeIcon ChosenCommitRow FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
+graph-choose 1:3:5:committed	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 graph-choose-dbl	ChangeIcon ChosenCommitRow FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 graph-choose-diff	ChangeIcon ChosenCommitRow DiffLineCell DiffRowDelegate FileRowDelegate NameCell OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 graph-choose-diff hook.sh --preset modes	ChangeIcon ChosenCommitRow DiffLineCell DiffRowDelegate FileRowDelegate NameCell OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate

@@ -156,7 +156,7 @@ Item {
         return true
     }
     /// Puts the current row back after a reread rewrote the rows: on the step not read yet (`keepStep`), else on `row`,
-    /// the one read.
+    /// the one the page stands on (`RepoPage.placeRead`).
     function placeAfterPass(row) {
         if (!walk.keepStep())
             walk.view.currentIndex = row
