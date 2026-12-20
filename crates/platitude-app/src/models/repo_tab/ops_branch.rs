@@ -14,21 +14,30 @@ impl RepoTab {
         agreed: Option<platitude_core::session::MoveSeen>,
     ) -> bool {
         let lands = super::holds::lands_of(&start);
-        let leaving = leaving.then(|| self.stop_seen());
+        let write = self.branch_move_write(local.clone(), start, leaving, agreed);
         let gate = Gate::Door(Door::SwitchRemote {
             lands: lands.as_ref(),
             local: &local,
         });
-        self.ask_session(
-            gate,
-            TreeWrite::CheckoutMovingBranch {
-                local: local.clone(),
-                start: start.clone(),
-                leaving,
-                agreed,
-            },
-        )
-        .is_some()
+        self.ask_session(gate, write).is_some()
+    }
+
+    /// The move of `local` onto `start` as the session is asked for it:
+    /// `leaving` a stopped operation, it puts down the one the question
+    /// showed ([`Self::stop_seen`]).
+    pub(super) fn branch_move_write(
+        &self,
+        local: String,
+        start: String,
+        leaving: bool,
+        agreed: Option<platitude_core::session::MoveSeen>,
+    ) -> TreeWrite {
+        TreeWrite::CheckoutMovingBranch {
+            local,
+            start,
+            leaving: leaving.then(|| self.stop_seen()),
+            agreed,
+        }
     }
 
     /// Behind `createBranch`: whether the queue took it.

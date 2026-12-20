@@ -598,20 +598,26 @@ impl RepoTab {
                 local,
             },
         };
-        let gate = Gate::Door(door);
-        let target = target.clone();
-        self.ask_session(
-            gate,
-            if leaving {
-                TreeWrite::CheckoutLeavingOperation {
-                    target,
-                    stop: self.stop_seen(),
-                }
-            } else {
-                TreeWrite::Checkout { target }
-            },
-        )
-        .is_some()
+        let write = self.move_write(target.clone(), leaving);
+        self.ask_session(Gate::Door(door), write).is_some()
+    }
+
+    /// The move to `target` as the session is asked for it: `leaving` a
+    /// stopped operation, it puts down the one the question showed
+    /// ([`Self::stop_seen`]).
+    pub(super) fn move_write(
+        &self,
+        target: platitude_core::branch::CheckoutTarget,
+        leaving: bool,
+    ) -> TreeWrite {
+        if leaving {
+            TreeWrite::CheckoutLeavingOperation {
+                target,
+                stop: self.stop_seen(),
+            }
+        } else {
+            TreeWrite::Checkout { target }
+        }
     }
 
     /// Whether a write that takes the index whole — a commit, the details
@@ -631,7 +637,7 @@ impl RepoTab {
         stands
     }
 
-    /// The commit slot's two fields, joined and optioned for core.
+    /// Asks for the commit slot's two fields ([`Self::commit_write`]).
     ///
     /// The press records the id it was accepted under in the same breath:
     /// the answer cannot say whose press it was, and only its own answer
@@ -656,27 +662,35 @@ impl RepoTab {
             self.answers.asked(None, press);
             return;
         }
-        let message = platitude_core::commit::join_message(&subject, &body);
-        let options = platitude_core::commit::CommitOptions {
-            amend,
-            // Not offered across the bridge: the screen has no road to an
-            // empty commit — Commit goes through only with something staged,
-            // an amend aside (`WipCommitBlock`), where core adds the flag
-            // itself for an empty HEAD (`commit::commit`).
-            allow_empty: false,
-            reset_author: amend && reset_author,
-        };
-        let head = self.head_seen();
-        let asked = self.ask_session(
-            Gate::Commit { amend },
-            TreeWrite::Commit {
-                message,
-                options,
-                head,
-                stop: self.stop_seen(),
-            },
-        );
+        let write = self.commit_write(&subject, &body, amend, reset_author);
+        let asked = self.ask_session(Gate::Commit { amend }, write);
         self.answers.asked(asked, press);
+    }
+
+    /// The commit slot's two fields, joined and optioned for core, on HEAD
+    /// and under the stopped operation as the tab's worktree drew them
+    /// ([`Self::head_seen`], [`Self::stop_seen`]).
+    pub(super) fn commit_write(
+        &self,
+        subject: &str,
+        body: &str,
+        amend: bool,
+        reset_author: bool,
+    ) -> TreeWrite {
+        TreeWrite::Commit {
+            message: platitude_core::commit::join_message(subject, body),
+            options: platitude_core::commit::CommitOptions {
+                amend,
+                // Not offered across the bridge: the screen has no road to an
+                // empty commit — Commit goes through only with something
+                // staged, an amend aside (`WipCommitBlock`), where core adds
+                // the flag itself for an empty HEAD (`commit::commit`).
+                allow_empty: false,
+                reset_author: amend && reset_author,
+            },
+            head: self.head_seen(),
+            stop: self.stop_seen(),
+        }
     }
 
     /// The details pane's save of a commit's message: HEAD is amended,

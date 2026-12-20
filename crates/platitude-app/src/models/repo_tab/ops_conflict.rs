@@ -60,9 +60,6 @@ impl RepoTab {
     /// `--continue` commits the index git holds: **not while a stage or
     /// unstage press holds it back** ([`Self::staging_turns_away`]). The
     /// ways out that take no index stay open.
-    ///
-    /// git's `--skip` and `--abort` name no stop, so the write carries the
-    /// one the exit card showed ([`Self::stop_seen`]).
     pub(super) fn settle_operation(&mut self, how: String) {
         use platitude_core::integrate::Continuation;
         let continuation = match how.as_str() {
@@ -76,11 +73,21 @@ impl RepoTab {
                 return;
             }
         };
-        let seen = self.stop_seen();
-        self.ask_session(
-            Gate::Door(Door::Tree),
-            HistoryWrite::Resolve { continuation, seen },
-        );
+        let write = self.way_out(continuation);
+        self.ask_session(Gate::Door(Door::Tree), write);
+    }
+
+    /// A way out of the stopped operation as the session is asked for it:
+    /// git's `--skip` and `--abort` name no stop, so it carries the one the
+    /// exit card showed ([`Self::stop_seen`]).
+    pub(super) fn way_out(
+        &self,
+        continuation: platitude_core::integrate::Continuation,
+    ) -> HistoryWrite {
+        HistoryWrite::Resolve {
+            continuation,
+            seen: self.stop_seen(),
+        }
     }
 
     pub(super) fn take_side(&mut self, side: String) {

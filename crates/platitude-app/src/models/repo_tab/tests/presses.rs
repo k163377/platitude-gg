@@ -383,16 +383,56 @@ fn a_press_on_head_holds_to_head_as_the_worktree_drew_it() {
     assert_eq!(tab.head_seen(), HeadSeen::on("", at));
 }
 
-/// A press on a stopped operation holds its write to the stop as the
-/// worktree drew it (`RepoTab::stop_seen`).
+/// The stop `write` holds to, `None` where it names none.
+fn stop_of(write: Write) -> Option<platitude_core::integrate::StopSeen> {
+    match write {
+        Write::Tree(
+            TreeWrite::Commit { stop, .. } | TreeWrite::CheckoutLeavingOperation { stop, .. },
+        ) => Some(stop),
+        Write::Tree(TreeWrite::CheckoutMovingBranch { leaving, .. }) => leaving,
+        Write::History(HistoryWrite::Resolve { seen, .. }) => Some(seen),
+        _ => None,
+    }
+}
+
+/// Every press on a stopped operation — the Commit button's, a way out of
+/// the exit card's, either move that puts the operation down first — sends
+/// its write held to the stop as the worktree drew it
+/// (`RepoTab::stop_seen`). A move that was not asked to put one down names
+/// none.
 #[test]
 fn a_press_on_a_stop_holds_to_it_as_the_worktree_drew_it() {
-    use platitude_core::integrate::StopSeen;
+    use platitude_core::integrate::{Continuation, StopSeen};
     let tab = tab_under(&Scope::ToolConfig);
-    assert_eq!(tab.stop_seen(), StopSeen::default());
     let stop = StopSeen::of("rebase", 2, OID.into());
     crate::hub::stop_drawn(tab.tab_id, stop.clone());
-    assert_eq!(tab.stop_seen(), stop);
+    let commit = |amend| Write::from(tab.commit_write("subject", "", amend, false));
+    let switch = |leaving| {
+        let side = CheckoutTarget::Branch {
+            name: "side".into(),
+        };
+        Write::from(tab.move_write(side, leaving))
+    };
+    let branch_move = |leaving| {
+        Write::from(tab.branch_move_write("side".into(), "origin/side".into(), leaving, None))
+    };
+    let held = [
+        ("commit", commit(false)),
+        ("amend", commit(true)),
+        ("a way out", tab.way_out(Continuation::Skip).into()),
+        ("switch, leaving it", switch(true)),
+        ("move a branch, leaving it", branch_move(true)),
+    ];
+    for (press, write) in held {
+        assert_eq!(stop_of(write), Some(stop.clone()), "{press}");
+    }
+    let unasked = [
+        ("switch", switch(false)),
+        ("move a branch", branch_move(false)),
+    ];
+    for (press, write) in unasked {
+        assert_eq!(stop_of(write), None, "{press}");
+    }
 }
 
 /// A press of another model's (`hub::ask_pressed` — a plan's run, a
