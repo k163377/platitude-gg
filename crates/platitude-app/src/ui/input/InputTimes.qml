@@ -82,6 +82,11 @@ QtObject {
     function heard(input) {
         return input.serial >= 0
     }
+    /// Whether `input` (one of `dealt`'s records) is a held key repeating: a key going down again on the press it began
+    /// with, none of the hand's own.
+    function repeats(input) {
+        return input.kind === times.keyDown && input.press !== input.serial
+    }
     /// From `earlier` to `later` (two of `dealt`'s records), in milliseconds, as the window system's 32-bit clock
     /// counts it; -1 where either has no time.
     function apart(earlier, later) {

@@ -103,8 +103,16 @@ impl PressHand {
     /// The same through the window system's road, which tries the
     /// application's shortcuts with a press before the window is sent it.
     #[qslot]
-    fn system_key(&self, down: bool, key: i32, at: u32, mods: i32, text: i32) -> bool {
-        ffi::system_key(down, key, at, mods, text)
+    fn system_key(
+        &self,
+        down: bool,
+        key: i32,
+        at: u32,
+        mods: i32,
+        text: i32,
+        repeat: bool,
+    ) -> bool {
+        ffi::system_key(down, key, at, mods, text, repeat)
     }
 
     /// A finger put down at (x, y), or lifted there, at `at`: stamped on
@@ -211,7 +219,7 @@ mod ffi {
         #[rust_name = "put_key"]
         fn putKey(down: bool, key: i32, at: u32, mods: i32, text: i32, repeat: bool) -> bool;
         #[rust_name = "system_key"]
-        fn systemKey(down: bool, key: i32, at: u32, mods: i32, text: i32) -> bool;
+        fn systemKey(down: bool, key: i32, at: u32, mods: i32, text: i32, repeat: bool) -> bool;
         fn touch(down: bool, x: f64, y: f64, at: u32) -> bool;
         fn slide(x: f64, y: f64, at: u32) -> bool;
         #[rust_name = "draw_frame"]

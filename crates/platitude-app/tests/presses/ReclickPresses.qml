@@ -502,8 +502,8 @@ Window {
     /// override it asks first (`QWindowSystemInterface::handleShortcutEvent`), not the press.
     function shortcutAt(made) {
         walker.forceActiveFocus()
-        hand.systemKey(true, Qt.Key_Escape, made, 0, 27)
-        hand.systemKey(false, Qt.Key_Escape, made + 10, 0, 27)
+        hand.systemKey(true, Qt.Key_Escape, made, 0, 27, false)
+        hand.systemKey(false, Qt.Key_Escape, made + 10, 0, 27, false)
     }
     /// A letter's key where the keyboard is, which moves no history: pressed and let go (`tap`), pressed and held
     /// (`down`), or the held key repeating (`repeat`).

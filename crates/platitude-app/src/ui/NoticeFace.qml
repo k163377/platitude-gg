@@ -210,11 +210,15 @@ Rectangle {
                     // (`AskBar`).
                     onReleased: if (containsMouse) face.read()
                 }
+                // At the press, and a held key's repeats are none: the key went down before this report stood — on the
+                // button whose write it is about, on the report in front of it — and has not read it
+                // (`NoticeBar.dismiss`).
                 Keys.onPressed: event => {
                     if (event.key !== Qt.Key_Space && event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter)
                         return
-                    face.read()
                     event.accepted = true
+                    if (!event.isAutoRepeat)
+                        face.read()
                 }
             }
         }

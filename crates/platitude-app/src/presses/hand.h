@@ -246,7 +246,8 @@ inline bool putKey(bool down, int key, std::uint32_t at, int mods, int text, boo
 // A key through the window system's road (`qt_handleKeyEvent`), stamped at `at` on its way to the window as a finger is
 // (`Witness`): Qt Gui tries the application's shortcuts with a press first (`QGuiApplicationPrivate::processKeyEvent`,
 // on every platform but macOS, whose own road `qt_handleKeyEvent` takes), and sends the window only what none took.
-inline bool systemKey(bool down, int key, std::uint32_t at, int mods, int text)
+// `repeat`, a held key repeating, which a shortcut tells from a press (`Shortcut.autoRepeat`).
+inline bool systemKey(bool down, int key, std::uint32_t at, int mods, int text, bool repeat)
 {
     QWindow *window = shownWindow();
     if (!window)
@@ -254,7 +255,7 @@ inline bool systemKey(bool down, int key, std::uint32_t at, int mods, int text)
     const QString typed = text > 0 ? QString(QChar(text)) : QString();
     witness().stampAs = at;
     QT_PREPEND_NAMESPACE(qt_handleKeyEvent)(window, down ? QEvent::KeyPress : QEvent::KeyRelease, key,
-                                            Qt::KeyboardModifiers(mods), typed, false, 1);
+                                            Qt::KeyboardModifiers(mods), typed, repeat, 1);
     witness().stampAs.reset();
     endStep();
     return true;

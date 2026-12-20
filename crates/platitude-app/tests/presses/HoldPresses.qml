@@ -732,7 +732,7 @@ Window {
         // A modifier's own release no longer holds it.
         const mods = down ? key.mods : 0
         if (key.system)
-            hand.systemKey(down, key.code, root.madeAt(ms), mods, key.text)
+            hand.systemKey(down, key.code, root.madeAt(ms), mods, key.text, repeat)
         else
             hand.key(down, key.code, root.madeAt(ms), mods, key.text, repeat)
     }

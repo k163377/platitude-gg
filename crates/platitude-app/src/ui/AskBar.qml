@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import platitude.ui
 import platitude.ui.bars
 import platitude.ui.face
+import platitude.ui.input
 import platitude.ui.words
 
 // The shape every standing question takes (デザイン規約 §可否・警告の出し場所): a bar that comes down from the top of
@@ -134,6 +135,10 @@ Rectangle {
         // A key cannot do what the dark pill cannot, and a held question is the pill's alone: the gesture is the
         // intent, and a keystroke is not one (§進行中・回数押しの定数).
         if (!bar.answerable || bar.hold)
+            return
+        // A held key's repeats finish nothing: its press may be older than the question — the Enter that read the
+        // report over it, the box given the keyboard with the key still down.
+        if (InputTimes.repeats(InputTimes.dealt()))
             return
         bar.confirmed()
     }
@@ -861,6 +866,8 @@ Rectangle {
         // `sequences`: Cancel is more than one key on some platforms, and `sequence` takes only the first (Qt warns).
         sequences: [StandardKey.Cancel]
         enabled: bar.shown
+        // The Escape that read the report over the question, held on, walks away from nothing (`NoticeBar`).
+        autoRepeat: false
         // The ✕'s own body (`dismiss`).
         onActivated: bar.dismiss()
     }

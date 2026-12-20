@@ -258,6 +258,9 @@ Rectangle {
         // `sequences`: Cancel is more than one key on some platforms, and `sequence` takes only the first.
         sequences: [StandardKey.Cancel]
         enabled: bar.open
+        // A held key's repeats read nothing, as the `OK`'s (`NoticeFace`): the key went down before this report stood.
+        // Qt takes them for this shortcut all the same, so the page under the bar is not dealt them either.
+        autoRepeat: false
         onActivated: bar.dismiss()
     }
     /// A bar built open heard `open` change before its words could be built: they stand once it completes, and it

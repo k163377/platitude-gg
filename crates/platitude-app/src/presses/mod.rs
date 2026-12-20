@@ -13,6 +13,7 @@
 //! only as far as it says ([`builds`]).
 
 mod background;
+mod bars;
 mod builds;
 mod child;
 mod clock;
