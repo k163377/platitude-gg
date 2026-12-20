@@ -939,7 +939,7 @@ fn verify_run() -> String {
 
 /// The `shipped` command's entry, spelled in pieces as [`shot_check`] is.
 fn shipped_run() -> String {
-    format!("{}/{}", "crates/xtask/src", "shipped.rs")
+    format!("{}/{}/run.rs", "crates/xtask/src", "shipped")
 }
 
 /// The Rust a run of the command at `entry` compiles and calls — beyond

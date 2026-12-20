@@ -1,7 +1,7 @@
 //! A stop sent as a signal (the app's `app_backend/signals.rs`): an IDE's
-//! SIGINT closes the window normally ([`super::stop`]). Then a window whose
-//! launcher ignored SIGHUP, as `nohup` does, must stand through one and
-//! close on SIGTERM ([`check_ignored_hangup`]).
+//! SIGINT closes the window normally ([`super::stop::stop`]). Then a
+//! window whose launcher ignored SIGHUP, as `nohup` does, must stand
+//! through one and close on SIGTERM ([`check_ignored_hangup`]).
 
 use std::ffi::OsStr;
 use std::io;
@@ -10,6 +10,9 @@ use std::path::Path;
 use std::process::Child;
 use std::time::Duration;
 
+use super::stop::{check_delivery, close_after};
+use super::verdict::Ending;
+use super::window::{LOAD_CEILING, STAND, Started, app_command, wait_out};
 use crate::wait::{Budget, LOOK_AGAIN, Wait, stood};
 
 const SIGHUP: i32 = 1;
@@ -41,7 +44,7 @@ pub(super) fn send(pid: u32, signal: i32) -> Result<(), String> {
 /// one, then closes on SIGTERM as on SIGINT.
 pub(super) fn check_ignored_hangup(binary: &Path, path: &OsStr) -> Result<(), String> {
     let config = crate::keepsakes::keepsake_dir("shipped")?;
-    let mut cmd = super::app_command(binary, path, &config);
+    let mut cmd = app_command(binary, path, &config);
     let ignore_hangup = || {
         // SAFETY: an integer and the ignore marker.
         if unsafe { signal(SIGHUP, SIG_IGN) } == SIG_ERR {
@@ -54,13 +57,13 @@ pub(super) fn check_ignored_hangup(binary: &Path, path: &OsStr) -> Result<(), St
     unsafe { cmd.pre_exec(ignore_hangup) };
     let mut wait = Wait::new(
         "the shipped build ignoring SIGHUP",
-        Budget::whole(super::LOAD_CEILING),
+        Budget::whole(LOAD_CEILING),
         LOOK_AGAIN,
     );
-    let mut window = super::Started::spawn(cmd, binary)?;
-    let ending = super::wait_out(&mut window.child, &window.loaded, &mut wait);
+    let mut window = Started::spawn(cmd, binary)?;
+    let ending = wait_out(&mut window.child, &window.loaded, &mut wait);
     let verdict = match &ending {
-        Ok(super::Ending::StillUp { .. }) => stand_through_hangup(&mut window.child),
+        Ok(Ending::StillUp { .. }) => stand_through_hangup(&mut window.child),
         Ok(ending) => Err(format!(
             "the shipped build ignoring SIGHUP did not stand: {}",
             ending.account()
@@ -69,14 +72,14 @@ pub(super) fn check_ignored_hangup(binary: &Path, path: &OsStr) -> Result<(), St
     };
     let pid = window.child.id();
     let verdict = verdict.and_then(|stood_for| {
-        super::close_after(&mut window.child, "SIGTERM", || send(pid, SIGTERM)).map(|()| stood_for)
+        close_after(&mut window.child, "SIGTERM", || send(pid, SIGTERM)).map(|()| stood_for)
     });
-    let lines = window.finish(matches!(ending, Ok(super::Ending::LeftEarly { .. })));
+    let lines = window.finish(matches!(ending, Ok(Ending::LeftEarly { .. })));
     for line in &lines {
         println!("  | {line}");
     }
     let stood_for = verdict?;
-    super::check_delivery(&lines)?;
+    check_delivery(&lines)?;
     println!(
         "PASS: a SIGHUP its launcher ignored left the shipped build standing {:.1}s",
         stood_for.as_secs_f32()
@@ -86,7 +89,7 @@ pub(super) fn check_ignored_hangup(binary: &Path, path: &OsStr) -> Result<(), St
 
 fn stand_through_hangup(child: &mut Child) -> Result<Duration, String> {
     send(child.id(), SIGHUP)?;
-    stood(super::STAND, LOOK_AGAIN, || {
+    stood(STAND, LOOK_AGAIN, || {
         child.try_wait().map_err(|e| e.to_string()).transpose()
     })
     .map_err(|ended| match ended {

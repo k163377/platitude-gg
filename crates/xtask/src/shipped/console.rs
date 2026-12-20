@@ -6,7 +6,7 @@
 //! The window joins only a parent named `cargo`, so `shipped` starts itself
 //! again as the host of that console from a link named so ([`run_host`]).
 //! The host is the cargo that waits: the window its QML check started is
-//! stopped with Ctrl+C, and must close normally ([`super::stop`]). Then a
+//! stopped with Ctrl+C, and must close normally ([`super::stop::stop`]). Then a
 //! cargo that leaves ([`LEAVING`], the host's child on the same console):
 //! once the window says it gave the console back, the console's Ctrl+C must
 //! leave it standing ([`check_left_cargo`]). Last a parent that is not
@@ -23,6 +23,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
+use super::window::{LOAD_CEILING, STAND, app_command, said_loaded};
 use crate::app_out::lines;
 use crate::wait::{Budget, LOOK_AGAIN, Wait, stood};
 
@@ -48,7 +49,7 @@ const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
 const WAIT_OBJECT_0: u32 = 0;
 
 /// The app's line this reads, kept by hand beside the app's
-/// (`app_backend/console.rs`), as [`super::LOADED`] is.
+/// (`app_backend/console.rs`), as [`super::window::LOADED`] is.
 const RELEASED: &str = "cargo left; its console no longer reaches the window";
 
 /// The app's line when it could not listen at all
@@ -189,7 +190,7 @@ fn start_window() -> Result<Child, String> {
         false,
     )?;
     let config = crate::keepsakes::keepsake_dir("shipped")?;
-    let child = super::app_command(&exe, &path, &config)
+    let child = app_command(&exe, &path, &config)
         .spawn()
         .map_err(|e| format!("failed to start the app: {e}"))?;
     println!("{LAUNCHED}{}", child.id());
@@ -201,11 +202,7 @@ fn start_window() -> Result<Child, String> {
 /// a parent already gone, which the window never joins.
 fn start_and_leave() -> Result<(), String> {
     let mut child = start_window()?;
-    let mut wait = Wait::new(
-        "the leaving cargo",
-        Budget::whole(super::LOAD_CEILING),
-        LOOK_AGAIN,
-    );
+    let mut wait = Wait::new("the leaving cargo", Budget::whole(LOAD_CEILING), LOOK_AGAIN);
     while !on_console(child.id())? {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             return Err(format!(
@@ -260,7 +257,7 @@ fn listen(
             if let Some(pid) = line.strip_prefix(LAUNCHED).and_then(|pid| pid.parse().ok()) {
                 heard.window.store(pid, Ordering::SeqCst);
             }
-            if super::said_loaded(&line) {
+            if said_loaded(&line) {
                 heard.loaded.store(true, Ordering::SeqCst);
             }
             if line.contains(RELEASED) {
@@ -478,19 +475,15 @@ fn stand_after_release(window: &Window, heard: &Heard) -> Result<Duration, Strin
             .map_err(|e| e.to_string())?;
     }
     send()?;
-    stood(super::STAND, LOOK_AGAIN, || window.ended()).map_err(|code| {
+    stood(STAND, LOOK_AGAIN, || window.ended()).map_err(|code| {
         format!("the console's Ctrl+C reached the shipped build after cargo left: exit {code}")
     })
 }
 
 /// The window listens from its QML's start, which comes before its
-/// [`super::LOADED`].
+/// [`super::window::LOADED`].
 fn stand_unjoined(window: &Window, heard: &Heard) -> Result<Duration, String> {
-    let mut wait = Wait::new(
-        "the shipped build",
-        Budget::whole(super::LOAD_CEILING),
-        LOOK_AGAIN,
-    );
+    let mut wait = Wait::new("the shipped build", Budget::whole(LOAD_CEILING), LOOK_AGAIN);
     while !heard.loaded.load(Ordering::SeqCst) {
         if let Some(code) = window.ended() {
             return Err(format!(
@@ -501,7 +494,7 @@ fn stand_unjoined(window: &Window, heard: &Heard) -> Result<Duration, String> {
             .map_err(|e| e.to_string())?;
     }
     send()?;
-    stood(super::STAND, LOOK_AGAIN, || window.ended()).map_err(|code| {
+    stood(STAND, LOOK_AGAIN, || window.ended()).map_err(|code| {
         format!(
             "the console's Ctrl+C reached the shipped build under a parent that is not cargo: \
              exit {code}"
