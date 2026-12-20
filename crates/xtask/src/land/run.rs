@@ -342,8 +342,9 @@ fn said_since(
     (crate::hook::permit::is_open(here, &me.session) && !began.is(&asked)).then_some(asked)
 }
 
-/// What would land is what stands committed, so the seat must be clean:
-/// no run writes the tree, so anything standing is somebody's.
+/// What would land is what stands committed, so the seat must be clean.
+/// What stands is a session's to commit: an edit, or the baseline
+/// `structure` lowered to a file's new length.
 fn settle_the_tree(seat: &str) -> Result<(), String> {
     let dirty = git_query(seat, &["status", "--porcelain"]).unwrap_or_default();
     if dirty.is_empty() {
@@ -529,7 +530,7 @@ fn build_slot_tree(binary: &std::path::Path) -> Option<String> {
 }
 
 /// The gate in the seat the landing holds: green is the commit stamped,
-/// since no step writes the tree.
+/// and a tree no longer the commit's is red (`gate::drift`).
 fn gate_in_the_seat(held: &crate::gate::LandingGate) -> Result<(), String> {
     crate::gate::for_landing(held, "main")
 }

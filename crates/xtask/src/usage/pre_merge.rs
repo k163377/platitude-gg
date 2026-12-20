@@ -37,14 +37,18 @@ pub(super) const ENTRIES: &str =
       more starts, what is running is ended (a container step of its own
       is left to finish), and each step kept from running or ended is
       filed as halted, owed again by the next run. A commit whose every
-      step is green is stamped, and the reference-transaction hook lets a
-      session's git move main onto stamped commits only; a git the user
-      runs carries no session's mark, and the hook lets it pass
-      (gate::hooks). A component no registered line shows stops the gate
-      by name: name it on the row of the line whose run brings it up. No
-      step writes the tree, so the stamp names the commit as it stands. A
-      tree holds one gate at a time: a second one there is refused with
-      the first's pid (a dry run holds nothing).
+      step is green is stamped while the tree is still its own, and the
+      reference-transaction hook lets a session's git move main onto
+      stamped commits only; a git the user runs carries no session's mark,
+      and the hook lets it pass (gate::hooks). The steps read the tree and
+      the stamps name the commit, so the two are compared before anything
+      runs, as a step's green is stamped (an input edited by then makes
+      that step red) and as the commit is (any difference leaves it
+      unstamped, and the gate is red with every step green). A component
+      no registered line shows stops the gate by name: name it on the row
+      of the line whose run brings it up. A tree holds one gate at a time:
+      a second one there is refused with the first's pid (a dry run holds
+      nothing).
       options:
         --related     the daily tier, before a change is reported: the
                       host side, and of the verbs only the lines that show
