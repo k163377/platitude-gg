@@ -36,6 +36,7 @@ impl Record for OpenRepo {
     }
 }
 
+mod folder;
 mod leave;
 mod qobject;
 mod strip;
@@ -43,6 +44,7 @@ mod strip;
 mod tests;
 
 // The siblings reach these through `use super::*`.
+use folder::Folder;
 use leave::Leave;
 use strip::{Landing, landing_for, title_of};
 
@@ -61,10 +63,15 @@ pub struct TabItem {
     /// that worktree stands for itself here, until the tab goes to another of
     /// its worktrees (`TabsModel::learn_repository`).
     repo_path: String,
+    /// `repo_path`'s `Folder::key`, for the strip alone: a field here is a
+    /// role, and QML reads none of this one.
+    repo_open_key: String,
     /// The worktree the tab stands in (`repo_path` or one of its
     /// linked worktrees): what the session opens, and what the hover shows
     /// (デザイン規約 §hover のツールチップ).
     worktree_path: String,
+    /// `worktree_path`'s, as `repo_open_key` is `repo_path`'s.
+    worktree_open_key: String,
     /// That worktree's folder name, empty in the repository's own — which
     /// says whether the strip draws anything after the name
     /// ([`worktree_name_of`]; デザイン規約 §タブの所作).
@@ -81,44 +88,60 @@ impl TabItem {
     /// One row of the strip: the repository whose own worktree is
     /// `repo`, standing in `worktree`. The one door rows are made through, so
     /// no road that opens a tab can leave `worktree_name` out.
-    fn standing(tab_id: i32, title: String, repo: String, worktree: String) -> Self {
+    fn standing(tab_id: i32, title: String, repo: Folder, worktree: Folder) -> Self {
         Self {
             tab_id,
             title,
             worktree_name: worktree_name_of(&repo, &worktree),
-            repo_path: repo,
-            worktree_path: worktree,
+            repo_path: repo.path,
+            repo_open_key: repo.key,
+            worktree_path: worktree.path,
+            worktree_open_key: worktree.key,
             current: false,
+        }
+    }
+
+    /// The repository's own worktree, as it came in.
+    fn repo(&self) -> Folder {
+        Folder {
+            path: self.repo_path.clone(),
+            key: self.repo_open_key.clone(),
+        }
+    }
+
+    /// The worktree the tab stands in, as it came in.
+    fn worktree(&self) -> Folder {
+        Folder {
+            path: self.worktree_path.clone(),
+            key: self.worktree_open_key.clone(),
         }
     }
 
     /// Names the repository this row's worktree is of
     /// (`TabsModel::learn_repository`).
-    fn belong_to(&mut self, repo: String) {
-        self.worktree_name = worktree_name_of(&repo, &self.worktree_path);
-        self.repo_path = repo;
+    fn belong_to(&mut self, repo: Folder) {
+        self.worktree_name = worktree_name_of(&repo, &self.worktree());
+        self.repo_path = repo.path;
+        self.repo_open_key = repo.key;
     }
 
     /// Stands this row in another worktree of the same repository
     /// (`TabsModel::switch_worktree`). The repository, title and id stay: the
     /// page is built on the id (`Hub::restand_tab`).
-    fn stand_in(&mut self, worktree: String) {
-        self.worktree_name = worktree_name_of(&self.repo_path, &worktree);
-        self.worktree_path = worktree;
+    fn stand_in(&mut self, worktree: Folder) {
+        self.worktree_name = worktree_name_of(&self.repo(), &worktree);
+        self.worktree_path = worktree.path;
+        self.worktree_open_key = worktree.key;
     }
 }
 
 /// What the strip says after the name: the linked worktree's folder name,
 /// empty for the repository's own worktree.
-///
-/// Compared by `repo::open_key`, not `==`: a tab put back from the file
-/// carries whatever spellings were written down.
-fn worktree_name_of(repo: &str, worktree: &str) -> String {
-    let key = platitude_core::repo::open_key;
-    if key(repo) == key(worktree) {
+fn worktree_name_of(repo: &Folder, worktree: &Folder) -> String {
+    if repo.same(worktree) {
         return String::new();
     }
-    crate::urlpath::path_leaf(worktree).to_string()
+    crate::urlpath::path_leaf(&worktree.path).to_string()
 }
 
 /// A folder somebody asked for, waiting on git to say where it opens
@@ -126,13 +149,13 @@ fn worktree_name_of(repo: &str, worktree: &str) -> String {
 struct Ask {
     /// The folder as handed over — what a refusal names, having no
     /// worktree to name instead.
-    path: String,
+    folder: Folder,
     from: AskedFrom,
 }
 
 /// The road an ask came by, which says where its refusal goes
 /// (デザイン規約 §リポジトリを開く).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 enum AskedFrom {
     /// The folder picker: back to it, through the dialog.
     Picker,
@@ -140,7 +163,7 @@ enum AskedFrom {
     /// notice over that page, the strip staying as it stands. `repo` is that
     /// repository by git's listing (`Hub::listed_home`), `None` before one has
     /// come.
-    Page { tab_id: i32, repo: Option<String> },
+    Page { tab_id: i32, repo: Option<Folder> },
     /// A bare path — a clone just made, `_PGG_AUTO_OPEN`: a tab of its own,
     /// on its failure screen.
     Path,

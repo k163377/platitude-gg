@@ -130,7 +130,7 @@ impl TabsModel {
     #[qslot]
     pub(super) fn open_worktree_path(&mut self, tab_id: i32, path: String) {
         let repo = Hub::with(|hub| hub.listed_home(tab_id)).flatten();
-        let repo = repo.map(|home| crate::urlpath::shown_path(&home));
+        let repo = repo.map(|home| Folder::at(&home));
         self.ask(path, AskedFrom::Page { tab_id, repo });
     }
 
@@ -149,9 +149,15 @@ impl TabsModel {
     /// the startup budget on repositories nobody has looked at. Each opens
     /// when first selected.
     ///
-    /// A path no longer a directory is dropped (and logged) — out of the
-    /// reader's hands; one still there but no longer a repository keeps
-    /// its tab and shows its failure — worth showing.
+    /// A tab whose worktree is no longer a directory stands in the
+    /// repository's own (`TabsModel::stand_home`); with that one gone too it
+    /// is dropped (and logged) — out of the reader's hands. A folder still
+    /// there but no longer a repository keeps its tab and shows its failure —
+    /// worth showing.
+    ///
+    /// Each tab's own folders are asked after here, on the Qt thread: one on a
+    /// share that does not answer holds the start until the system gives up,
+    /// and is then taken for gone, as above (P5-確認事項 §13).
     #[qslot]
     pub(super) fn restore_tabs(&mut self) {
         let Some(saved) = Hub::with(|hub| hub.state().tabs.clone()) else {
@@ -162,27 +168,19 @@ impl TabsModel {
         // the shifting of `wanted` below does not touch.
         let mut wanted_held: Option<usize> = None;
         for (position, saved_tab) in saved.tabs.iter().enumerate() {
-            // Spelled for the screen as `TabsModel::ask` does: a
-            // hand-edited file may not use `/`, and the hover reads what
-            // the tab keeps.
-            let worktree = crate::urlpath::shown_path(&saved_tab.path);
-            let repo = crate::urlpath::shown_path(&saved_tab.repo);
-            // A linked worktree that has gone falls back to the repository's
-            // own (`TabsModel::stand_home`); only a gone repository drops
-            // the tab.
-            let worktree = if std::path::Path::new(&worktree).is_dir() {
-                worktree
-            } else {
+            let there = |path: &str| std::path::Path::new(path).is_dir();
+            let repo = Folder::at(&saved_tab.repo);
+            let worktree = if there(&saved_tab.path) {
+                Folder::at(&saved_tab.path)
+            } else if there(&saved_tab.repo) {
                 repo.clone()
-            };
-            let worktree_buf = std::path::PathBuf::from(&worktree);
-            if !worktree_buf.is_dir() {
-                tracing::info!(path = %worktree, "restored tab dropped: not there any more");
+            } else {
+                tracing::info!(path = %repo.path, "restored tab dropped: not there any more");
                 if position < saved.active {
                     wanted = wanted.saturating_sub(1);
                 }
                 continue;
-            }
+            };
             // A file can name one repository twice (one folder spelled two
             // ways, or two worktrees of it); only the first is put back, as
             // opening would. git is not asked: the file holds what a run
@@ -190,7 +188,7 @@ impl TabsModel {
             if let Landing::Show(held) | Landing::Switch(held) =
                 landing_for(&self.items, &worktree, &repo)
             {
-                tracing::info!(path = %worktree, "restored tab dropped: already open");
+                tracing::info!(path = %worktree.path, "restored tab dropped: already open");
                 if position == saved.active {
                     wanted_held = Some(held);
                 } else if position < saved.active {
@@ -198,10 +196,13 @@ impl TabsModel {
                 }
                 continue;
             }
-            let title = title_of(&repo);
-            let Some(Some(tab_id)) =
-                Hub::with(|hub| hub.reserve_tab(worktree_buf, std::path::PathBuf::from(&repo)))
-            else {
+            let title = title_of(&repo.path);
+            let Some(Some(tab_id)) = Hub::with(|hub| {
+                hub.reserve_tab(
+                    std::path::PathBuf::from(&worktree.path),
+                    std::path::PathBuf::from(&repo.path),
+                )
+            }) else {
                 continue;
             };
             self.push(TabItem::standing(tab_id, title, repo, worktree));

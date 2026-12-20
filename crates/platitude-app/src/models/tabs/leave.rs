@@ -14,18 +14,18 @@ use super::*;
 
 /// A road off the tab in front, held for its writes. Tabs are named by id:
 /// a row can move under a wait.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub(super) enum Leave {
     /// Another tab brought to the front.
     Show(i32),
     /// The tab in front closed.
     Close(i32),
     /// A repository opened in a tab of its own.
-    Open { worktree: String, repo: String },
+    Open { worktree: Folder, repo: Folder },
     /// Another tab stood in a worktree and brought to the front.
     Stand {
         tab_id: i32,
-        worktree: String,
+        worktree: Folder,
         carried: bool,
     },
 }
@@ -80,7 +80,7 @@ impl TabsModel {
         if writes.pending == 0 {
             return false;
         }
-        let closing = leave == Leave::Close(from);
+        let closing = matches!(leave, Leave::Close(tab_id) if tab_id == from);
         self.held = Some(Held {
             leave,
             from,

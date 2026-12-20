@@ -24,28 +24,15 @@ impl TabsModel {
         }
     }
 
-    /// Where the worktree at `path` already stands in the strip, by
-    /// `repo::open_key` (each road in spells one folder differently).
-    ///
-    /// One filesystem lookup per tab, paid only when someone asks for a
-    /// repository.
-    pub(super) fn position_of(&self, path: &str) -> Option<usize> {
-        let key = platitude_core::repo::open_key(path);
-        self.items
-            .iter()
-            .position(|t| platitude_core::repo::open_key(&t.worktree_path) == key)
-    }
-
     /// Whether the tab at `position`, standing in the folder asked for, is the
     /// answer to an ask that came `from` there ([`Self::ask`]).
     fn answers(&self, position: usize, from: &AskedFrom) -> bool {
         let AskedFrom::Page { repo, .. } = from else {
             return true;
         };
-        let key = platitude_core::repo::open_key;
         repo.as_ref()
             .zip(self.items.get(position))
-            .is_some_and(|(repo, tab)| key(repo) == key(&tab.repo_path))
+            .is_some_and(|(repo, tab)| repo.same(&tab.repo()))
     }
 
     /// Takes a folder somebody asked for: moves to it where the strip
@@ -61,19 +48,18 @@ impl TabsModel {
     /// and the queue (`asking`) is all that keeps `_PGG_AUTO_OPEN=a;b;c` in its
     /// order.
     pub(super) fn ask(&mut self, path: String, from: AskedFrom) {
-        // Trimmed and spelled once here, so the tab keeps the string it was
-        // compared by and the hover reads (デザイン規約 §パスの区切り).
-        let path = crate::urlpath::shown_path(path.trim());
+        let path = path.trim();
         if path.is_empty() {
             return;
         }
-        if let Some(position) = self.position_of(&path)
+        let folder = Folder::at(path);
+        if let Some(position) = standing_in(&self.items, &folder)
             && self.answers(position, &from)
         {
             self.show(position);
             return;
         }
-        self.asking.push_back(Ask { path, from });
+        self.asking.push_back(Ask { folder, from });
         if self.asking.len() == 1 {
             self.start_asking();
         }
@@ -96,7 +82,7 @@ impl TabsModel {
         let Some(ask) = self.asking.front() else {
             return;
         };
-        let path = std::path::PathBuf::from(&ask.path);
+        let path = std::path::PathBuf::from(&ask.folder.path);
         if !self.attached {
             self.asks.attach(crate::hub::Wake::drain(self, Self::drain));
             self.attached = true;
@@ -115,19 +101,18 @@ impl TabsModel {
     pub(super) fn land(&mut self, ask: &Ask, msg: OpenMsg) {
         match msg {
             OpenMsg::Placed { place } => {
-                let shown =
-                    |path: &std::path::Path| crate::urlpath::shown_path(&path.to_string_lossy());
-                let worktree = shown(&place.info.workdir);
+                let at = |path: &std::path::Path| Folder::at(&path.to_string_lossy());
+                let worktree = at(&place.info.workdir);
                 let repo = place
                     .repo
                     .as_deref()
-                    .map(shown)
+                    .map(at)
                     .or_else(|| self.repository_asked_from(&ask.from))
                     .unwrap_or_else(|| worktree.clone());
                 let mut asker = None;
                 if let AskedFrom::Page { tab_id, repo: own } = &ask.from {
-                    if worktree_no_more(own.as_deref(), &ask.path, &worktree, &repo) {
-                        self.refuse_worktree(*tab_id, &ask.path, NOT_A_WORKTREE);
+                    if worktree_no_more(own.as_ref(), &ask.folder, &worktree, &repo) {
+                        self.refuse_worktree(*tab_id, &ask.folder.path, NOT_A_WORKTREE);
                         return;
                     }
                     asker = self.items.iter().position(|tab| tab.tab_id == *tab_id);
@@ -162,11 +147,11 @@ impl TabsModel {
                 }
                 AskedFrom::Page { tab_id, .. } => {
                     tracing::info!(path = %path.display(), why = worktree_why, %message, "worktree not opened");
-                    self.refuse_worktree(*tab_id, &ask.path, worktree_why);
+                    self.refuse_worktree(*tab_id, &ask.folder.path, worktree_why);
                 }
                 // The folder gets a tab, named by itself, and the page shows
                 // the refusal.
-                AskedFrom::Path => self.open_new(ask.path.clone(), ask.path.clone()),
+                AskedFrom::Path => self.open_new(ask.folder.clone(), ask.folder.clone()),
             },
         }
     }
@@ -174,13 +159,12 @@ impl TabsModel {
     /// Whose worktree an ask that came `from` there is about, where git
     /// would not say: the repository's whose page listed it; `None` off no
     /// page, where the worktree stands for itself.
-    fn repository_asked_from(&self, from: &AskedFrom) -> Option<String> {
+    fn repository_asked_from(&self, from: &AskedFrom) -> Option<Folder> {
         let AskedFrom::Page { tab_id, repo } = from else {
             return None;
         };
         let asker = || self.items.iter().find(|tab| tab.tab_id == *tab_id);
-        repo.clone()
-            .or_else(|| asker().map(|tab| tab.repo_path.clone()))
+        repo.clone().or_else(|| asker().map(TabItem::repo))
     }
 
     /// The tab at `at`, opened where git would not say whose its worktree was
@@ -188,11 +172,11 @@ impl TabsModel {
     /// by it and stood back to it from here on. Ahead of the stand in another
     /// of its worktrees ([`Self::switch_worktree`]), whose session is the first
     /// opened on that repository (`Hub::rehome_tab`).
-    fn learn_repository(&mut self, at: usize, repo: String) {
+    fn learn_repository(&mut self, at: usize, repo: Folder) {
         let Some(item) = self.items.get_mut(at) else {
             return;
         };
-        Hub::with(|hub| hub.rehome_tab(item.tab_id, std::path::PathBuf::from(&repo)));
+        Hub::with(|hub| hub.rehome_tab(item.tab_id, std::path::PathBuf::from(&repo.path)));
         item.belong_to(repo);
         self.notify_runs(std::iter::once(at..=at));
         self.settle_titles();
@@ -213,18 +197,18 @@ impl TabsModel {
     }
 
     /// Puts a tab for `worktree` at the end of the strip and moves to it.
-    pub(super) fn open_new(&mut self, worktree: String, repo: String) {
+    pub(super) fn open_new(&mut self, worktree: Folder, repo: Folder) {
         if self.holds(Leave::Open {
             worktree: worktree.clone(),
             repo: repo.clone(),
         }) {
             return;
         }
-        let title = title_of(&repo);
+        let title = title_of(&repo.path);
         let Some(Some(tab_id)) = Hub::with(|hub| {
             hub.open_tab(
-                std::path::PathBuf::from(&worktree),
-                std::path::PathBuf::from(&repo),
+                std::path::PathBuf::from(&worktree.path),
+                std::path::PathBuf::from(&repo.path),
             )
         }) else {
             return;
@@ -248,7 +232,7 @@ impl TabsModel {
     /// built a page as any tab is. The title stays; only
     /// `TabItem::worktree_name` moves. Headless: `worktree-stand` /
     /// `carried-open`, whose `kept=` says the page was not built again.
-    pub(super) fn switch_worktree(&mut self, at: usize, worktree: String) {
+    pub(super) fn switch_worktree(&mut self, at: usize, worktree: Folder) {
         self.stand_at(at, worktree, false);
     }
 
@@ -311,11 +295,11 @@ impl TabsModel {
         let Some(at) = self.items.iter().position(|t| t.tab_id == tab_id) else {
             return;
         };
-        self.stand_at(at, crate::urlpath::shown_path(&worktree), true);
+        self.stand_at(at, Folder::at(&worktree), true);
     }
 
     /// [`Self::switch_worktree`] and [`Self::follow_tab_worktree`]'s one road.
-    pub(super) fn stand_at(&mut self, at: usize, worktree: String, carried: bool) {
+    pub(super) fn stand_at(&mut self, at: usize, worktree: Folder, carried: bool) {
         let Some(item) = self.items.get(at) else {
             return;
         };
@@ -341,9 +325,9 @@ impl TabsModel {
             self.leave_front();
         }
         if carried {
-            Hub::with(|hub| hub.carry_draft(standing, &worktree));
+            Hub::with(|hub| hub.carry_draft(standing, &worktree.path));
         }
-        if Hub::with(|hub| hub.restand_tab(standing, std::path::PathBuf::from(&worktree)))
+        if Hub::with(|hub| hub.restand_tab(standing, std::path::PathBuf::from(&worktree.path)))
             != Some(true)
         {
             return;
@@ -356,7 +340,7 @@ impl TabsModel {
         self.report();
         if front {
             // After the hub, so the page restores the new worktree's words.
-            self.stood_worktree(worktree);
+            self.stood_worktree(worktree.path);
         }
         self.ask_front();
     }
@@ -412,7 +396,7 @@ impl TabsModel {
         if item.worktree_path == item.repo_path {
             return;
         }
-        let home = item.repo_path.clone();
+        let home = item.repo();
         self.switch_worktree(at, home);
     }
 
@@ -579,21 +563,22 @@ pub(super) enum Landing {
 /// is `repo`). The two processes are paid first and the tab moves on the
 /// answer: a tab opened and then folded flashes for a frame or two.
 ///
-/// `worktree` and `repo` are git's [`platitude_core::repo::Place`], compared
-/// by `repo::open_key`. The worktree is looked for first: switching a tab
-/// into the worktree it already stands in would re-read the repository for
-/// nothing. Headless: `open-again`.
-pub(super) fn landing_for(items: &[TabItem], worktree: &str, repo: &str) -> Landing {
-    let key = platitude_core::repo::open_key;
-    let standing = key(worktree);
-    if let Some(at) = items.iter().position(|t| key(&t.worktree_path) == standing) {
+/// `worktree` and `repo` are git's [`platitude_core::repo::Place`]. The
+/// worktree is looked for first: switching a tab into the worktree it already
+/// stands in would re-read the repository for nothing. Headless: `open-again`.
+pub(super) fn landing_for(items: &[TabItem], worktree: &Folder, repo: &Folder) -> Landing {
+    if let Some(at) = standing_in(items, worktree) {
         return Landing::Show(at);
     }
-    let showing = key(repo);
-    if let Some(at) = items.iter().position(|t| key(&t.repo_path) == showing) {
+    if let Some(at) = items.iter().position(|tab| tab.repo().same(repo)) {
         return Landing::Switch(at);
     }
     Landing::New
+}
+
+/// The tab that stands in the folder `worktree`, if one does.
+fn standing_in(items: &[TabItem], worktree: &Folder) -> Option<usize> {
+    items.iter().position(|tab| tab.worktree().same(worktree))
 }
 
 /// Whether the folder at `asked`, which a page listed as a worktree of its
@@ -603,9 +588,13 @@ pub(super) fn landing_for(items: &[TabItem], worktree: &str, repo: &str) -> Land
 /// out of it ([`climbed_out_of`]). `own` is git's listing's word, `None` where
 /// none has come: what the tab was opened as may be the worktree standing for
 /// itself (`TabItem::repo_path`), which tells no repository from another.
-fn worktree_no_more(own: Option<&str>, asked: &str, worktree: &str, repo: &str) -> bool {
-    let key = platitude_core::repo::open_key;
-    own.is_some_and(|own| key(own) != key(repo)) || climbed_out_of(asked, worktree, repo)
+fn worktree_no_more(
+    own: Option<&Folder>,
+    asked: &Folder,
+    worktree: &Folder,
+    repo: &Folder,
+) -> bool {
+    own.is_some_and(|own| !own.same(repo)) || climbed_out_of(asked, worktree, repo)
 }
 
 /// Whether git, asked about the worktree at `asked`, climbed out of it: its
@@ -615,10 +604,8 @@ fn worktree_no_more(own: Option<&str>, asked: &str, worktree: &str, repo: &str) 
 /// climbs out of: where the git directory is kept apart from the worktree (a
 /// submodule's, `core.worktree`), the listing names that directory, and it
 /// may lie inside the worktree it answers with.
-fn climbed_out_of(asked: &str, worktree: &str, repo: &str) -> bool {
-    let key = platitude_core::repo::open_key;
-    let (asked, worktree) = (key(asked), key(worktree));
-    asked != worktree && asked.starts_with(&worktree) && asked != key(repo)
+fn climbed_out_of(asked: &Folder, worktree: &Folder, repo: &Folder) -> bool {
+    asked.under(worktree) && !asked.same(repo)
 }
 
 /// The tab that comes to the front once the tab in front, at row
@@ -643,12 +630,16 @@ mod tests {
     use super::*;
 
     fn tab(repo: &str, worktree: &str) -> TabItem {
-        TabItem::standing(
-            1,
-            "repo".to_string(),
-            repo.to_string(),
-            worktree.to_string(),
-        )
+        TabItem::standing(1, "repo".into(), Folder::at(repo), Folder::at(worktree))
+    }
+
+    /// Where the repository `repo`, opened in `worktree`, lands on `strip`.
+    fn landing(strip: &[TabItem], worktree: &str, repo: &str) -> Landing {
+        landing_for(strip, &Folder::at(worktree), &Folder::at(repo))
+    }
+
+    fn climbed(asked: &str, worktree: &str, repo: &str) -> bool {
+        climbed_out_of(&Folder::at(asked), &Folder::at(worktree), &Folder::at(repo))
     }
 
     #[test]
@@ -678,9 +669,9 @@ mod tests {
     #[test]
     fn the_worktree_a_tab_is_standing_in_is_that_tab() {
         let strip = [tab("C:/one", "C:/one"), tab("C:/two", "C:/two/worktree")];
-        assert_eq!(landing_for(&strip, "C:/one", "C:/one"), Landing::Show(0));
+        assert_eq!(landing(&strip, "C:/one", "C:/one"), Landing::Show(0));
         assert_eq!(
-            landing_for(&strip, "C:/two/worktree", "C:/two"),
+            landing(&strip, "C:/two/worktree", "C:/two"),
             Landing::Show(1)
         );
     }
@@ -689,12 +680,12 @@ mod tests {
     fn another_worktree_of_an_open_repository_moves_the_tab_into_it() {
         let strip = [tab("C:/one", "C:/one"), tab("C:/two", "C:/two/worktree")];
         assert_eq!(
-            landing_for(&strip, "C:/elsewhere/worktree", "C:/one"),
+            landing(&strip, "C:/elsewhere/worktree", "C:/one"),
             Landing::Switch(0),
             "a linked worktree of the repository the first tab is showing"
         );
         assert_eq!(
-            landing_for(&strip, "C:/two", "C:/two"),
+            landing(&strip, "C:/two", "C:/two"),
             Landing::Switch(1),
             "and the repository's own worktree, from a tab standing in a linked one"
         );
@@ -702,13 +693,13 @@ mod tests {
 
     #[test]
     fn git_climbs_out_of_a_folder_under_the_worktree_it_answers_with() {
-        assert!(climbed_out_of("C:/one/inside", "C:/one", "C:/one"));
-        assert!(climbed_out_of("C:/one/inside", "C:/one", "C:/two"));
-        assert!(!climbed_out_of("C:/one/inside", "C:/one/inside", "C:/one"));
-        assert!(!climbed_out_of("C:/one/inside/", "C:/one/inside", "C:/one"));
-        assert!(!climbed_out_of("C:/one-inside", "C:/one", "C:/one"));
+        assert!(climbed("C:/one/inside", "C:/one", "C:/one"));
+        assert!(climbed("C:/one/inside", "C:/one", "C:/two"));
+        assert!(!climbed("C:/one/inside", "C:/one/inside", "C:/one"));
+        assert!(!climbed("C:/one/inside/", "C:/one/inside", "C:/one"));
+        assert!(!climbed("C:/one-inside", "C:/one", "C:/one"));
         assert!(
-            !climbed_out_of("C:/one/kept.git", "C:/one", "C:/one/kept.git"),
+            !climbed("C:/one/kept.git", "C:/one", "C:/one/kept.git"),
             "the repository's own row, its git directory kept in the worktree"
         );
     }
@@ -716,8 +707,8 @@ mod tests {
     #[test]
     fn a_repository_the_strip_is_not_showing_opens() {
         let strip = [tab("C:/one", "C:/one")];
-        assert_eq!(landing_for(&strip, "C:/three", "C:/three"), Landing::New);
-        assert_eq!(landing_for(&[], "C:/one", "C:/one"), Landing::New);
+        assert_eq!(landing(&strip, "C:/three", "C:/three"), Landing::New);
+        assert_eq!(landing(&[], "C:/one", "C:/one"), Landing::New);
     }
 
     /// The paths do not exist, so this binds `repo::open_key`'s fallback
@@ -725,7 +716,7 @@ mod tests {
     #[test]
     fn one_folder_spelled_two_ways_is_one_tab() {
         let strip = [tab("C:/one", "C:/one")];
-        assert_eq!(landing_for(&strip, r"C:\one", r"C:\one"), Landing::Show(0));
-        assert_eq!(landing_for(&strip, "C:/one/", "C:/one/"), Landing::Show(0));
+        assert_eq!(landing(&strip, r"C:\one", r"C:\one"), Landing::Show(0));
+        assert_eq!(landing(&strip, "C:/one/", "C:/one/"), Landing::Show(0));
     }
 }

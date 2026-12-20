@@ -2,17 +2,17 @@
 //! move it (`TabsModel::carry` / `close` / `set_current_index`): read off
 //! the tab, so carrying and closing rows renumbers nothing it holds.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use super::{Ask, AskedFrom, TabItem, TabsModel};
+use super::{Ask, AskedFrom, Folder, Landing, TabItem, TabsModel};
 use crate::hub::{Draft, Hub, OpenMsg, from_session, testkit};
 
 /// A strip of the tabs `ids`, in that order, with `front` in front.
 fn strip(ids: &[i32], front: Option<i32>) -> TabsModel {
     let mut model = TabsModel::default();
     for &id in ids {
-        let path = format!("C:/repo{id}");
+        let path = Folder::at(&format!("C:/repo{id}"));
         model.items.push(TabItem::standing(
             id,
             format!("repo{id}"),
@@ -144,9 +144,12 @@ fn reopening_gives_the_tab_in_front_a_session_of_its_own_where_it_stands() {
         .expect("a tab");
     let mut model = TabsModel::default();
     for (id, path) in [(off, "off"), (front, "repo")] {
-        model
-            .items
-            .push(TabItem::standing(id, path.into(), path.into(), path.into()));
+        model.items.push(TabItem::standing(
+            id,
+            path.into(),
+            Folder::at(path),
+            Folder::at(path),
+        ));
     }
     model.current_tab = Some(front);
     model.settle_current();
@@ -183,8 +186,8 @@ fn strip_of_one(repo: &str, worktree: &str) -> (i32, TabsModel) {
     model.items.push(TabItem::standing(
         front,
         super::title_of(repo),
-        repo.into(),
-        worktree.into(),
+        Folder::at(repo),
+        Folder::at(worktree),
     ));
     model.current_tab = Some(front);
     model.settle_current();
@@ -215,6 +218,28 @@ fn worktrees(model: &TabsModel) -> Vec<&str> {
         .collect()
 }
 
+/// The strip a start puts back from a state file naming the tabs `saved` —
+/// the worktree each stood in, and its repository —, the one at `active` in
+/// front.
+fn restored<const N: usize>(saved: [(&str, &str); N], active: usize) -> TabsModel {
+    use platitude_core::settings::{TabRecord, TabsState};
+
+    testkit::installed_tab();
+    let record = |(path, repo): (&str, &str)| TabRecord {
+        path: path.into(),
+        repo: repo.into(),
+    };
+    Hub::with(|hub| {
+        hub.set_tabs_state(TabsState {
+            tabs: saved.map(record).into_iter().collect(),
+            active,
+        });
+    });
+    let mut model = TabsModel::default();
+    model.restore_tabs();
+    model
+}
+
 /// A state file a person has written may hold the platform's own spelling:
 /// the tab it brings back keeps `/` in both its paths, the hover's and the
 /// one the strip names it by (デザイン規約 §パスの区切り). Windows only:
@@ -222,24 +247,11 @@ fn worktrees(model: &TabsModel) -> Vec<&str> {
 #[test]
 #[cfg(windows)]
 fn a_restored_tab_is_spelled_for_the_screen() {
-    use platitude_core::settings::{TabRecord, TabsState};
-
     let repo = env!("CARGO_MANIFEST_DIR");
     let path = format!(r"{repo}\src");
     assert!(repo.contains('\\'), "a native spelling: {repo}");
-    testkit::installed_tab();
-    Hub::with(|hub| {
-        hub.set_tabs_state(TabsState {
-            tabs: vec![TabRecord {
-                path,
-                repo: repo.into(),
-            }],
-            active: 0,
-        });
-    });
-    let mut model = TabsModel::default();
 
-    model.restore_tabs();
+    let model = restored([(&path, repo)], 0);
 
     let [tab] = model.items.as_slice() else {
         panic!("one tab: {:?}", worktrees(&model));
@@ -248,6 +260,44 @@ fn a_restored_tab_is_spelled_for_the_screen() {
     assert_eq!(tab.repo_path, shown);
     assert_eq!(tab.worktree_path, format!("{shown}/src"));
     assert_eq!(model.current_tab, Some(tab.tab_id));
+}
+
+/// A saved tab whose worktree is gone stands in the repository's own, and one
+/// whose repository is gone too is left out. The tab in front stays the one it
+/// was, a row further up: another stands after it, in the row it was saved at.
+#[test]
+fn a_restored_tab_falls_back_to_its_repository_and_goes_with_it() {
+    let repo = crate::urlpath::shown_path(env!("CARGO_MANIFEST_DIR"));
+    let other = format!("{repo}/src");
+    let [gone, linked] = ["repo", "linked"].map(|leaf| format!("{repo}/no-such-folder/{leaf}"));
+
+    let model = restored([(&linked, &gone), (&linked, &repo), (&other, &other)], 1);
+
+    assert_eq!(worktrees(&model), [&repo, &other]);
+    assert_eq!(model.items[0].worktree_name, "");
+    assert_eq!(flags(&model), [true, false]);
+}
+
+/// A repository saved twice comes back as the first of its two. The tab in
+/// front stays the one it was: that first one where the second was in front,
+/// and one saved after them a row further up, another standing where it was.
+#[test]
+fn a_repository_saved_twice_is_restored_once() {
+    let repo = crate::urlpath::shown_path(env!("CARGO_MANIFEST_DIR"));
+    let [linked, other, last] = ["src", "tests", "src/ui"].map(|at| format!("{repo}/{at}"));
+    for (active, front) in [(1, 0), (2, 1)] {
+        let saved = [
+            (repo.as_str(), repo.as_str()),
+            (&linked, &repo),
+            (&other, &other),
+            (&last, &last),
+        ];
+
+        let model = restored(saved, active);
+
+        assert_eq!(worktrees(&model), [&repo, &other, &last]);
+        assert_eq!(model.current_index, front, "saved in front: {active}");
+    }
 }
 
 fn refused(path: &str) -> OpenMsg {
@@ -280,7 +330,7 @@ fn placed(worktree: &str, repo: &str) -> OpenMsg {
 fn pressed_on(front: i32) -> AskedFrom {
     AskedFrom::Page {
         tab_id: front,
-        repo: Some("repo".into()),
+        repo: Some(Folder::at("repo")),
     }
 }
 
@@ -291,7 +341,7 @@ fn a_worktree_that_will_not_open_moves_no_tab_and_adds_none() {
     let (front, mut model) = standing_in_a_worktree();
     model.land(
         &Ask {
-            path: "repo/gone".into(),
+            folder: Folder::at("repo/gone"),
             from: pressed_on(front),
         },
         refused("repo/gone"),
@@ -313,7 +363,7 @@ fn a_bare_path_that_will_not_open_gets_a_tab_to_say_so() {
     let (front, mut model) = standing_in_a_worktree();
     model.land(
         &Ask {
-            path: "elsewhere".into(),
+            folder: Folder::at("elsewhere"),
             from: AskedFrom::Path,
         },
         refused("elsewhere"),
@@ -330,7 +380,7 @@ fn a_worktree_git_answers_for_with_the_one_around_it_moves_no_tab() {
     let (front, mut model) = standing_in_a_worktree();
     model.land(
         &Ask {
-            path: "repo/inside".into(),
+            folder: Folder::at("repo/inside"),
             from: pressed_on(front),
         },
         placed("repo", "repo"),
@@ -346,7 +396,7 @@ fn a_worktree_turned_into_another_repository_moves_no_tab_and_adds_none() {
     let (front, mut model) = standing_in_a_worktree();
     model.land(
         &Ask {
-            path: "repo/beside".into(),
+            folder: Folder::at("repo/beside"),
             from: pressed_on(front),
         },
         placed("repo/beside", "repo/beside"),
@@ -366,7 +416,7 @@ fn a_worktree_git_would_not_place_is_the_repositorys_that_listed_it() {
     place.repo = None;
     model.land(
         &Ask {
-            path: "repo/beside".into(),
+            folder: Folder::at("repo/beside"),
             from: pressed_on(front),
         },
         OpenMsg::Placed { place },
@@ -395,8 +445,8 @@ fn a_worktree_turned_into_a_repository_open_beside_is_refused_where_it_was_press
     model.items.push(TabItem::standing(
         beside,
         "beside".into(),
-        "repo/beside".into(),
-        "repo/beside".into(),
+        Folder::at("repo/beside"),
+        Folder::at("repo/beside"),
     ));
 
     let ask = pressed(&mut model, front, "repo/beside").expect("git is asked");
@@ -447,4 +497,71 @@ fn a_tab_whose_repository_was_never_said_learns_it_from_the_worktree_it_goes_to(
             "and where it is stood back to"
         );
     }
+}
+
+/// Makes `link` lead to `folder`: on Windows a junction, which takes no
+/// privilege to make.
+fn lead(link: &Path, folder: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(folder, link).expect("a link");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let made = std::process::Command::new("cmd")
+            .args(["/d", "/c", "mklink", "/J"])
+            .args([link, folder])
+            // No console of its own, as the product's git (`process::family`).
+            .creation_flags(0x0800_0000)
+            .output()
+            .expect("cmd");
+        assert!(made.status.success(), "{made:?}");
+    }
+}
+
+/// Takes `link` away, what it leads to staying.
+fn unlink(link: &Path) {
+    #[cfg(unix)]
+    std::fs::remove_file(link).expect("the link goes");
+    #[cfg(windows)]
+    std::fs::remove_dir(link).expect("the link goes");
+}
+
+/// Looking for a folder among the tabs asks the disk nothing of theirs
+/// (`Folder::key`): this tab came in through a link gone since, and is found by
+/// the folders the link led to.
+#[test]
+fn the_folders_of_the_tabs_are_not_asked_after_again() {
+    let dir = crate::temp::root().join(format!("pgg-strip-tabs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let link = dir.join("link");
+    for folder in ["there/repo", "there/linked"] {
+        std::fs::create_dir_all(dir.join(folder)).expect("a folder");
+    }
+    lead(&link, &dir.join("there"));
+    let at = |folder: PathBuf| Folder::at(&folder.to_string_lossy());
+    let front = testkit::installed_tab();
+    let mut model = TabsModel::default();
+    model.items.push(TabItem::standing(
+        front,
+        "repo".into(),
+        at(link.join("repo")),
+        at(link.join("linked")),
+    ));
+    unlink(&link);
+
+    let repo = at(dir.join("there/repo"));
+    let linked = at(dir.join("there/linked"));
+    let landings = [
+        super::landing_for(&model.items, &linked, &repo),
+        super::landing_for(&model.items, &repo, &repo),
+    ];
+    // No Qt object stands behind the strip for git's answer to wake.
+    model.attached = true;
+    model.ask(linked.path, AskedFrom::Path);
+    let asked = model.asking.len();
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(landings, [Landing::Show(0), Landing::Switch(0)]);
+    assert_eq!(asked, 0, "the strip answers, git is not asked");
+    assert_eq!(model.current_tab, Some(front));
 }
