@@ -38,7 +38,7 @@
 
 - **ロックと言うのは git がロックを名指した時だけ**(判定は `report::lock_taken` の 1 か所。語・`core.lockfilePid`・名指さない場面と網はそのコメント)
 - **`cat-file --batch` の常駐は保留・設計済み**(設計は P3-確認事項 §core)
-- **Windows のテストの一時フォルダは 8.3 の短い名前で来る**(`tempfile` → `C:\Users\XXXXXX~1\…`)—— git の一覧(`worktree list`)は長い名前で、`same_path_key` は同じと見ない。画面がパスを git の一覧から取る操作は、テストも一覧のパスで撃つ(短い名前で撃つと記録の経路を通らずに緑になる)
+- **画面がパスを git の一覧(`worktree list`)から取る操作は、テストも一覧のパスで撃つ**(`support::held_worktree::listed_path`)—— 同じフォルダでもテストが組んだパスは綴りが違い得て(8.3 の短い名前・symlink)、`same_path_key` が均すのは区切りと大小だけ。違う綴りで撃つと記録の経路を通らずに緑になる
 
 ## セッション・実装の決定事項(各論)
 
