@@ -151,20 +151,23 @@ impl Graph {
     /// `to` holds methods of a type `from` defines ([`super::methods`]): a
     /// read as code, over whatever less `from` reads `to` as beside it.
     /// With `tests_alone` a test build alone has the methods, and a read
-    /// that already stands is the more.
+    /// that already stands is the more — but for one of the names bound
+    /// there, which hands on nothing of what the methods call: no mark says
+    /// "bound, and read by the tests", so it is made a read of the file.
     pub(super) fn methods_edge(&mut self, from: &str, to: &str, tests_alone: bool) {
-        if from == to || (tests_alone && self.reads_as_code(from, to)) {
+        let bound = self.bound_only(from, to);
+        if from == to || (tests_alone && !bound && self.reads_as_code(from, to)) {
             return;
         }
         self.edge(from, to);
-        if tests_alone {
+        unmark(&mut self.bindings, from, to);
+        if !tests_alone {
+            unmark(&mut self.test_only, from, to);
+        } else if !bound {
             self.test_only
                 .entry(from.to_string())
                 .or_default()
                 .insert(to.to_string());
-        } else {
-            unmark(&mut self.bindings, from, to);
-            unmark(&mut self.test_only, from, to);
         }
     }
 

@@ -168,7 +168,8 @@ fn group_items(group: &str) -> Vec<Vec<String>> {
     out
 }
 
-fn matching_brace(bytes: &[u8], open: usize) -> usize {
+/// Where the `{` at `open` closes, or the last byte where nothing does.
+pub(super) fn matching_brace(bytes: &[u8], open: usize) -> usize {
     let mut depth = 0;
     let mut i = open;
     while i < bytes.len() {

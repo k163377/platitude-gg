@@ -178,6 +178,172 @@ fn a_tests_methods_are_no_change_to_what_is_built_from_the_type() {
     );
 }
 
+/// A block of both builds stays what the build reads where a method of it is
+/// a test's own, though that method is open wider than the rest.
+#[test]
+fn a_tests_method_in_a_built_block_leaves_the_block_what_is_built() {
+    let g = drawn(
+        "graph-methods-mixed",
+        &[
+            (
+                "main.rs",
+                "mod caller;\nmod kind;\nmod part;\nfn main() {}\n",
+            ),
+            ("kind.rs", "pub struct Kind;\n"),
+            ("caller.rs", CALLER),
+            (
+                "part.rs",
+                "use crate::kind::Kind;\nimpl Kind {\n    pub(super) fn more(&self) {}\n    \
+                 #[cfg(test)]\n    pub(crate) fn seen(&self) {}\n}\n",
+            ),
+        ],
+    );
+    assert_eq!(g.unresolved, []);
+    assert_eq!(handed(&g, "part.rs", "caller.rs"), Some(Carried::Whole));
+    assert!(g.built_inputs(&[at("caller.rs")]).contains(&at("part.rs")));
+}
+
+/// A test tree's methods the outside of the tree can call — wider than the
+/// tree by their `pub`, or a trait's — are read beside the type, as a
+/// test's read; the rest of them by the tree alone.
+#[test]
+fn a_test_trees_methods_are_read_as_far_as_they_can_be_called() {
+    let g = drawn(
+        "graph-methods-kits",
+        &[
+            (
+                "main.rs",
+                "mod kind;\nmod talk;\nmod user;\n#[cfg(test)]\nmod deep;\n#[cfg(test)]\nmod given;\n\
+                 #[cfg(test)]\nmod near;\n#[cfg(test)]\nmod own;\n#[cfg(test)]\nmod parents;\n#[cfg(test)]\nmod wide;\n\
+                 fn main() {}\n",
+            ),
+            ("kind.rs", "pub struct Kind;\n"),
+            ("talk.rs", "pub trait Talk {}\n"),
+            (
+                "user.rs",
+                "pub fn user() {}\n#[cfg(test)]\nmod tests {\n    #[test]\n    \
+                 fn t() { crate::kind::Kind.made(); }\n}\n",
+            ),
+            (
+                "wide.rs",
+                "use crate::kind::Kind;\nimpl Kind { pub fn made(&self) {} }\n",
+            ),
+            (
+                "parents.rs",
+                "use crate::kind::Kind;\nimpl Kind { pub(super) fn made(&self) {} }\n",
+            ),
+            (
+                "given.rs",
+                "use crate::kind::Kind;\nuse crate::talk::Talk;\nimpl Talk for Kind {}\n",
+            ),
+            (
+                "own.rs",
+                "use crate::kind::Kind;\nimpl Kind { fn made(&self) {} }\n\
+                 #[test]\nfn t() { Kind.made(); }\n",
+            ),
+            ("near.rs", "mod cases;\nmod helper;\n"),
+            ("near/cases.rs", "#[test]\nfn t() {}\n"),
+            (
+                "near/helper.rs",
+                "use crate::kind::Kind;\nimpl Kind { pub(super) fn made(&self) {} }\n",
+            ),
+            ("deep.rs", "mod wide;\n#[test]\nfn t() {}\n"),
+            (
+                "deep/wide.rs",
+                "use crate::kind::Kind;\nimpl Kind { fn own(&self) {} pub(crate) fn made(&self) {} }\n",
+            ),
+        ],
+    );
+    assert_eq!(g.unresolved, []);
+    for file in ["wide.rs", "parents.rs", "given.rs", "deep/wide.rs"] {
+        assert_eq!(handed(&g, file, "user.rs"), Some(Carried::AsData), "{file}");
+        assert!(
+            !g.built_inputs(&[at("user.rs")]).contains(&at(file)),
+            "{file}"
+        );
+    }
+    for file in ["own.rs", "near/helper.rs"] {
+        assert_eq!(handed(&g, file, "user.rs"), None, "{file}");
+    }
+    assert_eq!(
+        handed(&g, "near/helper.rs", "near/cases.rs"),
+        Some(Carried::Whole)
+    );
+}
+
+/// A type of the block's name in the file's own inline tests is not the one
+/// the block extends, whether a path or a glob brings the other in.
+#[test]
+fn a_type_of_the_same_name_in_a_files_tests_hides_no_block() {
+    let twin = "#[cfg(test)]\nmod tests {\n    struct Kind;\n}\n";
+    let by_path =
+        format!("use crate::kind::Kind;\nimpl Kind {{ pub fn more(&self) {{}} }}\n{twin}");
+    let by_glob = format!("use super::*;\nimpl Kind {{ pub fn more(&self) {{}} }}\n{twin}");
+    let g = drawn(
+        "graph-methods-twins",
+        &[
+            (
+                "main.rs",
+                "mod caller;\nmod kind;\nmod named;\nmod part;\nfn main() {}\n",
+            ),
+            ("kind.rs", "pub struct Kind;\n"),
+            ("caller.rs", CALLER),
+            ("named.rs", &by_path),
+            (
+                "part/mod.rs",
+                "use crate::kind::Kind;\nmod more;\npub fn part(_: Kind) {}\n",
+            ),
+            ("part/more.rs", &by_glob),
+        ],
+    );
+    assert_eq!(g.unresolved, []);
+    for file in ["named.rs", "part/more.rs"] {
+        assert_eq!(
+            handed(&g, file, "caller.rs"),
+            Some(Carried::Whole),
+            "{file}"
+        );
+    }
+}
+
+/// The type's file takes another name through the facade that holds the
+/// tests' block: a binding hands on the facade's own text alone, and what
+/// the block calls is none of it.
+#[test]
+fn a_tests_block_in_a_facade_is_read_past_the_names_bound_there() {
+    let g = drawn(
+        "graph-methods-facade",
+        &[
+            (
+                "main.rs",
+                "mod facade;\nmod helper;\nmod user;\nfn main() {}\n",
+            ),
+            ("helper.rs", "pub fn one() -> u8 { 1 }\n"),
+            (
+                "facade/mod.rs",
+                "mod inner;\nmod other;\npub use inner::Kind;\npub use other::Other;\n\
+                 #[cfg(test)]\nimpl Kind { pub fn made(&self) -> u8 { crate::helper::one() } }\n",
+            ),
+            (
+                "facade/inner.rs",
+                "use super::Other;\npub struct Kind;\npub fn inner(_: Other) {}\n",
+            ),
+            ("facade/other.rs", "pub struct Other;\n"),
+            (
+                "user.rs",
+                "pub fn user() {}\n#[cfg(test)]\nmod tests {\n    use crate::facade::Kind;\n    \
+                 #[test]\n    fn t() { assert_eq!(Kind.made(), 1); }\n}\n",
+            ),
+        ],
+    );
+    assert_eq!(g.unresolved, []);
+    assert_eq!(handed(&g, "helper.rs", "user.rs"), Some(Carried::AsData));
+    assert_eq!(
+        handed(&g, "facade/mod.rs", "facade/inner.rs"),
+        Some(Carried::Whole)
+    );
+}
+
 /// Such a head is an edge not drawn, which the gate refuses the tree for:
 /// the type is nobody's, or spelled by another name than the one it is
 /// defined by, the file's own alias included.
