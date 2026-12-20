@@ -321,11 +321,19 @@ pub(super) const TABLE: &[Verb] = &[
     // The run's landing; `gone=` is the dropped row, read off the graph's
     // own model, and `wip=` the worktree row the operation stood up and
     // the status behind the write took away (the `plan` tree is clean).
+    // `read=` / `rewritten=`: the reader goes on with the commit that was
+    // read, as what the run made of it — plain, one whose old row still
+    // stands; under `drawn`, one whose old row the poll's pass took away
+    // before git's answer said what it became, another commit at its number.
     Verb {
         name: "rebase-plan-run",
-        when: &[],
+        when: &[(
+            Arg::Is("drawn"),
+            "rebase_plan_ran op=rebase moved=true gone=true stopped=false plan=false error=false \
+             wip=false read=feat: the newest step rewritten=true",
+        )],
         plain: "rebase_plan_ran op=rebase moved=true gone=true stopped=false plan=false error=false \
-                wip=false",
+                wip=false read=feat: the fourth step rewritten=true",
     },
     // The stop that was asked for: git's edit marker up, the skip's cost
     // back, the exit card's rows standing — over a clean tree it frames

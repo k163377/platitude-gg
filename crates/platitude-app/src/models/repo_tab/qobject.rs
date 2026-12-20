@@ -641,7 +641,7 @@ impl RepoTab {
     /// What the commit `reading` became in the write this notify's answer
     /// `id` is of (`answerMeanings()`), or "" where that write left it as it
     /// was or it did not come through: where a page reading it goes on
-    /// (`RepoPage.absorbAnswerMeaning`).
+    /// (`RepoPage.followRewrite`).
     #[qslot]
     pub(super) fn rewritten_by(&self, id: i32, reading: String) -> String {
         let made = crate::encode::oid_arg(&reading).and_then(|reading| {

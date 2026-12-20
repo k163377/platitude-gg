@@ -113,6 +113,13 @@ FocusScope {
         }
     }
     readonly property bool replayRunning: repoTab.replaying
+    // With a press queued behind the replay the flag outlives its answer, up to that press's own start
+    // (`RepoTab::settle_write`) — and with it the passes that left a vanished commit to the answer. Where the answer
+    // is what takes the flag down, `absorbAnswerMeanings` follows behind it.
+    onReplayRunningChanged: {
+        if (!page.replayRunning && repoTab.writeSeq === page.seenWriteSeq)
+            page.followHeldVanish()
+    }
     /// **The left pane is out two different ways** (デザイン規約 §フル interactive rebase). This one is the plan's: the
     /// whole pane but the `>_` band goes to the disabled step, from the press (`SidebarPane.frozen`).
     readonly property bool sidebarFrozen: page.planShown
@@ -2336,21 +2343,11 @@ FocusScope {
     // ---- editing the selected commit's message ---------------------
     // Run straight even for a pushed commit, as `squashCommit`.
     function saveMessage(oidHex, subject, body) {
-        // Marked only for a save the queue took: one its door turned away (`hub::Gate`) sends nothing, and the mark
-        // would stand to move the selection when another write takes the commit away — nor would an answer come to
-        // give the boxes back (`DetailsPane.noteSaving`).
-        if (!repoTab.rewordCommit(oidHex, subject, body))
-            return
-        page.rewordFollows = true
-        detailsPane.noteSaving(oidHex, subject, body)
+        // Noted only for a save the queue took: one its door turned away (`hub::Gate`) sends nothing, and no answer
+        // would come to give the boxes back (`DetailsPane.noteSaving`).
+        if (repoTab.rewordCommit(oidHex, subject, body))
+            detailsPane.noteSaving(oidHex, subject, body)
     }
-    /// A save of this page is out, and the reader has not moved since (`activateRow` puts it down): its answer lands
-    /// the selection on the commit the save made — the one core found by its parents (`answer.rewordedTo`), HEAD only
-    /// where none was found (`absorbAnswerMeaning`). On the answer, not on the read commit leaving the graph — a pushed
-    /// or tagged commit stays, on its own row. Not on the row it stood on either: the amend dates the commit now, and
-    /// `--date-order` lifts it above another branch's newer commit. A refused save leaves it up, harmlessly: only a
-    /// save's landing reads it, and every save sets it.
-    property bool rewordFollows: false
 
     /// git has said it has no name or email to record a commit of one's own with — not before the read lands, nor
     /// after it failed, where nothing is known (`RepoTab.identityMissing`); and for the committer alone, all a press
@@ -2627,6 +2624,7 @@ FocusScope {
         // The report that answers either landing may already be in hand.
         page.tryPendingHeadSelect()
         page.tryPendingWipSelect()
+        page.followHeldVanish()
     }
     /// One of those; its early return ends only this answer.
     function absorbAnswerMeaning(answer) {
@@ -2640,6 +2638,8 @@ FocusScope {
         // A saved message refused: the details pane's boxes take keys again, the words kept to save again.
         if (answer.rewordRefused)
             detailsPane.settleSaving(false, false)
+        // Whatever failed behind it: the history is rewritten all the same (`RepoTab.rewrittenBy`).
+        page.followRewrite(answer)
         // Refused: told in its turn (`tellRefusals`); rows taken away for it are already back, the delete's owner
         // restored them on the answer itself (`ops_delete::delete_answered`).
         if (!answer.landed)
@@ -2659,13 +2659,11 @@ FocusScope {
         // a commit from a terminal, or the selected commit rewritten under a poll, is nobody's request here. A merge
         // already taken in (`Already up to date`) lands on the tip too: "the tip is here" says that nothing happened.
         // An empty cherry-pick is checked on `demo-repo diverged`'s tree with the same change committed on both
-        // branches. A saved message lands the same way, on the commit the save made (`rewordFollows`): the one core
-        // found by its parents (`answer.rewordedTo`), not HEAD — a commit landed on top since, before the save's turn
-        // or after it, is HEAD and not the answer. HEAD only where none was found.
-        else if (answer.atTip || (answer.reworded && page.rewordFollows)) {
+        // branches.
+        else if (answer.atTip) {
             page.pendingWipSelect = false
             page.pendingHeadSelect = true
-            page.pendingHeadOid = answer.reworded ? repoTab.rewrittenBy(answer.id, page.selectedOid) : ""
+            page.pendingHeadOid = ""
             // The first report that may answer it: the report in hand may be from before the write.
             page.pendingHeadFromSeq = answer.headSeq
             page.pendingHeadAsked = true
@@ -2673,13 +2671,35 @@ FocusScope {
         // A saved message landed: the details pane stops offering to save what landed, and its boxes take keys again
         // once the landing above is over and the commit it went to is read (`DetailsPane.keysHeld`) — settled after
         // the landing is owed, so the keys are never given back in between.
-        if (answer.reworded) {
+        if (answer.reworded)
             detailsPane.settleSaving(true, page.pendingHeadSelect)
-            page.rewordFollows = false
-        }
         // Moving HEAD rewrites the tree and index under the diff, so the centre goes back to the graph.
         if (answer.movedHead)
             page.closeDiff()
+    }
+    /// A rewrite this window ran — a rebase, a plan, `squash` / drop, a saved message — leaves the reader on the commit
+    /// being read (規約 §履歴を合流させる「書き換える操作は同じコミットに留める」): a landing owed on what it became,
+    /// which core tells by name. On the answer, not on that commit leaving the graph: a pushed or tagged one stays, on
+    /// its own row. Not on the row it stood on either: a plan moves it, and `--date-order` lifts what is dated now above
+    /// another branch's newer commit. Nothing where it became nothing — dropped, folded into another, or on no line
+    /// that was rewritten: gone from the graph, it is followed as any commit that vanishes (`followVanishedCommit`). A
+    /// choice of several stays as it is for the pass to settle (`settleChoiceAfterPass`).
+    ///
+    /// A saved message takes the view along, as the pane's own answer; the others were pressed on another row as a
+    /// rule, and take it only from a commit in sight. Headless: `rebase-plan-run`, `reword`.
+    function followRewrite(answer) {
+        if (page.chosenCount > 1)
+            return
+        // One still owed from the rewrite before is what that made of it.
+        const owed = page.pendingHeadSelect && page.pendingHeadOid !== ""
+        const became = repoTab.rewrittenBy(answer.id, owed ? page.pendingHeadOid : page.selectedOid)
+        if (became === "")
+            return
+        page.pendingWipSelect = false
+        page.pendingHeadSelect = true
+        page.pendingHeadOid = became
+        page.pendingHeadFromSeq = answer.headSeq
+        page.pendingHeadAsked = answer.reworded || graphPane.rowOnScreen(page.selectedRow)
     }
 
     // The centre shows the graph or a file diff. Kind and path are kept apart: a path may contain colons.
@@ -3614,7 +3634,6 @@ FocusScope {
         page.pendingHeadFromSeq = 0
         page.pendingWipSelect = false
         page.pendingWipFromSeq = 0
-        page.rewordFollows = false
         detailsPane.settleSaving(false, false)
         // A standing question was asked of the tree left — the leave question would read the arriving one's tree and
         // say what never happened in it — and the tab walks away from it, and from those still waiting their turn,
@@ -4004,14 +4023,14 @@ FocusScope {
     }
 
 
-    // A landing this page still owes: on HEAD, or on the commit a saved message made (`pendingHeadOid`). Held over: the
+    // A landing this page still owes: on HEAD, or on what a rewrite made of a commit (`pendingHeadOid`). Held over: the
     // worktree's status, the refs and the walk arrive as three separate messages, and the two that come first still
     // describe the repository as it was — landing off them picks the commit that was just replaced. Resolved once the
     // graph holds where it goes; let go where a finished graph holds where HEAD went and not that commit
     // (`tryPendingHeadSelect`).
     property bool pendingHeadSelect: false
-    /// The commit the landing goes to where it is not HEAD — the one a saved message made (`absorbAnswerMeaning`);
-    /// empty lands on HEAD. Set at every arming of `pendingHeadSelect`.
+    /// The commit the landing goes to where it is not HEAD — what a rewrite made of the one being read
+    /// (`followRewrite`); empty lands on HEAD. Set at every arming of `pendingHeadSelect`.
     property string pendingHeadOid: ""
     /// The first report of HEAD that may answer the landing (`WorktreeModel.headSeq`). A write's answer names it
     /// (its `headSeq`): the report in hand at that arming may predate the write, with a stale HEAD that
@@ -4090,7 +4109,7 @@ FocusScope {
         const oidHex = page.pendingHeadOid !== "" ? page.pendingHeadOid : worktree.headOid
         const row = oidHex !== "" ? graphModel.rowOf(oidHex) : -1
         if (row < 0) {
-            page.letGoOfLostReword()
+            page.letGoOfLostRewrite()
             return
         }
         page.pendingHeadSelect = false
@@ -4102,12 +4121,12 @@ FocusScope {
         if (asked)
             graphPane.showRowSoon(row)
     }
-    /// A saved message's commit missing from a whole graph that holds where HEAD went after the write (`headSeq` is
-    /// read first): rewritten again before the walk — an amend in a terminal — so no later pass brings it, and the
-    /// landing is let go rather than hold the selection off every pass until the reader clicks. The passes that held
-    /// off are paid here: the commit read is placed on its row, or followed off it as any vanished commit
+    /// What a rewrite made of the commit read, missing from a whole graph that holds where HEAD went after the write
+    /// (`headSeq` is read first): rewritten again before the walk — an amend in a terminal — so no later pass brings
+    /// it, and the landing is let go rather than hold the selection off every pass until the reader clicks. The passes
+    /// that held off are paid here: the commit read is placed on its row, or followed off it as any vanished commit
     /// (`followVanishedCommit`). Not while the graph streams in: the commit may be in a row not yet arrived.
-    function letGoOfLostReword() {
+    function letGoOfLostRewrite() {
         if (page.pendingHeadOid === "" || graphModel.loading || worktree.headOid === ""
                 || graphModel.rowOf(worktree.headOid) < 0)
             return
@@ -4154,8 +4173,9 @@ FocusScope {
     }
 
     // The selected commit is gone from the graph and no landing of this page's accounts for it: an amend or a rebase in
-    // a terminal, or a rebase / squash / drop (a save here lands on its answer, `rewordFollows`). Whatever now stands
-    // where it stood (its row number) is the closest thing to what was being read; failing that, where HEAD stands.
+    // a terminal, or a rewrite here it did not come through as itself (`followRewrite` goes on with one that did).
+    // Whatever now stands where it stood (its row number) is the closest thing to what was being read; failing that,
+    // where HEAD stands.
     // Not the tip: that loses the place being read. Not the first-parent line either (user decision): a sibling
     // branched off the same parent can be the date-order neighbour (P3-確認事項 §参照していた行が消えた時の着地). A
     // landing owed first wins: while a stopped operation borrows the WIP row (`pendingWipSelect`), this does not
@@ -4175,6 +4195,15 @@ FocusScope {
         // the report in hand is the one to land on.
         page.pendingHeadFromSeq = worktree.headSeq
     }
+    /// A pass that let the commit being read go under a replay of this window's left it to the answer
+    /// (`onStatsChanged`): with the answers in and no landing owed by them, it is followed here. Not while the graph
+    /// streams in — the pass that ends it follows.
+    function followHeldVanish() {
+        if (page.pendingHeadSelect || page.pendingWipSelect || page.selectedOid === "" || page.selectedRow < 0
+                || graphModel.loading || graphModel.rowOf(page.selectedOid) >= 0)
+            return
+        page.followVanishedCommit()
+    }
 
     /// `atRow`: the row, for callers that already know it (a click does); -1 asks the model (`GraphModel.rowOf`, a
     /// binary search of its index), which a landing named only by its commit — the arrows, the search — has to do.
@@ -4186,7 +4215,6 @@ FocusScope {
         // The history moved — by the arrows, the search, a menu or a click: a rename's second click is not one across
         // it (`Hand.acted`; a click's own landing is taken by its target). `jumpToRef` is the other road.
         Hand.acted()
-        page.rewordFollows = false
         page.pendingHeadSelect = false
         page.pendingHeadAsked = false
         page.pendingWipSelect = false
@@ -4312,6 +4340,10 @@ FocusScope {
                         // **A landing the reader asked for outranks the two below.** A stopped operation owes them
                         // the worktree's row (デザイン規約 §進行中の操作から出る), which this pass may not have yet;
                         // any other landing now clears the owed one (`activateRow`).
+                    } else if (page.replayRunning) {
+                        // A poll goes on under a replay of this window's and can draw the line it ends on before its
+                        // answer says what became of the commit being read (`followRewrite`): left to the answer, which
+                        // settles it either way (`followHeldVanish`). Headless: `rebase-plan-run drawn`.
                     } else if (page.selectedRow >= 0) {
                         // Only a selection that had a row: one never on screen (a details jump past the walk window)
                         // has not vanished, only gone unwalked — the reader stays on it.
@@ -5068,7 +5100,6 @@ FocusScope {
             graphPane.jumpToRow(row)
         // A jump is one commit, whatever was being held (デザイン規約 §複数のコミットを選ぶ).
         page.chooseOnly(oidHex)
-        page.rewordFollows = false
         // A jump off the uncommitted changes puts a standing question down; one from a commit to another leaves it up
         // (a row's click puts it down either way — `activateRow`).
         if (page.wipShown)

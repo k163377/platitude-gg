@@ -174,7 +174,11 @@ const CLAIMS: &[(&str, Arg, &[&str])] = &[
         &["card_latch"],
     ),
     // The worktree row gone with the status the write asked for.
-    ("rebase-plan-run", Arg::Is(""), &["rebase_plan_ran"]),
+    (
+        "rebase-plan-run",
+        Arg::OneOf(&["", "drawn"]),
+        &["rebase_plan_ran"],
+    ),
     // The commit's landing: the tree emptied, the WIP face left and HEAD's
     // row — as the write left it — selected, whichever of the answer and
     // the status drained first; files left keep the face.

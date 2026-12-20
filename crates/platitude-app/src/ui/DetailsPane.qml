@@ -288,7 +288,7 @@ ColumnLayout {
         block.setTexts(detailsPane.baseSubject, detailsPane.baseBody)
     }
     /// What was saved becomes the resting text: the model still holds the old message until the selection follows the
-    /// save to the commit it made (`RepoPage.rewordFollows`), or a plan took it (`RepoPage.planReword`).
+    /// save to the commit it made (`RepoPage.followRewrite`), or a plan took it (`RepoPage.planReword`).
     function noteMessageSaved(subject, body) {
         detailsPane.baseSubject = subject
         detailsPane.baseBody = body
@@ -300,12 +300,12 @@ ColumnLayout {
     property string savingOid: ""
     property string savingSubject: ""
     property string savingBody: ""
-    /// The save landed and the selection follows it (`RepoPage.rewordFollows`): the keys stay held until the follow is
+    /// The save landed and the selection follows it (`RepoPage.followRewrite`): the keys stay held until the follow is
     /// over and the commit it went to is read — given back on the old commit, a word typed before the selection
     /// reaches the new one would go with the move.
     property bool savingFollowed: false
     /// The page still owes the selection a landing (`RepoPage.pendingHeadSelect`). It ends on the commit the save made,
-    /// or let go where that commit never came (`letGoOfLostReword`).
+    /// or let go where that commit never came (`letGoOfLostRewrite`).
     property bool selectionFollowing: false
     /// The boxes take no keys: a save is out, or landed and followed until the commit the selection went to is read —
     /// or its read failed, or the follow was let go, which leave the boxes on what they hold, words and all.
