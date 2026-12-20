@@ -7,10 +7,11 @@ import platitude.ui
 /// What a read does to the row under the hand and to what the hand is in, list by list (デザイン規約 §hover のツール
 /// チップ「外乱では閉じない」): the left menu's open row (`nav-reread`), the discard log's open row (`recover-reread`) and
 /// the diff's rows (`diff-reread`). Each puts the pane's hand where a hand would be (`HandWatch.stir`), makes the read
-/// with a write of this window's or an edit from outside, and reports once the pane has weighed it (`RowKeep`). And
-/// what a stash pushed from outside, which renumbers every entry, does to whatever stands on a STASHES row
-/// (`stash-reread`), and what a row gone, or a landing nobody pressed for, does to the name box standing
-/// (`box-reread`).
+/// with a write of this window's or an edit from outside, and reports once the pane has weighed it (`RowKeep`). Such
+/// a write is asked of the tab, past the menu row or the box that sends it: it is there for the read behind it, and
+/// the press is the claim of the verbs that make it (`delete-branch-go`, `delete-tag-go`). And what a stash pushed
+/// from outside, which renumbers every entry, does to whatever stands on a STASHES row (`stash-reread`), and what a
+/// row gone, or a landing nobody pressed for, does to the name box standing (`box-reread`).
 AutoActPart {
     id: acts
 

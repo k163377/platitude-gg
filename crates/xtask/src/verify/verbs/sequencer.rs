@@ -11,9 +11,7 @@ pub(super) const TABLE: &[Verb] = &[
     // `merge-branch` / `cherry-pick` take `origin/main` on
     // `--preset diverged`, where the landing is a real commit, not a
     // fast-forward; `basic`'s dirty tree fails `git cherry-pick` (`your
-    // local changes would be overwritten`). A merge with nothing to bring
-    // lands at the tip all the same (`merge-branch v0.1 --preset basic`,
-    // `Already up to date`, `follows=true`).
+    // local changes would be overwritten`).
     Verb {
         name: "revert-commit",
         when: &[],
@@ -31,7 +29,7 @@ pub(super) const TABLE: &[Verb] = &[
     Verb {
         name: "merge-branch",
         when: &[(
-            Arg::Is("origin/release@release"),
+            Arg::Is("origin/release@row:4"),
             "write_notice open=true clears=true why=true tone=warning log=false wrong=false \
              said=origin/release is on another commit now place= says=The merge took",
         )],

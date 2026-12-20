@@ -167,9 +167,13 @@ Item {
     readonly property alias deleteRemoteItem: remoteDeleteCommitRow
     readonly property alias deleteBothItem: bothDeleteCommitRow
     readonly property alias tagHereItem: tagCommitMenu.tagHereItem
+    readonly property alias cherryPickItem: cherryPickCommitItem
+    readonly property alias revertItem: revertCommitItem
     readonly property alias squashItem: squashCommitItem
     readonly property alias dropItem: dropCommitItem
     readonly property alias rebaseInteractiveItem: rebaseInteractiveCommitItem
+    readonly property alias stashApplyItem: stashApplyRow
+    readonly property alias stashPopItem: stashPopRow
     readonly property alias stashDropItem: stashDeleteItem
     readonly property alias stashGraphItem: stashHideItem
     readonly property alias resetSubmenu: resetMenu
@@ -258,11 +262,13 @@ Item {
         opName: rowMenu.opName
         // `apply` keeps the entry, `pop` drops it once its changes are in: a plain click each, nothing is lost.
         AppMenuItem {
+            id: stashApplyRow
             code: "apply"
             word: "apply-stash"
             onTriggered: rowMenu.applyStashRequested(rowMenu.oid)
         }
         AppMenuItem {
+            id: stashPopRow
             code: "pop"
             word: "pop-stash"
             onTriggered: rowMenu.popStashRequested(rowMenu.oid)
@@ -369,6 +375,7 @@ Item {
             onTriggered: rowMenu.switchRequested(rowMenu.targetKind, rowMenu.targetName)
         }
         AppMenuItem {
+            id: cherryPickCommitItem
             code: "cherry-pick"
             word: "cherry-pick"
             onTriggered: rowMenu.cherryPickRequested(rowMenu.oid)

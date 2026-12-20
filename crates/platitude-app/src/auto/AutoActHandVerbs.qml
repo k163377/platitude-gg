@@ -278,16 +278,16 @@ AutoActPart {
     function planFrom() {
         return graphModel.oidAt(graphModel.rowOf(worktree.headOid) + acts.planBack)
     }
-    /// The interactive-rebase plan, opened the way its menu entry opens it (`rebase-plan`) from far enough down that
-    /// its rows run past the pane.
+    /// The interactive-rebase plan, opened by its menu's row (as `rebase-plan`'s) from far enough down that its rows
+    /// run past the pane.
     function openPlan() {
         if (!page.planShown) {
             const fromOid = acts.planFrom()
             if (fromOid === "")
                 return false
             page.openRowMenu(fromOid)
-            page.startRebasePlan(fromOid)
-            commitMenu.close()
+            if (!driver.pressRowOnce(commitRowMenu.rebaseInteractiveItem))
+                return false
         }
         return page.planShown
     }

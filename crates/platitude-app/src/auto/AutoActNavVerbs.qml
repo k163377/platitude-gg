@@ -133,9 +133,11 @@ AutoActPart {
             navAddRemoteTimer.start()
         } else if (act === "doors-held") {
             // Every door onto the history (left pane and graph) while a replaying write runs; nothing freezes or dims
-            // (`SidebarPane.doorsHeld`). The rebase is real, onto `heldBranch`, held by the preset (`navHeldTimer`).
-            repoTab.rebase("branch", arg, branchesModel.oidOfName(arg), "")
-            navHeldTimer.start()
+            // (`SidebarPane.doorsHeld`). The rebase is real, onto `heldBranch` by its menu's row, held by the preset
+            // (`navHeldTimer`).
+            page.openRefMenu("branch", arg, arg, branchesModel.oidOfName(arg))
+            if (driver.pressRowOnce(refRowMenu.rebaseItem))
+                navHeldTimer.start()
         } else if (act === "nav-pin-edge") {
             // The current branch's stand-in riding the edge its row scrolled out of (`HeadPinRow`): the list is taken
             // to its end so the row leaves above. The other way the stand-in shows (`nav-open head:<filter>`) has no

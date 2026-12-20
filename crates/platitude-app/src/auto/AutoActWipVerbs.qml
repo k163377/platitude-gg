@@ -182,43 +182,35 @@ AutoActPart {
             if (act === "delete-stash-row" && arg === "go" && driver.pressRowOnce(stashDeleteItem))
                 driver.awaitGraphGone(GitFacts.commitKey(menuOid))
         } else if (act === "stash-apply-row" || act === "stash-pop-row") {
-            // The first stash's graph row, applied or popped by its commit, down the road the details pane's band
-            // and the row's menu both take from the page on (`page.applyStash` / `page.popStash`); the menu's rows
-            // hand the commit up to it (tst_commitrowmenu).
+            // The first stash's graph row, applied or popped by its menu's row; the details pane's band takes the same
+            // road from the page on (`RepoPage.applyStash` / `popStash`).
             const stashOid = stashesModel.oidOfName(stashesModel.nameAt(0))
+            page.openRowMenu(stashOid)
             if (act === "stash-apply-row") {
                 // `told`: an apply that landed with something to tell (`--preset stash-left-out`: a new file left
                 // out where a file stands), the entry still listed.
                 if (arg === "told")
                     driver.reportAtCompletion(() => "stash_told listed=" + stashesModel.total + acts.stashNotice())
-                page.applyStash(stashOid)
-            } else if (arg === "kept") {
-                // A pop whose entry stays (it conflicts): the row does not leave, so the plain write barrier ends
-                // the run; `listed=` counts the entries still there, and `back=` says the pop landed — its name in the
-                // empty box, as a pop that took its entry gives it.
-                driver.keepStashName()
-                driver.reportAtCompletion(() => "stash_kept listed=" + stashesModel.total
-                                                 + " back=" + driver.stashCameBack() + acts.stashNotice())
-                page.popStash(stashOid)
-            } else if (arg === "refused") {
-                // A pop turned down with nothing written (`--preset stash-over-work`: it would conflict in files
-                // holding work here): the row stays, so the plain write barrier ends the run, and the entry's name
-                // stays out of the box — `back=false`, read against the name a landed pop would bring.
-                driver.keepStashName()
-                driver.reportAtCompletion(() => "stash_refused listed=" + stashesModel.total
-                                                 + " back=" + driver.stashCameBack() + acts.stashNotice())
-                page.popStash(stashOid)
-            } else {
-                // A pop's row leaves the graph, the rebuild's edge; an apply keeps the plain write barrier.
-                driver.awaitGraphGone(GitFacts.commitKey(stashOid))
-                // Through the page, the details pane's road, which reads the entry's name before it goes (`popStash`);
-                // `back=` checks the box at the barrier — no picture answers it. Fired with the box empty: a
-                // sentence already in it is kept over the name. Every stash of `--preset stashes` / `basic` is named,
-                // so `back=true` is right there. `--preset stashes` is the subject: the row leaving is the top one,
-                // so whether it hands the top mark on shows in the picture.
-                driver.keepStashName()
-                page.popStash(stashOid)
+                driver.pressRowOnce(commitRowMenu.stashApplyItem)
+                return true
             }
+            // `back=` checks the box at the barrier — no picture answers it. Pressed with the box empty: a sentence
+            // already in it is kept over the name. Every stash of `--preset stashes` / `basic` is named, so `back=true`
+            // is right there.
+            driver.keepStashName()
+            // Two pops leave the row where it is, so the plain write barrier ends the run; `listed=` counts the entries
+            // still there. `kept`: the pop conflicts and lands, its name in the empty box as a pop that took its entry
+            // gives it. `refused`: turned down with nothing written (`--preset stash-over-work`: it would conflict in
+            // files holding work here), the name staying out of the box — `back=false`, read against the name a landed
+            // pop would bring.
+            const stays = arg === "kept" || arg === "refused"
+            if (stays)
+                driver.reportAtCompletion(() => "stash_" + Harness.autoActArg + " listed=" + stashesModel.total
+                                                 + " back=" + driver.stashCameBack() + acts.stashNotice())
+            // Any other pop's row leaves the graph, the rebuild's edge. `--preset stashes` is the subject: the row
+            // leaving is the top one, so whether it hands the top mark on shows in the picture.
+            if (driver.pressRowOnce(commitRowMenu.stashPopItem) && !stays)
+                driver.awaitGraphGone(GitFacts.commitKey(stashOid))
         } else if (act === "wip-embedded") {
             // An embedded repository's row, whose pane answers with a sentence (core `details::embedded`). The
             // argument is its `<path>/`, trailing slash included — without it no row matches and the run goes to the
@@ -337,14 +329,16 @@ AutoActPart {
         } else if (act === "amend-row") {
             // Whether the amend row stands over this tree — a stopped merge takes it away
             // (`WipCommitBlock.amendBarred`, `--preset conflict-staged`). With a branch for the argument
-            // (`--preset clashing`), the box is ticked as a hand ticks it and then that branch is merged, to stop on
-            // its conflict: the stop takes the tick away with the row, or the button would still send `--amend`
-            // (`WipCommitBlock.onAmendBarredChanged`).
+            // (`--preset clashing`), the box is ticked as a hand ticks it and then that branch is merged by its menu's
+            // row, to stop on its conflict: the stop takes the tick away with the row, or the button would still send
+            // `--amend` (`WipCommitBlock.onAmendBarredChanged`).
             page.showWip()
             if (arg !== "") {
                 acts.tickAmend()
                 amendRowTimer.merged = arg
-                repoTab.merge("branch", arg, branchesModel.oidOfName(arg), false, false, "")
+                page.openRefMenu("branch", arg, arg, branchesModel.oidOfName(arg))
+                if (!driver.pressRowOnce(refRowMenu.mergeItem))
+                    return true
             }
             amendRowTimer.start()
         } else if (act === "amend-tip") {

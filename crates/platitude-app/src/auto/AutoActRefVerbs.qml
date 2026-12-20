@@ -43,14 +43,16 @@ AutoActPart {
 
     function run(act, arg) {
         if (act === "delete-branch" || act === "delete-branch-go" || act === "delete-branch-refused") {
-            // All three take the branch as their argument: without it the press runs `git branch --delete -- ''` and
-            // photographs nothing. The plain delete runs with the menu up: a merged branch goes and the menu closes,
-            // a refused one turns the row into `branch -D` + `not merged`. The refused side is `--preset basic`'s
-            // `feature/topic-a` (`-refused` stops on that row, `-go` presses it through); both need
-            // `--allow-write-failure`, the refusal being what they show. The landing `ref_delete` claims is
-            // `base --preset plan` (the must_say spells the name); other arguments claim the press alone.
+            // All three take the branch as their argument: without it no row stands, and the run ends on
+            // `delete_row asked=false`. The plain delete runs with the menu up: a merged branch goes and the menu
+            // closes, a refused one turns the row into `branch -D` + `not merged`. A branch the graph draws is
+            // answered as its card opens, and an unmerged one offers no plain delete from then on (`pressPlainDelete`):
+            // the run ends on the same line, `code=branch -D` on it. The refused side is one git is asked about,
+            // pressed ahead of its answer: `parked --preset deep-parked` (`-refused` stops on the row it leaves,
+            // `-go` presses it through). Both need `--allow-write-failure`, the refusal being what they show. The
+            // landing `ref_delete` claims is `base --preset plan` (the must_say spells the name); other arguments claim
+            // the press alone.
             // All three own their completion (`AutoActCompletion.defersCompletion`) and go on off the press.
-            driver.beginWrite(act)
             deleteRowTimer.afterPress = act === "delete-branch-go" ? "hold"
                                       : act === "delete-branch-refused" ? "refused" : "menu"
             deleteRowTimer.start()
@@ -134,9 +136,10 @@ AutoActPart {
             driver.pressRowOnce(act === "delete-both-go" ? refRowMenu.deleteBothItem
                                                          : refRowMenu.deleteRemoteItem)
         } else if (act === "delete-force") {
-            // Past the UI: `-D` outright. `feature/clash --preset clashing` is the ref run whose commit rows only that
-            // name held leave the graph (`session::leaving` → `GraphModel.relay_walk`, logged `graph laid out again
-            // in place`); `--preset basic`'s `feature/topic-a` is still held by origin, so no row goes.
+            // Past the UI: `-D` outright, for what it takes off the screen — the held row's press is
+            // `delete-branch-go`'s. `feature/clash --preset clashing` is the ref run whose commit rows only that name
+            // held leave the graph (`session::leaving` → `GraphModel.relay_walk`, logged `graph laid out again in
+            // place`); `--preset basic`'s `feature/topic-a` is still held by origin, so no row goes.
             repoTab.deleteBranch(arg, true, branchesModel.oidOfName(arg))
         } else if (act === "delete-branch-chip") {
             // The same delete from the graph row's menu (`BranchDeleteRow`), pressed from the sampler on the
@@ -144,7 +147,6 @@ AutoActPart {
             // `base --preset plan` (the must_say spells the name). The landing folds the menu by one road whatever
             // the entrance (`BranchDeleteRow.landing`, off the BRANCH card's `landedDelete`); this verb and
             // `delete-branch` each drive it from their own entrance, and claim it with the same shape of line.
-            driver.beginWrite(act)
             chipDeleteTimer.start()
         } else if (act === "pull-menu") {
             // Bare: the current branch's row. A local branch's name: that branch's own row, the worktree being on
@@ -307,16 +309,25 @@ AutoActPart {
         }
         return true
     }
-    /// Whether the delete went out, said either way — the page's own answer (`RepoPage.deleteRowAsked`); latching on a
-    /// press the page dropped would wait on a write nobody made. On false the run completes, which fails on this line
-    /// where it is the claim, and elsewhere on the line after git's answer never coming (`verify/verbs/nav.rs`,
-    /// `graph.rs`). Read at the press: `busy=` is the moment after it; `offered=` / `blocked=` say whether a reader had
-    /// the press at all.
+    /// The plain delete of the menu just raised, by its row's own two presses, which keep the menu up
+    /// (`BranchDeleteRow`'s `onHeld`). A branch answered unmerged as its card opened has the row on the warning's count,
+    /// which is `branch -D` and no plain delete: no press goes in there, as none does on a row out of a hand's reach.
+    function pressPlainDelete(row) {
+        if (row.holdPresses < Metrics.holdPressesWarned)
+            driver.holdToEnd(row)
+    }
+    /// Whether the plain delete went out, said either way — the page's own answer (`RepoPage.deleteRowAsked`). On false
+    /// nothing was sent: no press went in (`pressPlainDelete`), or the page dropped it, and waiting here would be on a
+    /// write nobody made. The run then completes, which fails on this line where it is the claim, and elsewhere on the
+    /// line after git's answer never coming (`verify/verbs/nav.rs`, `graph.rs`). Read at the press: `busy=` is the
+    /// moment after it; `offered=` / `blocked=` say whether a reader had the press at all, `code=` which delete the row
+    /// offered.
     function deleteRowLine(row) {
         return "delete_row asked=" + page.deleteRowAsked
                + " busy=" + repoTab.busyCount
                + " offered=" + row.offered
                + " blocked=" + row.ownBlocked
+               + " code=" + row.code
     }
     // The delete asked of the left pane's menu. The menu goes up and the row is pressed here, not in `run`: a menu
     // opened while a write its delete row relies on is out has the row waiting (`MenuLines`, core's
@@ -337,16 +348,13 @@ AutoActPart {
                 return
             if (!op.input("pressed", () => {
                     const arg = Harness.autoActArg
-                    const oid = branchesModel.oidOfName(arg)
-                    page.openRefMenu("branch", arg, arg, oid)
+                    page.openRefMenu("branch", arg, arg, branchesModel.oidOfName(arg))
                     op.witness("open", refMenu.visible)
-                    page.deleteRow("branch", arg, arg, oid)
+                    acts.pressPlainDelete(refDeleteItem)
                     op.witness("said", acts.deleteRowLine(refDeleteItem))
-                    if (page.deleteRowAsked)
-                        driver.inputWent(true)
                 }))
                 return
-            // The page dropped the press: nothing will be written, and the line read at the press is the run's end.
+            // No delete went out: the line read at the press, which says why, is the run's end.
             if (!page.deleteRowAsked) {
                 op.complete({ "name": "delete_row_dropped", "when": () => ({ "dropped": !page.deleteRowAsked }),
                               "report": () => op.witnessed("said") })
@@ -874,15 +882,11 @@ AutoActPart {
                         const arg = Harness.autoActArg
                         page.openRowMenu(branchesModel.oidOfName(arg), { "kind": "branch", "name": arg })
                         op.witness("open", commitMenu.visible)
-                        // The row's own presses: the plain delete's two, which keep the menu up (`BranchDeleteRow`'s
-                        // `onHeld`).
-                        commitDeleteItem.completeHold()
+                        acts.pressPlainDelete(commitDeleteItem)
                         op.witness("said", acts.deleteRowLine(commitDeleteItem))
-                        if (page.deleteRowAsked)
-                            driver.inputWent(true)
                     }))
                     return
-                // The page dropped the press: nothing will be written, and the line read at the press is the run's end.
+                // No delete went out: the line read at the press, which says why, is the run's end.
                 if (!page.deleteRowAsked) {
                     op.complete({ "name": "chip_delete_dropped", "when": () => ({ "dropped": !page.deleteRowAsked }),
                                   "report": () => op.witnessed("said") })

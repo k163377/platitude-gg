@@ -77,13 +77,9 @@ AutoActPart {
                 graphPane.jumpToRow(pickRow)
                 page.activateRow(pickOid)
             }
-            // Through → answers at the tip; stopped → answers in the worktree
-            // (規約 §履歴を合流させる / §進行中の操作から出る). Revert and merge land the same way.
-            if (act === "cherry-pick-stops")
-                opStoppedTimer.start()
-            else
-                tipLandedTimer.start()
-            repoTab.cherryPick(pickOid)
+            page.openRowMenu(pickOid)
+            if (driver.pressRowOnce(commitRowMenu.cherryPickItem))
+                acts.awaitLanding(act, false)
         } else if (act === "reset-soft" || act === "reset-mixed" || act === "reset-hard"
                    || act === "reset-hard-confirm") {
             // The RESET card's rows: "-confirm" stops with the held one on screen, the others press theirs through.
@@ -173,10 +169,9 @@ AutoActPart {
             // because which of the walk and the status arrives first is otherwise the scheduler's. The press needs a
             // clean tree: a replay is refused over uncommitted work.
             const clash = arg === "" ? "side/clash" : arg
-            const clashAt = branchesModel.oidOfName(clash)
-            page.openRefMenu("branch", clash, clash, clashAt)
-            stoppedLandingTimer.start()
-            repoTab.rebase("branch", clash, clashAt, "")
+            page.openRefMenu("branch", clash, clash, branchesModel.oidOfName(clash))
+            if (driver.pressRowOnce(refRebaseItem))
+                stoppedLandingTimer.start()
         } else if (act === "integrate-menu") {
             acts.openIntegrateMenu(arg)
         } else if (act === "pull-go" || act === "pull-ahead") {
@@ -208,15 +203,11 @@ AutoActPart {
                 graphPane.jumpToRow(graphModel.rowOf(oidHex))
                 page.activateRow(oidHex)
                 page.openRowMenu(oidHex)
-                if (act === "revert-stops")
-                    opStoppedTimer.start()
-                else
-                    tipLandedTimer.start()
-                repoTab.revert(oidHex)
+                if (driver.pressRowOnce(commitRowMenu.revertItem))
+                    acts.awaitLanding(act, false)
             } else {
                 // Raised as a right-click on that name raises it: a remote-tracking branch's menu is the `remote`
-                // one, a tag's the `tag` one. Raised as a local branch's, the name finds no commit as the write ends
-                // and the menu closes (`RefRowMenu.standAgain`), out of the picture.
+                // one, a tag's the `tag` one — the row sends the kind beside the name.
                 // `<name>@<commit>` (`driver.autoActOid`'s forms) presses the name's row as drawn on that commit
                 // instead — one the ref moved off since, or a name this clone does not have (read as a tag's): the
                 // write takes the row's commit, and tells where a branch or a remote branch stands once it landed
@@ -235,31 +226,29 @@ AutoActPart {
                 const at = cut > 0 ? driver.autoActOid(ref.substring(cut + 1))
                          : local !== "" ? local : remote !== "" ? remote : tagsModel.oidOfName(name)
                 page.openRefMenu(kind, name, name, at)
-                if (act === "merge-branch" || act === "merge-stops") {
-                    if (act === "merge-stops") {
-                        mergeStoppedTimer.start()
-                    } else {
-                        tipLandedTimer.tells = kind !== "tag" && at !== (kind === "branch" ? local : remote)
-                        tipLandedTimer.start()
-                    }
-                    repoTab.merge(kind, name, at, false, false, "")
-                } else if (act === "rebase-onto" || act === "rebase-stops" || act === "replay-running") {
-                    // `rebase-stops` answers in the worktree (`RepoPage.pendingWipSelect`); `replay-running`
-                    // answers nowhere — its subject is the screen while git is out.
-                    if (act === "rebase-stops") {
-                        opStoppedTimer.start()
-                    } else if (act === "replay-running") {
-                        replayRunningTimer.start()
-                        // What a click does next; the other two land long after the menu is gone, this one does not.
-                        refMenu.close()
-                    }
-                    repoTab.rebase(kind, name, at, "")
-                }
+                if (driver.pressRowOnce(act.startsWith("merge-") ? refRowMenu.mergeItem : refRebaseItem))
+                    acts.awaitLanding(act, kind !== "tag" && at !== (kind === "branch" ? local : remote))
             }
         } else {
             return false
         }
         return true
+    }
+    /// What the press of a write that brings history in waits on: a stop, which answers in the worktree
+    /// (`RepoPage.pendingWipSelect`), or the new tip it answers at (デザイン規約 §履歴を合流させる / §進行中の操作から
+    /// 出る). `replay-running` answers nowhere, its subject the screen while git is out, and `rebase-onto` completes on
+    /// the write alone. `tells`: the landing is told of in the bar too (`tipLandedTimer.tells`).
+    function awaitLanding(act, tells) {
+        if (act === "merge-stops")
+            mergeStoppedTimer.start()
+        else if (act.endsWith("-stops"))
+            opStoppedTimer.start()
+        else if (act === "replay-running")
+            replayRunningTimer.start()
+        else if (act !== "rebase-onto") {
+            tipLandedTimer.tells = tells
+            tipLandedTimer.start()
+        }
     }
     /// The ref menu left standing on what a merge or a rebase would bring in — a branch by bare name, a tag with
     /// `:tag` after it, a remote-tracking branch with `:remote`. `pushed=` is the `rebase` row's warning as the row

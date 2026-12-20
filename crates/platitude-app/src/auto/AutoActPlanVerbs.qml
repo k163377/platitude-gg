@@ -27,10 +27,9 @@ AutoActPart {
             || act === "plan-details-held" || act === "plan-fold-carry"
             || act === "plan-escape" || act === "plan-escape-held" || act === "plan-menu"
             || act === "plan-standing") {
-            // The menu entry and its handler, then the menu dismissed as the click does. Each verb opens the smallest
-            // plan it needs: the box verbs only the newest commit (the plan selects it), the carry three rows — the
-            // fold, the oldest to carry it over, and one above. `plan-menu`'s argument names a step, not the commit
-            // the plan opens from.
+            // By the menu's row. Each verb opens the smallest plan it needs: the box verbs only the newest commit (the
+            // plan selects it), the carry three rows — the fold, the oldest to carry it over, and one above.
+            // `plan-menu`'s argument names a step, not the commit the plan opens from.
             const back = act === "rebase-plan" || act === "plan-escape"
                          || act === "plan-escape-held" || act === "plan-menu" ? 3
                        : act === "rebase-plan-run" || act === "plan-fold-carry" ? 2
@@ -40,8 +39,8 @@ AutoActPart {
             const fromOid = arg !== "" && act !== "plan-menu" && act !== "rebase-plan-run" ? driver.autoActOid(arg)
                           : graphModel.oidAt(graphModel.rowOf(worktree.headOid) + back)
             page.openRowMenu(fromOid)
-            page.startRebasePlan(fromOid)
-            commitMenu.close()
+            if (!driver.pressRowOnce(commitRowMenu.rebaseInteractiveItem))
+                return true
             if (act === "plan-loading") {
                 planLoadingTimer.start()
             } else {
@@ -59,9 +58,9 @@ AutoActPart {
             }
         } else if (act === "plan-off-branch") {
             // A commit off the history of HEAD's branch: the menu greys the row that opens a plan on it
-            // (`menu::Why::OffBranch`, said as `row=`), and the plan asked for past the row — as `rebase-plan` asks it
-            // — is turned down by the preview all the same (`PlanRefusal`), the guard behind the grey: no plan comes
-            // back, so the notice barrier finishes the run.
+            // (`menu::Why::OffBranch`, said as `row=`), so the plan is asked for past the row, and turned down by the
+            // preview all the same (`PlanRefusal`), the guard behind the grey: no plan comes back, so the notice
+            // barrier finishes the run.
             //
             // One run covers the three refusal shapes: they share this road and differ only in the heading, which
             // `tst_reportdress.qml` reads; the shapes are pinned by `integrate_integration/plan.rs` and
@@ -595,8 +594,7 @@ AutoActPart {
                     return
                 op.input("opened", () => {
                     page.openRowMenu(op.from)
-                    page.startRebasePlan(op.from)
-                    commitMenu.close()
+                    return driver.pressRowOnce(commitRowMenu.rebaseInteractiveItem)
                 })
                 return
             }
@@ -659,8 +657,7 @@ AutoActPart {
                     return
                 op.input("opened", () => {
                     page.openRowMenu(op.tip)
-                    page.startRebasePlan(op.tip)
-                    commitMenu.close()
+                    return driver.pressRowOnce(commitRowMenu.rebaseInteractiveItem)
                 })
                 return
             }

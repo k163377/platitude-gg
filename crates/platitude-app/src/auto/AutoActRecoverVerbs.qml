@@ -55,9 +55,10 @@ AutoActPart {
     /// the whole answer: `unreadWas=` is what the entry was picked under, `kept=` whether it is still the one picked.
     /// The held git stands inside the read's own timeout (`platitude_core::process::DEFAULT_TIMEOUT`), which would
     /// answer the ask as failed.
-    /// `reread` takes something away above the entry picked once it is on the graph — a tag made and deleted, which
-    /// the log reads in at its top — and frames the list read again: `picked=` is the entry's number as it was picked
-    /// and as the read left it, `kept=` whether it names the same entry.
+    /// `reread` takes something away above the entry picked once it is on the graph — a tag made and deleted, asked of
+    /// the tab past the box and the row that send them (`AutoActRereadVerbs`), which the log reads in at its top — and
+    /// frames the list read again: `picked=` is the entry's number as it was picked and as the read left it, `kept=`
+    /// whether it names the same entry.
     /// `first` goes with a number or `none`, `whole` and `reread` with a number, and none of the three with a look
     /// that presses, rests or sizes after the pick (`restore`, `part:`, `open`, `close`, `floor`, `scroll:`, a
     /// gesture): each of those is a stage of its own, and these wait on the read between the stages.

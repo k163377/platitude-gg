@@ -79,6 +79,10 @@ AutoActPart {
     // the reading is, and so where its delete over there and its pull go, is the remotes' configuration's: those rows
     // wait (`menu::decide`). The move stands as with nothing running: it makes its branch at the commit the row shows,
     // under the name it shows, and the configuration git reads after it decides only the tracking.
+    //
+    // The pop, the merge, the rebase and the deletes over there are asked past the rows that send them: each is the
+    // write the menu stands over, and that its own row takes the press is the claim of the verb that presses it
+    // (`stash-pop-row`, `merge-stops`, `rebase-stops`, `delete-remote-go`).
     PageStage {
         id: menuWaitTimer
         name: "menu_wait"

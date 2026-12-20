@@ -490,15 +490,12 @@ AutoActPart {
                         return
                     }
                     const oid = op.section.oidOfName(op.ref)
-                    // Through the menu — the box's only door on this side, and the one that picks this box over the
+                    // By the menu's row — the box's only door on this side, and the one that picks this box over the
                     // graph's (`RepoPage.refMenuInSidebar`). Both names are the whole ref: only `full` reaches git.
                     page.openRefMenu(op.kind, op.ref, op.ref, oid, "sidebar")
                     if (op.mode === "tag")
-                        page.startTagAt(oid)
-                    else
-                        page.startBranchAt(oid)
-                    // Closed as choosing a row closes it: a menu left standing is drawn over the rows beside the box.
-                    refMenu.close()
+                        refMenu.openSub(refTagCard)
+                    return driver.pressRowOnce(op.mode === "tag" ? refRowMenu.tagHereItem : refRowMenu.branchHereItem)
                 })
                 return
             }

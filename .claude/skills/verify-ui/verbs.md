@@ -117,9 +117,9 @@
 - `delete-remote-tag` / `delete-tag-both`(引数は `<tag>:remote`、`--preset tags`(`delete-tag-both` は `v1.0` だけ)。タグをリモート側だけ / 両方から消し、その名前の読みが変わったことで判定する(規約 §左メニューの所作 の削除の表)— 詳細は `AutoActRefVerbs.qml` の `tagMenuTimer` / `tagGoneTimer`)
 - `tag-menu` / `push-tag`(引数 `<tag>`、`<tag>:drift`、`<tag>:remote`、`<tag>:read`、`tag-menu` だけ `<tag>:drift:tip`。タグの ref メニューの TAG カードを立てる / その push 行を押す — 詳細は `AutoActRefVerbs.qml` の `tagMenuTimer`、判定は `verify/verbs/remote.rs`)
 
-- `delete-branch`(**引数はブランチ名(必須)**。左メニューの ref メニューで素の `--delete` を押し、着地でメニューが閉じるか・拒否で行が `branch -D` に化けるかを見る。着地の判定は `base --preset plan`)— 詳細は `AutoActRefVerbs.qml`
-- `delete-branch-refused`(引数はブランチ名。拒否で化けた行を出したまま止める。`feature/topic-a --allow-write-failure`)— 詳細は `AutoActRefVerbs.qml`
-- `delete-branch-go`(引数はブランチ名。化けた `-D` 行の回数押しまで走らせる。`feature/topic-a --allow-write-failure`)— 詳細は `AutoActRefVerbs.qml`
+- `delete-branch`(**引数はブランチ名(必須)**。左メニューの ref メニューで素の `--delete` を押し、着地でメニューが閉じるか・拒否で行が `branch -D` に化けるかを見る。行が初めから `branch -D` の枝は押さずに FAIL。着地の判定は `base --preset plan`)— 詳細は `AutoActRefVerbs.qml`
+- `delete-branch-refused`(引数はブランチ名。拒否で化けた行を出したまま止める。**`parked --preset deep-parked --allow-write-failure` で撃つ** — グラフが描く枝はカードを開いた時に答えが揃い、断られる枝の行は初めから `branch -D`)— 詳細は `AutoActRefVerbs.qml`
+- `delete-branch-go`(引数はブランチ名。化けた `-D` 行の回数押しまで走らせる。引数と preset は `delete-branch-refused` と同じ)— 詳細は `AutoActRefVerbs.qml`
 - `delete-branch-chip`(**引数はマージ済みブランチ名 — `base --preset plan` で撃つ**。グラフ行の入口から同じ削除を押し、拒否が来ないと分かった時にメニューが消えるかを見る)— 詳細は `AutoActRefVerbs.qml`
 - `delete-blocked-tip`(引数は `[<ブランチ名>][:remote]`・省略で現在ブランチ。押せない削除行のツールチップを強制表示する。登録は `:remote` と `feature/topic-a --preset worktrees`)— 詳細は `AutoActRefVerbs.qml`
 - `menu-highlight`(引数はブランチ名・省略で現在ブランチ。キーボードの道でハイライトを作る = 重ね色のハイライトを絵で見られる唯一の経路)— 詳細は `AutoActRefVerbs.qml`
@@ -135,8 +135,8 @@
 - `worktree-menu` / `worktree-graph` / `worktree-remove` / `worktree-remove-refused` / `worktree-held`(**worktree の WORKTREE カード**(規約 §左メニューの所作 の削除の表 / §メニュー の入れ子)。**引数は worktree のフォルダ名**(`worktree-graph` は `<folder>[:go]`)、土台は `--preset worktrees`。`-menu` / `-graph` はカードを立てて止まり、`-remove` / `-graph <folder>:go` は一覧から消えるまで、`-held` は押下の途中を撮り、`-refused` は `topic --preset carried`(作業を持つ worktree の灰の行と理由を立てて止まる。何も押さない。`topic:hidden` はその worktree を目でグラフから隠してから立てる)。このタブが立つリンクされた worktree は preset では撮れない(`--repo` で撃つ))— 詳細は `AutoActWorktreeVerbs.qml`
 - `worktree-add-menu` / `worktree-box` / `worktree-new` / `worktree-add` / `worktree-new-refused`(**WORKTREE カードの worktree を作る 2 行**(規約 §worktree を作る)。**引数は `<kind>:<ref>[=<名前>][@graph]`**(kind は `branch` / `remote` / `tag` / `worktree` / `commit`)。`-menu` は行を立て、`-box` は箱で止まり、`-new` / `-add` はタブが新しい worktree に立つまで、`-refused` は `--allow-write-failure` が要る。土台は `--preset basic` / `worktrees` / `rebase-conflict` / `worktree-places`)— 詳細は `AutoActWorktreeVerbs.qml`
 - `worktree-rename-box` / `worktree-rename`(**worktree の「間を空けた 2 回目のクリック」= 改名の所作**(規約 §グラフ行のダブルクリック「箱のプレースホルダ」/ §左メニューの所作)。**引数は `<folder>[=<名前>][@graph]`**、土台は `--preset worktrees`。`-box` は箱か、箱が開かない時の知らせで止まり、`worktree-rename` は名前を送って一覧が替わるまで待つ。**このタブが立っている worktree の改名は `worktree-rename-stand`**)— 詳細は `AutoActWorktreeVerbs.qml`
-- `stash-apply-row [told]`(グラフの stash 行を、その行の commit で apply。`told` は新しいファイルを置き場の手元のファイルのために置かなかった報せ(`--preset stash-left-out`)。詳細ペインの帯と行のメニューがページから先で通る同じ道 —— メニューの行が commit を渡す所は tst_commitrowmenu。`--preset stash-over-work --allow-write-failure` は手元の変更の上で conflict する apply が何も書かずに断られる所)— 詳細は `AutoActWipVerbs.qml`
-- `stash-pop-row [kept|refused]`(同じく pop。本題は `--preset stashes`。pop した行がグラフから消え、名前がコミット箱へ戻るまで待つ。`kept` は conflict して stash が残る pop(`--preset stash-conflicts`)、`refused` は手元の変更の上で conflict する pop が何も書かずに断られ、名前も箱へ戻らない所(`--preset stash-over-work --allow-write-failure`))— 詳細は `AutoActWipVerbs.qml`
+- `stash-apply-row [told]`(グラフの stash 行のメニューの `apply` を押す。`told` は新しいファイルを置き場の手元のファイルのために置かなかった報せ(`--preset stash-left-out`)。`--preset stash-over-work --allow-write-failure` は手元の変更の上で conflict する apply が何も書かずに断られる所)— 詳細は `AutoActWipVerbs.qml`
+- `stash-pop-row [kept|refused]`(同じメニューの `pop`。本題は `--preset stashes`。pop した行がグラフから消え、名前がコミット箱へ戻るまで待つ。`kept` は conflict して stash が残る pop(`--preset stash-conflicts`)、`refused` は手元の変更の上で conflict する pop が何も書かずに断られ、名前も箱へ戻らない所(`--preset stash-over-work --allow-write-failure`))— 詳細は `AutoActWipVerbs.qml`
 - `delete-force` / `delete-tag-go` / `delete-stash-go` / `discard-file` / `delete-file`(`delete-force` は UI を通らず `-D` を撃つ。名前にしか無いコミット行がグラフから消える側は `feature/clash --preset clashing`)— 詳細は `AutoActRefVerbs.qml` / `AutoActFileRowVerbs.qml`
 - `discard-staged`(引数はパス。staged の行のメニューを出したまま止まり、行の文言を報告する)— 詳細は `AutoActFileRowVerbs.qml`
 - `discard-file-go` / `delete-file-go` — 詳細は `AutoActFileRowVerbs.qml`
@@ -222,7 +222,7 @@
 - `take-side-ours`
 - `take-side-theirs`(引数はパス。**conflict のある preset が要る**(`--preset conflict-kinds`)。conflict 行のメニューから片側を採り、着地まで待って撮る — 詳細は `AutoActFileRowVerbs.qml` の `runFileRowAct`)
 - `open-mergetool`(引数はパス、**`--preset conflict-kinds` が要る**。同じメニューから外部ツールへ渡す — ツールは run が建てる(`verify/repos.rs` の `seed_merge_tool`)。報告行 `merge_tool` の読み分けは `AutoActFileRowVerbs.qml` の `runFileRowAct`)
-- `merge-branch`(引数はブランチ名(リモート追跡ブランチも可)かタグ名。メニューはその名前を右クリックした時と同じ種類で開く。`<名前>@<commit>` はその名前の行を、その commit に描かれた形で押す —— 押した後に ref が動いた場面で、着地の後に知らせが出る(`@` の後は object 名・`row:<n>`・ブランチ名。`origin/release@release --preset others-behind`)— 詳細は `AutoActHistoryVerbs.qml` の merge / rebase の枝)
+- `merge-branch`(引数はブランチ名(リモート追跡ブランチも可)かタグ名。メニューはその名前を右クリックした時と同じ種類で開く。`<名前>@<commit>` はその名前の行を、その commit に描かれた形で押す —— 押した後に ref が動いた場面で、着地の後に知らせが出る(`@` の後は object 名・`row:<n>`・ブランチ名。`origin/release@row:4 --preset others-behind`)— 詳細は `AutoActHistoryVerbs.qml` の merge / rebase の枝)
 - `merge-stops`(引数はブランチ名。**`--preset clashing` が要る**。同じ 1 押しの**もう 1 つの着地** = 選択は WIP 行へ行き、エラー帯もコマンドログの持ち上げも出ない(規約 §進行中の操作から出る)— 詳細は `AutoActHistoryVerbs.qml` の `mergeStoppedTimer`)
 
 - `merge-commit`(引数なし、**`--preset conflict-staged` 必須**。止まった merge を、箱を空にしたまま commit ボタンで仕上げる — 詳細は `AutoActWipVerbs.qml`、判定は `verify/verbs/sequencer.rs`)
@@ -469,7 +469,7 @@
 
 ## 動詞ごとの読み方・仕込み
 
-**先端に答えが立つ 4 つ(`merge-branch` / `cherry-pick` / `revert-commit` / `pull-go`)は 1 本の報告行を共有する** — `tip_landed follows= onscreen= op= head= selected= row=` で、**合格条件は `follows=` / `onscreen=` に `op=` を足した 3 つ**(`op=merge` / `op=cherry-pick` / `op=revert` / `op=pull`)。選択が新しい先端のコミットへ移り、その行が画面に在ることを言う(規約 §履歴を合流させる)。**merge / cherry-pick は `--preset diverged` の `origin/main`**(`--preset basic` は木が汚れていて `git cherry-pick` が落ちる)。**取り込み済みの merge も先端に着くのが正**(`merge-branch v0.1 --preset basic`)。完了の門と罠は `AutoActHistoryVerbs.qml` の `tipLandedTimer`、判定は `verify/verbs/sequencer.rs`。
+**先端に答えが立つ 4 つ(`merge-branch` / `cherry-pick` / `revert-commit` / `pull-go`)は 1 本の報告行を共有する** — `tip_landed follows= onscreen= op= head= selected= row=` で、**合格条件は `follows=` / `onscreen=` に `op=` を足した 3 つ**(`op=merge` / `op=cherry-pick` / `op=revert` / `op=pull`)。選択が新しい先端のコミットへ移り、その行が画面に在ることを言う(規約 §履歴を合流させる)。**merge / cherry-pick は `--preset diverged` の `origin/main`**(`--preset basic` は木が汚れていて `git cherry-pick` が落ちる)。完了の門と罠は `AutoActHistoryVerbs.qml` の `tipLandedTimer`、判定は `verify/verbs/sequencer.rs`。
 
 **「止まった側」の 4 動詞は 1 本の報告行を共有する** — `cherry-pick-stops` / `revert-stops` / `rebase-stops` / `drop-stops`(merge だけは `merge-stops` = 出口の形が違うので報告行も別)。共有する 1 本は `write_stopped wip= conflicts= notice= log= cont= home= stashes= op= files=` で、**合格条件は `wip=true conflicts=true notice=false log=false cont=true`**(`rebase-stops` / `drop-stops` は `home=repo` まで、`drop-stops` はさらに `stashes=1`)。**preset は「まだ止まっていない木」でなければならない**・**失敗した run の木は捨てる**。各値の意味・待ち・preset は `AutoActHistoryVerbs.qml` の `opStoppedTimer`、判定は `verify/verbs/sequencer.rs`。
 

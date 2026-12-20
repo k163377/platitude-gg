@@ -226,11 +226,12 @@ pub(super) const TABLE: &[Verb] = &[
                 note=not merged",
     },
     // The three deletes of the left row's menu. Each press has to leave the
-    // page: the page drops a delete asked while a write runs
-    // (`RepoPage.deleteRow`), and the run would then wait on a write nobody
-    // made, silent until the watchdog — `delete_row asked=true`, said at the
-    // press. A line said after git's answer holds it too: a press that never
-    // left ends the run before that line comes.
+    // page — the page drops a delete asked while a write runs
+    // (`RepoPage.deleteRow`), and a row that offers `branch -D` already takes
+    // none (`AutoActRefVerbs.pressPlainDelete`) —, or the run would wait on a
+    // write nobody made, silent until the watchdog: `delete_row asked=true`,
+    // said at the press. A line said after git's answer holds it too: a press
+    // that never left ends the run before that line comes.
     //
     // A merged branch's plain delete, judged on the menu going once git
     // took it: the menu stays up for a refusal, so only the answer
@@ -248,8 +249,8 @@ pub(super) const TABLE: &[Verb] = &[
         plain: "delete_row asked=true",
     },
     // git's refusal as the card took it (`forced=`, its `forceDeleteBranch`)
-    // before the `-D` it leaves is pressed through: `feature/topic-a` wears
-    // `-D` from the early check, so nothing else tells a refusal that
+    // before the `-D` it leaves is pressed through: the row wears `-D` from
+    // the early check's answer as well, so nothing else tells a refusal that
     // reached the card from one the `refusedDelete` `RefRowMenu` binds on
     // it dropped.
     Verb {

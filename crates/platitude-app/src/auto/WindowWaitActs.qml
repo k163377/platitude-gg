@@ -176,7 +176,8 @@ Item {
             const tip = page.pageSidebar.remotesModel.oidOfName(op.far)
             return tip !== "" && op.draws(page, tip)
         }
-        /// Presses the write through the product's own door. Answers whether it went in.
+        /// Sends the write: the commit as its button does, the delete past the row that sends it — it is there to be
+        /// out as the tab leaves, and the press is `delete-remote-go`'s. Answers whether it went in.
         function send(op, page) {
             if (op.deletes) {
                 const tip = page.pageSidebar.remotesModel.oidOfName(op.far)

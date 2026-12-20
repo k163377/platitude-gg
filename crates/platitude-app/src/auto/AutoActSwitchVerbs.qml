@@ -703,15 +703,18 @@ AutoActPart {
             switchHeldTimer.input(stage, () => page.openRefMenu("branch", branch, branch,
                                                                 branchesModel.oidOfName(branch)))
         }
-        /// The press on `branch`, kept as `fact` — under the commit what its row in the menu standing says first.
+        /// The press on `branch`, kept as `fact`: the graph's double-click, or under the commit its row in the menu
+        /// standing, what the row says kept first. A row's press has no answer, and one the page turns away is told at
+        /// once (`RepoPage.pressHeld`).
         function pressBranch(fact, branch) {
             const op = switchHeldTimer
             op.input(fact, () => {
-                if (op.busy) {
-                    op.witness(fact + "_live", !refSwitchItem.blocked)
-                    refMenu.dismiss()
+                if (!op.busy) {
+                    op.witness(fact, page.switchToRef("branch", branch) === true)
+                    return
                 }
-                op.witness(fact, page.switchToRef("branch", branch) === true)
+                op.witness(fact + "_live", !refSwitchItem.blocked)
+                op.witness(fact, driver.pressRow(refSwitchItem) && !page.noticeCard.open)
             })
         }
         /// The commit put out, then there and back under it, each by its row raised and its press.
