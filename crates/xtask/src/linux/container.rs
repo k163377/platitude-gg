@@ -495,7 +495,7 @@ const MARKED_FN: &str = "marked() {\n\
 /// What a verb runs as inside the gate's container: the copy's guard,
 /// then the verb, then its leavings. `$1` is the leavings walk
 /// ([`leftovers_script`]) and the rest is the copy and its arguments,
-/// as [`super::launch::watched_from_inside`] takes them.
+/// as `super::launch::watched_from_inside` takes them.
 ///
 /// The step's mark file stands while the verb runs and `live` is touched
 /// at both ends — what [`IDLE_SCRIPT`] reads. The leavings are walked by
@@ -926,6 +926,18 @@ mod tests {
     fn the_idle_ceiling_lets_the_container_leave_and_say_why() {
         let (root, state, _) = a_marked_root("idle");
         leaves(idling(&root, &state, "1"), &root);
+    }
+
+    /// Refused ahead of the engine: every question to it leaves its answer
+    /// in `logs`.
+    #[test]
+    fn a_stop_in_the_container_is_addressed_to_a_mark_and_nothing_else() {
+        let logs = crate::yard::Yard::new("container-stop");
+        for mark in ["", "a b", "$(id)"] {
+            assert!(super::stop_step("any", mark, &logs).is_err(), "{mark:?}");
+            let asked = std::fs::read_dir(&*logs).expect("the logs").count();
+            assert_eq!(asked, 0, "{mark:?} reached the engine");
+        }
     }
 
     /// A gate that stands keeps its container past the ceiling with no
