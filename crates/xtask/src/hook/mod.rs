@@ -92,10 +92,6 @@ pub fn run(args: &[String]) -> Result<(), String> {
         "session-start" => greeting::session_start(&input),
         "pre-compact" => compact::pre_compact(&input),
         "session-end" => session_end(&input),
-        // A session that loaded an older settings.json still names these,
-        // for a tool that no longer exists; `pre-tool` / `post-tool` carry
-        // the chip guard.
-        "pre-chip" | "post-chip" => Ok(()),
         other => Err(format!("unknown hook event: {other:?}")),
     }
 }
