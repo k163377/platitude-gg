@@ -85,6 +85,7 @@ impl RebasePlanModel {
                 self.active = has_rows;
                 self.settle();
                 self.changed();
+                self.ask_refs();
             }
             PlanMsg::Refused { from, refusal } => {
                 let Some(kind) = self.refused(&from, refusal) else {
@@ -113,6 +114,29 @@ impl RebasePlanModel {
                 }
             }
         }
+    }
+
+    /// Behind `refreshRefs`.
+    pub(super) fn refs_moved(&mut self) {
+        self.refs_owed = true;
+        self.ask_refs();
+    }
+
+    fn ask_refs(&mut self) {
+        if let Some(upstream) = self.refs_to_ask() {
+            crate::hub::with_session(self.tab_id, |s| s.check_plan_refs(upstream));
+        }
+    }
+
+    /// The base of the plan standing, given out once for what moved the
+    /// refs; none while no plan stands. While a read is under way the move
+    /// stays owed: the plan it brings has a base of its own.
+    pub(super) fn refs_to_ask(&mut self) -> Option<String> {
+        if !self.active || !self.refs_owed {
+            return None;
+        }
+        self.refs_owed = self.loading;
+        Some(self.onto_oid.clone())
     }
 
     /// What the refs say about the plan, re-asked after they moved

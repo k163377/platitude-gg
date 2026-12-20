@@ -92,6 +92,11 @@ pub struct RebasePlanModel {
     /// of its own (`check_plan_refs`), so no other question can take its
     /// seat.
     pub(super) pushed_count: i32,
+    /// The refs moved and a plan's base was not asked about since: the
+    /// ask waits for the plan a preview under way brings, whether or not
+    /// one stands until then ([`Self::refs_to_ask`]). An ask for a preview
+    /// puts it down — that read sees the refs as they stand.
+    pub(super) refs_owed: bool,
     /// [`Self::is_dirty`] as a property, settled by every mutation — the
     /// run button binds to it, and bindings follow properties only
     /// (app-ui.md).

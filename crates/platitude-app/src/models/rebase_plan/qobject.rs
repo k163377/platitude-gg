@@ -96,6 +96,7 @@ impl RebasePlanModel {
             return;
         }
         self.loading = true;
+        self.refs_owed = false;
         self.asked_from = from.clone();
         self.changed();
         crate::hub::with_session(self.tab_id, |s| s.ask_rebase_plan(from.clone()));
@@ -114,17 +115,15 @@ impl RebasePlanModel {
 
     /// Asks again what the refs say about the open plan, for refs that
     /// moved under it: how many of its rows a remote already has
-    /// (`pushedCount`) and the branch standing on its base (`ontoRef`).
+    /// (`pushedCount`) and the branch standing on its base (`ontoRef`). A
+    /// preview still being read is asked about as its plan stands: it may
+    /// have read the refs before they moved, and its base is not known yet.
     ///
     /// Call it on `NavSectionModel.refsMoved`, not the tick — the read
     /// walks the range, and on the tick it would poll at the status rate.
     #[qslot]
     fn refresh_refs(&mut self) {
-        if !self.active {
-            return;
-        }
-        let upstream = self.onto_oid.clone();
-        crate::hub::with_session(self.tab_id, |s| s.check_plan_refs(upstream.clone()));
+        self.refs_moved();
     }
 
     /// The verb menu on row `row` (`RebasePlanPane`), asked as it opens and
