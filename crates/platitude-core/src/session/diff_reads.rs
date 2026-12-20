@@ -178,7 +178,7 @@ impl RepoSession {
     }
 
     /// The same re-read as a future the caller drives — its completion
-    /// boundary, and the way a test holds one inside its git. Asked when
+    /// boundary, and the way a test holds one on its git. Asked when
     /// called: the order of calls is the order of the asks.
     pub fn refresh_diff_tracked(
         self: &Arc<Self>,

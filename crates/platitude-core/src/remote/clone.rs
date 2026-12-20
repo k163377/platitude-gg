@@ -36,8 +36,8 @@ pub async fn clone(
         .arg(into)
         .timeout(timeout)
         .paced_elsewhere();
-    // Only an existing parent: a missing working directory fails the
-    // spawn before git can say anything.
+    // Only an existing parent: a missing working directory fails the run
+    // before git can say anything.
     let cmd = match into.parent() {
         Some(parent) if crate::repo::folder_stands(parent).await => cmd.cwd(parent),
         _ => cmd,

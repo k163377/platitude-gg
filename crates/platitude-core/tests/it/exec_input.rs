@@ -13,7 +13,7 @@ use platitude_core::{GitError, ReportKind};
 use tokio_util::sync::CancellationToken;
 
 use crate::support::exec::{env, isolated, logged};
-use crate::support::wait::{bounded, poll_once};
+use crate::support::wait::{bounded, carried_to};
 use crate::support::{TestRepo, barrier_hook, info};
 
 /// Past what any stdin pipe the suite runs on holds (1 MiB on Linux, where
@@ -191,8 +191,12 @@ async fn a_cancel_mid_send_ends_the_send_with_the_run() {
     let mut run = Box::pin(commit::commit(
         &exec, &repo_info, &message, options, &cancel,
     ));
-    assert!(poll_once(&mut run).is_pending(), "the send waits on git");
-    assert_eq!(live.count(), 1, "spawned, and sending since the same poll");
+    carried_to(&mut run, exec.slots(), |report| report.running == 1).await;
+    assert_eq!(
+        live.count(),
+        1,
+        "spawned, and sending since the poll that took the slot"
+    );
 
     cancel.cancel();
     let err = bounded("the cancelled commit", run)

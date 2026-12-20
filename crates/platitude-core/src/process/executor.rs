@@ -16,7 +16,7 @@ use super::command::{
 };
 use super::family::Family;
 use super::live::Live;
-use super::slots::{GroupKey, Lead, Pace, Priority, Shared, Slots, WayIn};
+use super::slots::{GroupKey, Lead, Pace, Priority, Shared, Slot, Slots, WayIn};
 use super::trace::Trace;
 use super::trace_sink::TraceSink;
 use crate::error::GitError;
@@ -603,18 +603,11 @@ impl GitExecutor {
             }
         };
 
-        // The token ends the wait as it ends the run: nothing is spawned
-        // for a selection that moved on.
-        let slot = tokio::select! {
-            biased;
-            () = cancel.cancelled() => None,
-            slot = self.slots.acquire(self.priority, cmd.pace) => slot,
-        };
-        let Some(_slot) = slot else {
-            tracing::debug!(command = %described, "git cancelled while waiting for a slot");
-            report(CommandEnd::Cancelled, asked.elapsed(), Duration::ZERO, "");
-            return Err(GitError::Cancelled { command: described });
-        };
+        let _slot = self
+            .place_for(cmd, &described, cancel, &|end, words| {
+                report(end, asked.elapsed(), Duration::ZERO, words);
+            })
+            .await?;
         let budget = match cmd.timeout {
             TimeBudget::Stock => self.stock_timeout,
             TimeBudget::At(timeout) => Some(timeout),
@@ -668,6 +661,44 @@ impl GitExecutor {
                 clocks,
                 &report,
             );
+        }
+    }
+
+    /// The slot `cmd` runs in, its folder asked after ahead of it
+    /// ([`folder_to_run_in`]): one slow to answer keeps no other
+    /// repository's git waiting for a slot. The token ends the wait for
+    /// either as it ends the run: nothing is spawned for a selection that
+    /// moved on. Both ways it ends without a slot are told to `report` here.
+    async fn place_for(
+        &self,
+        cmd: &GitCommand,
+        described: &str,
+        cancel: &CancellationToken,
+        report: &(dyn Fn(CommandEnd, &str) + Sync),
+    ) -> Result<Slot, GitError> {
+        let place: std::io::Result<Option<Slot>> = tokio::select! {
+            biased;
+            () = cancel.cancelled() => Ok(None),
+            place = async {
+                folder_to_run_in(cmd).await?;
+                Ok(self.slots.acquire(self.priority, cmd.pace).await)
+            } => place,
+        };
+        let command = || described.to_string();
+        match place {
+            Ok(Some(slot)) => Ok(slot),
+            Ok(None) => {
+                tracing::debug!(command = %described, "git cancelled while waiting for a slot");
+                report(CommandEnd::Cancelled, "");
+                Err(GitError::Cancelled { command: command() })
+            }
+            Err(source) => {
+                report(CommandEnd::Failed, &source.to_string());
+                Err(GitError::Spawn {
+                    command: command(),
+                    source,
+                })
+            }
         }
     }
 
@@ -941,6 +972,23 @@ impl GitExecutor {
                 Err(GitError::Cancelled { command: described })
             }
         }
+    }
+}
+
+/// Asks after the folder `cmd` is to run in, off the runtime's workers: the
+/// system's own words where git cannot be started there.
+///
+/// On a server that is not answering, starting a process there blocks for as
+/// long as the system lets it, outside git's time limit — the worker it is
+/// started on, and on Windows every other git of the application, std
+/// starting one process at a time. The question blocks a thread of its own.
+async fn folder_to_run_in(cmd: &GitCommand) -> std::io::Result<()> {
+    let Some(folder) = &cmd.cwd else {
+        return Ok(());
+    };
+    match tokio::fs::metadata(folder).await?.is_dir() {
+        true => Ok(()),
+        false => Err(std::io::ErrorKind::NotADirectory.into()),
     }
 }
 

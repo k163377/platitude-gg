@@ -1,7 +1,8 @@
 use std::sync::Mutex;
+use std::task::Poll;
 
 use super::*;
-use crate::process::literal_pathspec;
+use crate::process::{Limits, literal_pathspec};
 
 /// What every invocation carries: a working-tree `diff` refreshes the index
 /// under `.git/index.lock` unless `diff.autoRefreshIndex=false` says not to
@@ -482,6 +483,60 @@ async fn the_observer_hears_about_a_command_that_never_started() {
     assert_eq!(seen[0].1, "git status");
     assert_eq!(seen[0].2, CommandEnd::Failed);
     assert!(!seen[0].3.is_empty(), "the reason is reported");
+}
+
+/// The folder git is to run in is asked after before anything of the run is
+/// taken: the worker goes on, and no slot waits on the answer. The folder is
+/// gone, so the answer ends the run in its row.
+#[test]
+fn the_folder_a_run_stands_in_is_asked_after_off_the_workers_and_the_slots() {
+    let dir = crate::temp::dir();
+    let recorder = Arc::new(Recorder::default());
+    let slots = Arc::new(Slots::new(Limits::of(1)));
+    let executor = GitExecutor::new(crate::process::path_git())
+        .scheduled(Arc::clone(&slots))
+        .observed(
+            Arc::clone(&recorder) as Arc<dyn CommandObserver>,
+            Kept::Asked,
+        );
+    let cmd = GitCommand::new().cwd(dir.path().join("gone")).arg("status");
+    let cancel = CancellationToken::new();
+    let ran = crate::wait::answered_off_the_workers("the run", async {
+        let mut run = Box::pin(executor.run(cmd, &cancel));
+        let asked = crate::wait::poll_once(&mut run);
+        let report = slots.report();
+        assert_eq!((report.running, report.queued_interactive), (0, 0));
+        match asked {
+            Poll::Ready(answer) => answer,
+            Poll::Pending => run.await,
+        }
+    });
+    assert!(matches!(ran, Err(GitError::Spawn { .. })), "{ran:?}");
+    let seen = recorder.seen.lock().unwrap();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].2, CommandEnd::Failed);
+    assert!(!seen[0].3.is_empty(), "the reason is reported");
+}
+
+/// A token fired while the folder is asked after ends the run there: the
+/// thread the question is put to is still held as the run answers, which the
+/// question after it, held too, shows.
+#[test]
+fn a_run_stopped_while_its_folder_is_asked_after_waits_for_no_answer() {
+    let dir = crate::temp::dir();
+    let executor = GitExecutor::new(crate::process::path_git());
+    let cancel = CancellationToken::new();
+    crate::wait::answered_off_the_workers("the thread", async {
+        let cmd = GitCommand::new().cwd(dir.path()).arg("status");
+        let mut run = Box::pin(executor.run(cmd, &cancel));
+        assert!(crate::wait::poll_once(&mut run).is_pending());
+        cancel.cancel();
+        let Poll::Ready(Err(ended)) = crate::wait::poll_once(&mut run) else {
+            panic!("the run waits on its folder");
+        };
+        assert!(ended.is_cancelled(), "{ended:?}");
+        crate::repo::folder_stands(dir.path()).await
+    });
 }
 
 /// The token is asked before the slot, so even a free slot is not taken.

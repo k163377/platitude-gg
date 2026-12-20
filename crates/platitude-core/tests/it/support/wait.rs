@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use std::task::{Context, Poll, Waker};
 use std::time::{Duration, Instant};
 
+use platitude_core::process::{Report, Slots};
 use platitude_core::session::SessionEvent;
 
 /// How long a wait puts up with the session saying nothing; every event
@@ -36,6 +37,21 @@ pub async fn bounded<T>(what: &str, wait: impl Future<Output = T>) -> T {
 pub fn poll_once<F: Future + Unpin>(future: &mut F) -> Poll<F::Output> {
     let mut cx = Context::from_waker(Waker::noop());
     Pin::new(future).poll(&mut cx)
+}
+
+/// Carries `run` to its place in `slots`, where `there` says it stands, and
+/// stops it there. A git asks after the folder it is to run in before it
+/// takes a place, so [`poll_once`] stops a run short of the queue.
+pub async fn carried_to<F: Future + Unpin>(
+    run: &mut F,
+    slots: &Slots,
+    there: impl FnMut(&Report) -> bool,
+) {
+    tokio::select! {
+        biased;
+        _ = run => panic!("the run ended short of its place in the slots"),
+        () = bounded("the run's place in the slots", slots.settled(there)) => {}
+    }
 }
 
 /// What a wait spends while it waits: [`QUIET_BUDGET`] under

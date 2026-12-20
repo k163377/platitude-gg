@@ -126,7 +126,7 @@ async fn a_click_stops_the_git_of_the_read_it_passes() {
     ));
     assert!(
         poll_once(&mut first).is_pending(),
-        "the first read is waiting inside its own git"
+        "the first read is waiting on its own git"
     );
     let clicked = sink.events.lock().unwrap().len();
     session.load_diff_asked(unstaged("src/b.rs"), 0);
@@ -167,7 +167,7 @@ async fn a_re_read_does_not_pass_a_click_made_while_it_read() {
     let mut tick = Box::pin(session.refresh_diff_tracked(unstaged("a.txt")));
     assert!(
         poll_once(&mut tick).is_pending(),
-        "the re-read is waiting inside its own git"
+        "the re-read is waiting on its own git"
     );
     let click = session.read_diff_asked(unstaged("b.txt"), 0);
 
@@ -203,7 +203,7 @@ async fn asks_while_a_re_read_is_out_share_the_one_after_it() {
     let mut lead = Box::pin(session.refresh_diff_tracked(unstaged("f.txt")));
     assert!(
         poll_once(&mut lead).is_pending(),
-        "the first re-read is waiting inside its own git"
+        "the first re-read is waiting on its own git"
     );
     let second = session.refresh_diff_tracked(unstaged("f.txt"));
     let third = session.refresh_diff_tracked(unstaged("f.txt"));
@@ -465,11 +465,11 @@ async fn the_older_of_two_reads_of_one_file_publishes_nothing() {
     diffs_reach(&sink, "notes.txt", 1).await;
     let held = fingerprints_of(&sink, "notes.txt")[0];
 
-    // The older read, polled to where it waits inside its git and left there.
+    // The older read, polled to where it waits on its git and left there.
     let mut older = Box::pin(session.read_diff_asked(target.clone(), 0));
     assert!(
         poll_once(&mut older).is_pending(),
-        "the older read is waiting inside its own git"
+        "the older read is waiting on its own git"
     );
 
     // The stage takes the second hunk, so the file is no longer the one the

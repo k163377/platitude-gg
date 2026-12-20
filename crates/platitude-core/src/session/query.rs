@@ -164,8 +164,8 @@ impl RepoSession {
 
     /// The same read as a future the caller drives — its completion
     /// boundary and the only way to hold one open: it is the pane's newest
-    /// from the moment it is asked for, so a test can stop it inside its
-    /// git and let the next one pass it (core.md §非同期・並行テスト).
+    /// from the moment it is asked for, so a test can stop it on its git
+    /// and let the next one pass it (core.md §非同期・並行テスト).
     pub fn read_diff_asked(
         self: &Arc<Self>,
         target: DiffTarget,

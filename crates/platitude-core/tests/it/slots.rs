@@ -2,15 +2,16 @@
 //! what a token does to a command still waiting, and what two identical
 //! background reads spend.
 //!
-//! Competitors are driven onto the queue by hand (`support::wait::poll_once`)
-//! while a slot the test holds keeps them there (core.md §非同期・並行テスト).
+//! Competitors are driven onto the queue by hand
+//! (`support::wait::carried_to`) while a slot the test holds keeps them
+//! there (core.md §非同期・並行テスト).
 
 use std::sync::Arc;
 
 use crate::support::TestRepo;
 use crate::support::exec::{Log, observed_env};
 use crate::support::session::{opened_with, scenario};
-use crate::support::wait::{bounded, poll_once};
+use crate::support::wait::{bounded, carried_to, poll_once};
 use platitude_core::process::{Limits, Pace, Priority, Slots};
 use platitude_core::session::{Recording, SessionEvent};
 use platitude_core::{CommandEnd, GitCommand, GitExecutor, Kept, Oid};
@@ -56,7 +57,7 @@ async fn an_identical_background_read_shares_the_run_still_queued() {
 
     let mut first = Box::pin(exec.run(status_of(&repo), &cancel));
     let mut second = Box::pin(exec.run(status_of(&repo), &cancel));
-    assert!(poll_once(&mut first).is_pending(), "the first is queued");
+    carried_to(&mut first, &slots, |report| report.queued_background == 1).await;
     assert!(
         poll_once(&mut second).is_pending(),
         "the second follows the first rather than queueing beside it"
@@ -107,8 +108,10 @@ async fn a_read_cancelled_while_it_waits_is_never_spawned() {
 
     let cancel = tokio_util::sync::CancellationToken::new();
     let mut waiting = Box::pin(exec.run(status_of(&repo), &cancel));
-    assert!(poll_once(&mut waiting).is_pending(), "the read is queued");
-    assert_eq!(slots.report().queued_interactive, 1);
+    carried_to(&mut waiting, &slots, |report| {
+        report.queued_interactive == 1
+    })
+    .await;
 
     cancel.cancel();
     let refused = bounded("the cancelled wait", waiting)

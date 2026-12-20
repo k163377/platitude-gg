@@ -138,7 +138,7 @@ async fn a_read_the_reader_has_left_hands_over_nothing() {
     ));
     assert!(
         crate::support::wait::poll_once(&mut first).is_pending(),
-        "the first read is waiting inside its own git"
+        "the first read is waiting on its own git"
     );
     session.load_diff_asked(
         DiffTarget::Unstaged {
