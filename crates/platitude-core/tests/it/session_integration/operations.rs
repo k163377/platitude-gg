@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use crate::support::session::{
-    CaptureSink, PassDoors, TestSession, open_with_doors, opened, poll_landed, write_answer,
-    write_settled,
+    CaptureSink, PassDoors, TestSession, a_parked_pass, open_with_doors, opened, poll_landed,
+    write_answer, write_settled,
 };
 use crate::support::wait::bounded;
 use crate::support::{TestRepo, oid};
@@ -281,16 +281,8 @@ async fn a_write_is_not_settled_until_the_reads_its_listings_asked_for_have_land
     repo.git_in(&spike, &["add", "idea.txt"]);
     repo.git_in(&spike, &["commit", "-m", "spike: try the idea"]);
 
-    // Parks the next off-screen pass on its own task, taking its worker —
-    // hence `worker_threads = 2`.
-    let (parked, at_the_door) = tokio::sync::oneshot::channel();
-    let (release, held) = std::sync::mpsc::channel::<()>();
-    doors.run_inside_next_pass(PassStep::Swapping, move || {
-        parked
-            .send(())
-            .expect("the test is waiting to hear the pass parked");
-        held.recv().expect("the test lets the pass go");
-    });
+    let (park, mut parked) = a_parked_pass();
+    doors.run_inside_next_pass(PassStep::Swapping, park);
 
     // A write that moves nothing the graph draws — `merge.tool`, read
     // again with both listings (`AfterWrite::Snapshots`): the tree and the
@@ -301,9 +293,7 @@ async fn a_write_is_not_settled_until_the_reads_its_listings_asked_for_have_land
         })
         .map(|asked| asked.id)
         .expect("the session is open");
-    bounded("the listing's walk reached the door", at_the_door)
-        .await
-        .expect("the pass reached the door");
+    parked.reached("the listing's walk").await;
     {
         let events = sink.events.lock().unwrap();
         let answered = index_of(
@@ -325,7 +315,7 @@ async fn a_write_is_not_settled_until_the_reads_its_listings_asked_for_have_land
             "not settled while the walk the listing asked for is still out"
         );
     }
-    release.send(()).expect("the pass is waiting");
+    parked.release();
     assert!(
         write_settled(&sink, id).await.is_empty(),
         "settled once the walk landed, with every read landed"
@@ -504,20 +494,13 @@ pub(super) fn taken_over_from_inside(
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_write_waits_for_the_rebuild_that_took_its_own_over() {
     let (_repo, sink, session, doors) = staged_with_doors().await;
-    let (reached, at_the_door) = tokio::sync::oneshot::channel();
-    let (release, held) = std::sync::mpsc::channel::<()>();
+    let (park, mut replacement) = a_parked_pass();
     taken_over_from_inside(
         &doors,
         &session,
         PassStep::Swapping,
         move |doors, session| {
-            // Parks the replacement until the test lets it go.
-            doors.run_inside_next_pass(PassStep::Swapping, move || {
-                reached
-                    .send(())
-                    .expect("the test is waiting for the replacement");
-                held.recv().expect("the test lets the replacement go");
-            });
+            doors.run_inside_next_pass(PassStep::Swapping, park);
             session.refresh_log();
         },
     );
@@ -536,11 +519,9 @@ async fn a_write_waits_for_the_rebuild_that_took_its_own_over() {
         None,
         "git recorded the commit"
     );
-    bounded("the replacement reached the door", at_the_door)
-        .await
-        .expect("the replacement parked");
+    replacement.reached("the replacement").await;
 
-    release.send(()).expect("the replacement is waiting");
+    replacement.release();
     // Both halves are waited for before either is read, so the order
     // below is the order they happened in.
     sink.wait_for("the graph the replacement walked", |evs| {
@@ -589,19 +570,13 @@ async fn a_write_waits_for_the_rebuild_that_took_its_own_over() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_queue_holds_a_write_that_joins_no_burst_until_the_replacement_has_landed() {
     let (_repo, sink, session, doors) = staged_with_doors().await;
-    let (reached, at_the_door) = tokio::sync::oneshot::channel();
-    let (release, held) = std::sync::mpsc::channel::<()>();
+    let (park, mut replacement) = a_parked_pass();
     taken_over_from_inside(
         &doors,
         &session,
         PassStep::Swapping,
         move |doors, session| {
-            doors.run_inside_next_pass(PassStep::Swapping, move || {
-                reached
-                    .send(())
-                    .expect("the test is waiting for the replacement");
-                held.recv().expect("the test lets the replacement go");
-            });
+            doors.run_inside_next_pass(PassStep::Swapping, park);
             session.refresh_log();
         },
     );
@@ -630,11 +605,9 @@ async fn the_queue_holds_a_write_that_joins_no_burst_until_the_replacement_has_l
         None,
         "git recorded the commit"
     );
-    bounded("the replacement reached the door", at_the_door)
-        .await
-        .expect("the replacement parked");
+    replacement.reached("the replacement").await;
 
-    release.send(()).expect("the replacement is waiting");
+    replacement.release();
     assert!(
         write_settled(&sink, id).await.is_empty(),
         "the replacement landed, and that is the commit's answer"

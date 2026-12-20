@@ -178,24 +178,21 @@ impl CaptureSink {
     /// runtime, hence the worker count asserted below.
     /// The sink records before it runs the hook, so a wait over recorded
     /// events sees the event that parked.
+    #[track_caller]
     pub fn hook_once(
         &self,
         when: impl Fn(&SessionEvent) -> bool + Send + 'static,
         run: impl FnOnce() + Send + 'static,
     ) {
         // Asserted where the hook is armed, so the failure has a name.
-        let workers = tokio::runtime::Handle::current().metrics().num_workers();
-        assert!(
-            workers >= 2,
-            "hook_once parks a worker and needs at least 2, got {workers}: declare \
-             #[tokio::test(flavor = \"multi_thread\", worker_threads = 2)]"
-        );
+        assert_a_second_worker();
         *self.hook.lock().unwrap() = Some((Box::new(when), Box::new(run)));
     }
 
     /// [`Self::hook_once`] that parks the delivery of the first event `when`
     /// accepts — `what` names it — and answers the release: a `send` on it
     /// lets the parked reader carry on.
+    #[track_caller]
     pub fn park_once(
         &self,
         what: &'static str,
@@ -766,6 +763,55 @@ pub fn stand_in(
         Some(drawn),
     );
     (sink, TestSession::new(next))
+}
+
+/// The runtime has a worker left for the rest once the test parks one.
+#[track_caller]
+fn assert_a_second_worker() {
+    let workers = tokio::runtime::Handle::current().metrics().num_workers();
+    assert!(
+        workers >= 2,
+        "this parks a worker and needs at least 2, got {workers}: declare \
+         #[tokio::test(flavor = \"multi_thread\", worker_threads = 2)]"
+    );
+}
+
+/// The test's hold on a graph pass that parks ([`a_parked_pass`]).
+pub struct ParkedPass {
+    reached: tokio::sync::oneshot::Receiver<()>,
+    release: std::sync::mpsc::Sender<()>,
+}
+
+impl ParkedPass {
+    /// Ends once the pass stands parked; `which` names it where none comes.
+    pub async fn reached(&mut self, which: &str) {
+        bounded(which, &mut self.reached)
+            .await
+            .unwrap_or_else(|_| panic!("{which}: what parks it is gone, and no pass ran it"));
+    }
+
+    /// Lets the pass go on.
+    pub fn release(self) {
+        self.release.send(()).expect("the pass is waiting");
+    }
+}
+
+/// What parks the graph pass that runs it
+/// ([`PassDoors::run_inside_next_pass`]) until the test releases it, and the
+/// test's hold on that pass. It stands on the pass's own task and takes its
+/// worker, hence `worker_threads = 2`.
+#[track_caller]
+pub fn a_parked_pass() -> (impl FnOnce() + Send + 'static, ParkedPass) {
+    assert_a_second_worker();
+    let (arrived, reached) = tokio::sync::oneshot::channel();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let park = move || {
+        arrived
+            .send(())
+            .expect("the test is waiting to hear the pass parked");
+        held.recv().expect("the test lets the pass go");
+    };
+    (park, ParkedPass { reached, release })
 }
 
 /// The two doors into a graph pass ([`PassHooks`]) that tests drive one

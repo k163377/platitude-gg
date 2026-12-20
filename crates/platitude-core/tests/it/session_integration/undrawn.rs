@@ -11,7 +11,7 @@ use crate::support::TestRepo;
 use crate::support::remote::origin_and_clone;
 use crate::support::screen::passes_ended;
 use crate::support::session::{
-    CaptureSink, TestSession, open_hiding, open_with_doors, poll_landed,
+    CaptureSink, TestSession, a_parked_pass, open_hiding, open_with_doors, poll_landed,
 };
 use crate::support::wait::bounded;
 use crate::support::{oid, replay_rows};
@@ -230,24 +230,18 @@ async fn what_was_marked_by_where_the_remotes_stood_before_is_read_again() {
     }
     settled(&sink, &session).await;
 
-    let (reached, at_the_door) = tokio::sync::oneshot::channel();
-    let (release, held) = std::sync::mpsc::channel::<()>();
+    let (park, mut walk) = a_parked_pass();
     // Behind two passes stopped in a row, the restart's is left to land
     // whatever asks for the next (`asks::TAKEOVER_STREAK`).
     taken_over_from_inside(&doors, &session, PassStep::Swapping, |doors, session| {
         taken_over_from_inside(doors, session, PassStep::Swapping, |doors, session| {
-            doors.run_inside_next_pass(PassStep::Swapping, move || {
-                reached.send(()).expect("the test is waiting for the walk");
-                held.recv().expect("the test lets the walk go");
-            });
+            doors.run_inside_next_pass(PassStep::Swapping, park);
             session.restart_log();
         });
         session.refresh_log();
     });
     session.refresh_log();
-    bounded("the restart's second walk", at_the_door)
-        .await
-        .expect("the walk reached the door");
+    walk.reached("the restart's second walk").await;
 
     let from = sink.events.lock().expect("the events").len();
     r.work
@@ -260,7 +254,7 @@ async fn what_was_marked_by_where_the_remotes_stood_before_is_read_again() {
             .then_some(())
     })
     .await;
-    release.send(()).expect("the walk is waiting");
+    walk.release();
     let polled = bounded("the poll", poll.outcome()).await;
     assert!(polled.landed(), "{polled:?}");
     passes_ended(&session).await;

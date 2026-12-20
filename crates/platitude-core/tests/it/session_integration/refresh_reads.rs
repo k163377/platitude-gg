@@ -11,8 +11,8 @@ use platitude_core::session::{
 use crate::support::TestRepo;
 use crate::support::remote::{far, origin_and_clone};
 use crate::support::session::{
-    CaptureSink, PassDoors, drawn_in, open_by, open_unawaited, open_with_doors, opened,
-    poll_landed, stand_in, write_settled,
+    CaptureSink, PassDoors, a_parked_pass, drawn_in, open_by, open_unawaited, open_with_doors,
+    opened, poll_landed, stand_in, write_settled,
 };
 use crate::support::wait::bounded;
 use platitude_core::session::{NameWrite, RemoteWrite, TreeWrite};
@@ -328,19 +328,11 @@ async fn a_read_for_a_gone_write_waits_for_the_walk_of_the_opening() {
     let made = repo.commit_file_id("b.txt", "2\n", "what the write left");
 
     let doors = Arc::new(PassDoors::default());
-    let (parked, at_the_door) = tokio::sync::oneshot::channel();
-    let (release, held) = std::sync::mpsc::channel::<()>();
-    doors.run_inside_next_pass(PassStep::Swapping, move || {
-        parked
-            .send(())
-            .expect("the test is waiting to hear the pass parked");
-        held.recv().expect("the test lets the pass go");
-    });
+    let (park, mut walk) = a_parked_pass();
+    doors.run_inside_next_pass(PassStep::Swapping, park);
     let (sink, next) = stand_in(&left, &beside, Some(doors));
     next.read_for(7);
-    bounded("the opening's walk reached the door", at_the_door)
-        .await
-        .expect("the pass reached the door");
+    walk.reached("the opening's walk").await;
     // The opening lists no stashes but by its walk, parked ahead of its own
     // reads: the listing is of the read asked for, whose others began with it.
     sink.wait_for("the listings of the read for the write", |evs| {
@@ -351,7 +343,7 @@ async fn a_read_for_a_gone_write_waits_for_the_walk_of_the_opening() {
     })
     .await;
     bounded("its refs and status", next.wait_for_snapshot_reads()).await;
-    release.send(()).expect("the pass is waiting");
+    walk.release();
 
     let ((said, unseen), drawn) = sink
         .wait_for("the first word for the write", |evs| {
