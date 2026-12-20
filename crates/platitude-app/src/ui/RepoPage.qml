@@ -3048,7 +3048,7 @@ FocusScope {
     readonly property string pageStashName: wipPane.stashName
     readonly property var pageCommands: commandsModel
     /// Automation only: `tab-carry` writes into one tab's boxes and reads another's — a two-page question, so the
-    /// window's (`WindowAutoActDriver`).
+    /// window's (`WindowTabActs`).
     readonly property alias pageWip: wipPane
     /// For the settings card's avatar entry, which offers the authors of the repository being looked at.
     readonly property var pageGraph: graphModel

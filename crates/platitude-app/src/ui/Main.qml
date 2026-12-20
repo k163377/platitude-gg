@@ -214,7 +214,7 @@ ApplicationWindow {
     }
     readonly property bool waitRingShown: body.waitRing.ringShown
 
-    // On the window because the harness calls it here (`WindowAutoActDriver`).
+    // On the window because the harness calls it here (`WindowDialogActs`).
     function dismissIdentity() {
         identityGate.dismissIdentity()
     }
