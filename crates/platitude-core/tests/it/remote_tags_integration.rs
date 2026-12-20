@@ -24,7 +24,7 @@ use crate::support::remote::far_tag;
 use crate::support::session::{
     CaptureSink, TestSession, opened, poll_landed, write_answer, write_settled,
 };
-use platitude_core::hiding::{Hiding, TAGS};
+use platitude_core::hiding::Hiding;
 use platitude_core::remote;
 use platitude_core::session::{FarTagWrite, NameWrite, RemoteWrite};
 use platitude_core::session::{
@@ -811,63 +811,6 @@ async fn learning_what_the_remotes_carry_repaints_chips_without_swapping_the_gra
         settled_walks,
         "and not a reason to re-walk the history either (chips {settled_chips} -> {})",
         chips(&sink)
-    );
-    session.close_and_wait().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn with_the_interval_off_nothing_reaches_the_network_unasked() {
-    let (_bare, work, _root, _head) = tag_scenario();
-    let (sink, session) = opened_recording(&work).await;
-    session.set_auto_fetch(None);
-
-    assert!(
-        session.auto_fetch_ticker().is_none(),
-        "with the interval off there is no autonomous source that can ask for tags"
-    );
-    assert_eq!(
-        crate::support::wait::bounded(
-            "the tracked remote-tag refresh",
-            session.refresh_remote_tags_tracked().outcome()
-        )
-        .await,
-        RemoteTagRefreshOutcome::Disabled,
-        "the catch-up path itself causally declines the unasked network read"
-    );
-    // An opening read still in flight can deliver its badge-less listing
-    // after the write, where `snapshot_after_the_fetch` looks.
-    sink.opening_settled(&session).await;
-    session
-        .submit(RemoteWrite::Fetch {
-            remote: Some("origin".into()),
-        })
-        .expect("accepted");
-    assert!(some_tag_has_a_remote(
-        &snapshot_after_the_fetch(&sink).await.tags
-    ));
-    session.close_and_wait().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn tags_out_of_the_walk_are_not_worth_a_round_trip() {
-    let (_bare, work, _root, _head) = tag_scenario();
-    let (_sink, session) = opened_recording(&work).await;
-    session.toggle_hiding(TAGS, []);
-    session.set_auto_fetch(Some(Duration::from_secs(600)));
-
-    assert!(
-        session.auto_fetch_ticker().is_some(),
-        "the interval remains available; its later fetch, rather than an \
-         eager badge read, is what may fill hidden tags in"
-    );
-    assert_eq!(
-        crate::support::wait::bounded(
-            "the tracked remote-tag refresh",
-            session.refresh_remote_tags_tracked().outcome()
-        )
-        .await,
-        RemoteTagRefreshOutcome::Hidden,
-        "the catch-up leaves tags hidden from the graph to the next fetch"
     );
     session.close_and_wait().await;
 }

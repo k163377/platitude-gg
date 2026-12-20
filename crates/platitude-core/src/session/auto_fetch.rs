@@ -465,6 +465,7 @@ impl RepoSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hiding::{Hiding, TAGS};
 
     /// A stopped timer's refusal comes off the stop token alone: nothing
     /// polls a cancelled task on any deadline, and a `tick` waiting on it
@@ -591,6 +592,45 @@ mod tests {
         crate::wait::bounded("the stopped timer's task", timer)
             .await
             .expect("the timer's task ended cleanly");
+    }
+
+    /// A consumer that reads nothing it is told.
+    struct Unheard;
+
+    impl SessionSink for Unheard {
+        fn event(&self, _: SessionEvent) {}
+    }
+
+    /// Off outranks hidden, and both are answered ahead of the slot and of a
+    /// repository: this session's git cannot run and its path is none.
+    #[tokio::test]
+    async fn no_remote_is_asked_for_its_tags_with_fetching_off_or_tags_hidden() {
+        use RemoteTagRefreshOutcome::{Disabled, Hidden};
+        let ten_minutes = std::time::Duration::from_secs(600);
+        for (interval, hidden, answer) in [
+            (None, Hiding::default(), Disabled),
+            (None, Hiding::from_keys([TAGS]), Disabled),
+            (Some(ten_minutes), Hiding::from_keys([TAGS]), Hidden),
+        ] {
+            let session = RepoSession::open(
+                crate::refusing::git().0,
+                tokio::runtime::Handle::current(),
+                crate::refusing::nowhere(),
+                Arc::new(Unheard),
+                None,
+                RuleBook::new(Arc::new(hidden.clone())),
+            );
+            session.set_auto_fetch(interval);
+            let asked = session.refresh_remote_tags_tracked().outcome();
+            assert_eq!(
+                crate::wait::bounded("the answer ahead of any read", asked).await,
+                answer,
+                "{interval:?} {hidden:?}"
+            );
+            crate::wait::bounded("the session's close", session.close_and_wait())
+                .await
+                .expect("nothing was running");
+        }
     }
 
     /// Nothing is taken to learn of the release (`RemoteTagSlot`).
