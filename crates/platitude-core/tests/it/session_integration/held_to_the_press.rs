@@ -15,6 +15,7 @@ use crate::support::{TestRepo, oid};
 use platitude_core::commit::CommitOptions;
 use platitude_core::integrate::StopSeen;
 use platitude_core::report::ReportKind;
+use platitude_core::sequencer::{RebaseStep, TodoAction};
 use platitude_core::session::{
     FarTagWrite, HeadSeen, HistoryWrite, NameWrite, RemoteWrite, SessionEvent, TreeWrite, Write,
 };
@@ -397,10 +398,27 @@ struct Reading {
     refused: ReportKind,
 }
 
+/// The rebase screen's plan over the one commit `tip`, on top of `below`, its
+/// message said again.
+fn plan_saying_again(below: Oid, tip: Oid, head: HeadSeen) -> HistoryWrite {
+    HistoryWrite::RebaseInteractive {
+        upstream: below.to_hex(),
+        steps: vec![RebaseStep {
+            action: TodoAction::Reword,
+            message: Some("said again\n".into()),
+            ..RebaseStep::pick(tip.to_hex(), "its subject")
+        }],
+        options: platitude_core::integrate::RebaseOptions::default(),
+        expect_head: tip,
+        head,
+    }
+}
+
 /// Every write that reads for itself before git, on a [`side_and_a_loose_commit`]
-/// with `topic` on the `loose` commit and one commit more on `main`, so that
-/// `one` is below its tip.
-fn writes_that_read(root: Oid, one: Oid, loose: Oid) -> Vec<Reading> {
+/// with `topic` on the `loose` commit and one commit more on `main`, `two`, so
+/// that `one` is below its tip. The plan's are first: it is made of the commits
+/// there are, and the ones after it land more.
+fn writes_that_read(root: Oid, one: Oid, two: Oid, loose: Oid) -> Vec<Reading> {
     use platitude_core::branch::ResetMode;
     use platitude_core::integrate::{MergeOptions, Pressed, RebaseOptions};
     const LANDS: &[&str] = &["commit", "-q", "--allow-empty", "-m", "from a terminal"];
@@ -437,6 +455,7 @@ fn writes_that_read(root: Oid, one: Oid, loose: Oid) -> Vec<Reading> {
             head,
         })
     };
+    let plan = move |head| plan_saying_again(one, two, head).into();
     let amend = |head| commit_of("reworded", true, head).into();
     let squash = move |head| HistoryWrite::Squash { oid: one, head }.into();
     let drop = move |head| HistoryWrite::Drop { oid: one, head }.into();
@@ -463,6 +482,8 @@ fn writes_that_read(root: Oid, one: Oid, loose: Oid) -> Vec<Reading> {
         refused: ReportKind::HeadLeft,
     };
     vec![
+        leaves("rebase", Box::new(plan), "HEAD^{commit}"),
+        leaves("rebase", Box::new(plan), "stash push"),
         lands("reset", Box::new(reset(ResetMode::Hard)), "write-tree"),
         lands("reset", Box::new(reset(ResetMode::Soft)), "HEAD^{commit}"),
         lands("amend", Box::new(amend), "HEAD^{commit}"),
@@ -494,9 +515,9 @@ async fn head_is_weighed_after_everything_the_write_reads_for_itself() {
     let (mut repo, root, loose) = side_and_a_loose_commit();
     repo.git(&["branch", "topic", &loose.to_hex()]);
     let one = oid(&repo.git(&["rev-parse", "HEAD"]));
-    repo.commit_file("c.txt", "2\n", "two");
+    let two = oid(&repo.commit_file_id("c.txt", "2\n", "two"));
     let (sink, session) = opened(&repo).await;
-    for read in writes_that_read(root, one, loose) {
+    for read in writes_that_read(root, one, two, loose) {
         let Reading {
             word,
             press,
@@ -599,6 +620,7 @@ async fn each_write_held_to_head_says_what_it_was_asked() {
     use platitude_core::branch::ResetMode;
     use platitude_core::integrate::{MergeOptions, Pressed, RebaseOptions};
 
+    crate::support::session::install_todo_editor();
     let mut repo = TestRepo::init();
     let tip = oid(&repo.commit_file_id("a.txt", "0\n", "root"));
     let (sink, session) = opened(&repo).await;
@@ -626,6 +648,7 @@ async fn each_write_held_to_head_says_what_it_was_asked() {
             .into(),
             "rebase",
         ),
+        (plan_saying_again(tip, tip, head()).into(), "rebase"),
         (
             HistoryWrite::CherryPick {
                 oid: tip,

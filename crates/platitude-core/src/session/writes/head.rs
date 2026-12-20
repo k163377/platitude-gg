@@ -162,16 +162,18 @@ pub(in crate::session) struct AsPressed<'a> {
 }
 
 impl AsPressed<'_> {
-    /// [`head_stands`] on the branch, then [`none_stands`].
+    /// [`head_stands`] on the branch, then [`none_stands`]. Answers where it
+    /// read HEAD.
     pub(in crate::session) async fn stands(
         &self,
         exec: &GitExecutor,
         repo: &RepoInfo,
         cancel: &CancellationToken,
-    ) -> Result<(), GitError> {
+    ) -> Result<crate::refs::HeadState, GitError> {
         let asked = self.asked;
-        head_stands(exec, repo, self.seen, Holds::Branch, asked, cancel).await?;
-        none_stands(exec, repo, asked.press(), cancel).await
+        let now = head_stands(exec, repo, self.seen, Holds::Branch, asked, cancel).await?;
+        none_stands(exec, repo, asked.press(), cancel).await?;
+        Ok(now)
     }
 }
 

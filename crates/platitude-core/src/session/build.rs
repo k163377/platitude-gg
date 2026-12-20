@@ -15,10 +15,9 @@ pub(super) struct Replay<'a> {
     options: integrate::RebaseOptions,
     /// The tip `steps` was written against ([`Replay::tip_still_stands`]).
     expect_head: Oid,
-    /// The branch a one-commit edit was pressed on, which the tip alone does
-    /// not tell from another standing there too; `None` for the rebase
-    /// screen's plan, pinned to the tip alone.
-    pressed: Option<AsPressed<'a>>,
+    /// The branch the press was made on, which the tip alone does not tell
+    /// from another standing there too.
+    pressed: AsPressed<'a>,
     /// The todo-editor binary.
     helper: PathBuf,
 }
@@ -30,7 +29,7 @@ impl Replay<'_> {
         steps: &'a [sequencer::RebaseStep],
         options: integrate::RebaseOptions,
         expect_head: Oid,
-        pressed: Option<AsPressed<'a>>,
+        pressed: AsPressed<'a>,
     ) -> Result<Replay<'a>, GitError> {
         let helper = sequencer::helper_path().map_err(|source| GitError::Io {
             command: "git rebase --interactive".to_string(),
@@ -57,10 +56,8 @@ impl Replay<'_> {
             over_work,
             ..self.options.clone()
         };
-        if let Some(pressed) = &self.pressed {
-            pressed.stands(executor, repo, cancel).await?;
-        }
-        self.tip_still_stands(executor, repo, cancel).await?;
+        let now = self.pressed.stands(executor, repo, cancel).await?;
+        self.tip_still_stands(&now)?;
         sequencer::rebase_interactive(
             executor,
             repo,
@@ -73,10 +70,10 @@ impl Replay<'_> {
         .await
     }
 
-    /// Refuses the replay when HEAD is no longer the commit the todo was
-    /// written for: a commit that landed since is not in the plan, and a
-    /// rebase silently drops what the todo leaves out. Nothing has run, so
-    /// this refusal names no command (`report::rewrite_tip_moved`).
+    /// Refuses the replay when HEAD, as read `now`, is no longer the commit
+    /// the todo was written for: a commit that landed since is not in the
+    /// plan, and a rebase silently drops what the todo leaves out. Nothing has
+    /// run, so this refusal names no command (`report::rewrite_tip_moved`).
     ///
     /// Inside the replay, so before each spawn: the carry runs it twice,
     /// with a `detect` and a stash between, and a check before the first
@@ -86,14 +83,8 @@ impl Replay<'_> {
     /// ([`sequencer::apply_plan`]), and one that lands while git replays by
     /// the replay's end ([`sequencer::rebase_interactive`]); this one
     /// spares the stash round.
-    async fn tip_still_stands(
-        &self,
-        executor: &GitExecutor,
-        repo: &RepoInfo,
-        cancel: &CancellationToken,
-    ) -> Result<(), GitError> {
-        let head = commit::head_oid(executor, &repo.workdir, cancel).await?;
-        if head == self.expect_head {
+    fn tip_still_stands(&self, now: &crate::refs::HeadState) -> Result<(), GitError> {
+        if now.oid == Some(self.expect_head) {
             return Ok(());
         }
         Err(report::rewrite_tip_moved())
@@ -145,8 +136,8 @@ impl Rewrite<'_> {
 
 /// Replays a one-commit edit plan through `git rebase --interactive`, on the
 /// branch it was `pressed` on and pinned to `EditPlan::tip`
-/// ([`Replay::tip_still_stands`]): the rows the todo is made of already end
-/// at HEAD, so the pin costs no spawn.
+/// ([`Replay::tip_still_stands`]), the commit the rows its todo is made of
+/// end at.
 pub(super) async fn run_plan(
     executor: &GitExecutor,
     repo: &RepoInfo,
@@ -155,7 +146,7 @@ pub(super) async fn run_plan(
     cancel: &CancellationToken,
 ) -> Result<Landed, GitError> {
     let (upstream, steps) = (&plan.upstream, &plan.steps);
-    let replay = Replay::of(upstream, steps, plan.options(), plan.tip, Some(pressed))?;
+    let replay = Replay::of(upstream, steps, plan.options(), plan.tip, pressed)?;
     rewrite_carrying(executor, repo, &Rewrite::Replay(&replay), cancel).await
 }
 

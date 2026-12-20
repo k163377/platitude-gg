@@ -4,7 +4,7 @@
 //! put away meanwhile takes the answer with it for good.
 
 use platitude_core::sequencer::RebaseStep;
-use platitude_core::session::HistoryWrite;
+use platitude_core::session::{HeadSeen, HistoryWrite};
 
 use super::RebasePlanModel;
 
@@ -17,15 +17,22 @@ pub(super) struct Accepted {
 /// What an accepted press gives.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Answer {
-    /// The todo as it stood at the press, and the base and tip that pin it.
-    Run {
-        upstream: String,
-        steps: Vec<RebaseStep>,
-        expect: platitude_core::Oid,
-        root: bool,
-    },
+    Run(Run),
     /// The draft put away.
     Discard,
+}
+
+/// A run of the plan, as it stood at the press.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Run {
+    pub(super) upstream: String,
+    pub(super) steps: Vec<RebaseStep>,
+    /// The tip the steps were composed against.
+    pub(super) expect: platitude_core::Oid,
+    pub(super) root: bool,
+    /// Where the tab's worktree drew HEAD (`hub::drawn_tree`): the branch the
+    /// press rewrites.
+    pub(super) head: HeadSeen,
 }
 
 impl RebasePlanModel {
@@ -39,15 +46,10 @@ impl RebasePlanModel {
             return 0;
         }
         let answer = if run {
-            let (true, Some(expect)) = (self.dirty, self.expect_head) else {
+            let (true, Some(run)) = (self.dirty, self.run_as_it_stands()) else {
                 return 0;
             };
-            Answer::Run {
-                upstream: self.onto_oid.clone(),
-                steps: self.todo_steps(),
-                expect,
-                root: self.root,
-            }
+            Answer::Run(run)
         } else {
             Answer::Discard
         };
@@ -82,26 +84,32 @@ impl RebasePlanModel {
         self.locked = false;
     }
 
-    /// Hands the todo to the session as one queued write pinned to the tip
-    /// it was composed against (`HistoryWrite::RebaseInteractive`). Answers
-    /// whether the session took it; out from here for every door and menu
-    /// of the tab (`hub::ask`).
-    pub(super) fn queue_run(
-        &self,
-        upstream: String,
-        steps: Vec<RebaseStep>,
-        expect: platitude_core::Oid,
-        root: bool,
-    ) -> bool {
+    /// The run a press of the button takes as the plan stands; `None` with no
+    /// tip to pin it.
+    pub(super) fn run_as_it_stands(&self) -> Option<Run> {
+        Some(Run {
+            upstream: self.onto_oid.clone(),
+            steps: self.todo_steps(),
+            expect: self.expect_head?,
+            root: self.root,
+            head: crate::hub::drawn_tree(self.tab_id).head_seen(),
+        })
+    }
+
+    /// Hands the run to the session as one queued write
+    /// (`HistoryWrite::RebaseInteractive`). Answers whether the session took
+    /// it; out from here for every door and menu of the tab (`hub::ask`).
+    pub(super) fn queue_run(&self, run: Run) -> bool {
         let options = platitude_core::integrate::RebaseOptions {
-            root,
+            root: run.root,
             ..Default::default()
         };
         let write = HistoryWrite::RebaseInteractive {
-            upstream,
-            steps,
+            upstream: run.upstream,
+            steps: run.steps,
             options,
-            expect_head: expect,
+            expect_head: run.expect,
+            head: run.head,
         };
         let gate = crate::hub::Gate::Door(platitude_core::doors::Door::Plan);
         crate::hub::ask_pressed(self.tab_id, gate, write, crate::ops::Asked::PlanRun).is_some()

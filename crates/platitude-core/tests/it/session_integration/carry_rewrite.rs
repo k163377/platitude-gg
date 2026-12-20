@@ -580,10 +580,14 @@ async fn a_commit_landing_inside_the_carry_is_refused_rather_than_dropped() {
     let (sink, session) = opened(&repo).await;
     let release = sink.park_once("the carry", reached_the_stash);
     session
-        .submit(
-            HistoryWrite::RebaseInteractive { upstream: base, steps: vec![RebaseStep::pick(head.clone(), "the plan's only step")], options: platitude_core::integrate::RebaseOptions::default(), expect_head: // The tip the plan was composed against: sound when it was pressed.
-        oid(&head) },
-        )
+        .submit(HistoryWrite::RebaseInteractive {
+            upstream: base,
+            steps: vec![RebaseStep::pick(head.clone(), "the plan's only step")],
+            options: platitude_core::integrate::RebaseOptions::default(),
+            // The tip the plan was composed against: sound when it was pressed.
+            expect_head: oid(&head),
+            head: repo.head_seen(),
+        })
         .expect("accepted");
     // The sink records before running the hook, so the delivery holding
     // the write answers this.
@@ -631,10 +635,10 @@ async fn a_commit_landing_inside_the_carry_is_refused_rather_than_dropped() {
     session.close_and_wait().await;
 }
 
-/// The tip check in front of the spawn, as the one-commit edits reach it.
+/// The look at HEAD in front of the spawn, as the one-commit edits reach it.
 fn reached_the_tip_check(event: &SessionEvent) -> bool {
-    matches!(event, SessionEvent::CommandStarted { display, .. }
-        if display.starts_with("git rev-parse --verify HEAD"))
+    matches!(event, SessionEvent::CommandStarted { display, operation: Some(_), .. }
+        if display == "git rev-parse --verify -q HEAD")
 }
 
 /// What the write of `kind` reported, or `None` — the half of the answer

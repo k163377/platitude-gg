@@ -2,7 +2,9 @@
 //! (`answer.rs`): the content fixed at the press, given once to its own
 //! ticket, and gone for good with a plan put away.
 
-use super::super::answer::Answer;
+use platitude_core::session::HeadSeen;
+
+use super::super::answer::{Answer, Run};
 use super::super::{PlanStepItem, RebasePlanModel};
 
 fn step(oid: &str, action: &str) -> PlanStepItem {
@@ -55,14 +57,41 @@ fn a_run_is_taken_as_the_plan_stood_at_the_press() {
 
     assert_eq!(
         model.take_accepted(ticket),
-        Some(Answer::Run {
+        Some(Answer::Run(Run {
             upstream: "base".to_string(),
             steps: pressed,
             expect: tip(),
             root: false,
-        })
+            head: HeadSeen::on("", None),
+        }))
     );
     assert!(!model.locked);
+}
+
+/// What runs is held to the branch the press saw, as the tab's worktree had
+/// drawn it, wherever HEAD is drawn by the time the answer is given.
+#[test]
+fn a_run_is_held_to_the_branch_its_press_saw() {
+    let tab_id = crate::hub::testkit::installed_tab();
+    let drawn_on = |branch: &str| {
+        let tree = platitude_core::offers::TreeStanding {
+            branch: branch.to_string(),
+            head_oid: tip().to_hex(),
+            ..Default::default()
+        };
+        crate::hub::tree_drawn(tab_id, tree, platitude_core::remote::HeadPush::NoBranch);
+    };
+    let mut model = RebasePlanModel {
+        tab_id,
+        ..standing()
+    };
+    drawn_on("main");
+    let ticket = model.accept(true);
+    drawn_on("other");
+    let Some(Answer::Run(run)) = model.take_accepted(ticket) else {
+        panic!("the press took a run");
+    };
+    assert_eq!(run.head, HeadSeen::on("main", Some(tip())));
 }
 
 /// A plan with no tip to pin takes no run: one taken would be given to

@@ -20,6 +20,8 @@ Item {
 
     /// The plan whose run this fires.
     required property var plan
+    /// The branch HEAD is on, whose history the run rewrites (`WorktreeModel.branch`).
+    required property string branch
     /// The rewrite warning's count for the plan's own range (`RepoPage.planPushed`).
     required property int pushedCount
     /// Whether anything besides this branch still reaches the tip — with the drops, what decides the hold.
@@ -68,6 +70,9 @@ Item {
         frameColor: runButton.armedPresses > 0 || bar.pushedCount > 0 ? Theme.warning : Theme.accent
         tone: runButton.armedPresses > 0 ? Theme.warning : Theme.textPrimary
         holdPresses: bar.holds ? Metrics.holdPressesWarned : 0
+        // The tip moving puts the plan away (`RebasePlanModel.noteStanding`); another branch on that same commit leaves
+        // it up, and the run rewrites that one.
+        premise: bar.branch
         // Not over an answer already taken (a held `Discard`, or this run's own): the plan is locked behind it.
         enabled: bar.refusedWhy === "" && !bar.plan.locked
         // Said by the button's own tip, which a greyed button still raises under the hand (`HoverToolButton`). Words

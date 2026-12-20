@@ -24,12 +24,11 @@ use crate::report::StopPress;
 pub enum HistoryWrite {
     /// `git merge` of the row pressed, carrying uncommitted work across where
     /// git would write over it (`build::integrate_carrying`). Into the
-    /// branch `head` saw, or not at all ([`HeadSeen`]) — as the row's
-    /// replays and picks below; a plan's run holds to the tip it was
-    /// composed on instead (`ReportKind::RewriteTipMoved`). Of the row's
-    /// commit, whatever its ref did since — by the ref's name while it
-    /// stands there, by the commit's id once it has left —, told once it
-    /// landed where the two part (`merge_target`, `PageRead::MergedRow`).
+    /// branch `head` saw, or not at all ([`HeadSeen`]) — as the rewrites and
+    /// picks below. Of the row's commit, whatever its ref did since — by the
+    /// ref's name while it stands there, by the commit's id once it has
+    /// left —, told once it landed where the two part (`merge_target`,
+    /// `PageRead::MergedRow`).
     ///
     /// Offered with no operation standing, as a rewrite, a pick and a revert
     /// are, so one that stands by its turn refuses each of them
@@ -53,22 +52,25 @@ pub enum HistoryWrite {
     ///
     /// `expect_head` is the tip the plan was composed against (pinned when
     /// the plan opens). A tip moved since — a terminal, another session —
-    /// is refused with nothing touched, or the todo would silently drop
-    /// whatever landed. It travels with the plan because the carry spawns
-    /// the replay twice and both check it (`Replay::tip_still_stands`).
+    /// is refused with nothing touched (`ReportKind::RewriteTipMoved`), or the
+    /// todo would silently drop whatever landed. `head` is where the press of
+    /// the run saw HEAD, held to as a merge holds to its own: another branch
+    /// on that same commit is not the one pressed on. Both travel with the
+    /// plan because the carry spawns the replay twice and both are asked each
+    /// time (`Replay::run`).
     ///
-    /// **A standing operation is refused too**, before anything is spawned.
-    /// A merge / cherry-pick / revert stopped from a terminal leaves HEAD
-    /// where it was, so the tip check passes, and the replay would destroy
-    /// it: git refuses the rebase in the words the carry reads as a dirty
-    /// tree, and the stash that follows takes `MERGE_HEAD` with it
-    /// (`session_integration::standing_op`). The set is the badge's
-    /// (`opText != ""`), bisect included — wider than the carry's own guard.
+    /// **A standing operation is refused ahead of both**
+    /// (`ReportKind::RewriteWhileStanding`): a rebase stopped here has taken
+    /// HEAD off the branch, and the rebase is what has to be said. The set is
+    /// the badge's (`opText != ""`), bisect included — wider than what each
+    /// replay asks again right before git, as a merge does
+    /// (`stop::none_stands`, told as `ReportKind::WhileStanding`).
     RebaseInteractive {
         upstream: String,
         steps: Vec<sequencer::RebaseStep>,
         options: integrate::RebaseOptions,
         expect_head: Oid,
+        head: HeadSeen,
     },
     /// Folds one commit into its parent.
     Squash { oid: Oid, head: HeadSeen },
@@ -144,7 +146,8 @@ impl HistoryWrite {
                 steps,
                 options,
                 expect_head,
-            } => rebase_interactive(session, upstream, steps, options, expect_head),
+                head,
+            } => rebase_interactive(session, upstream, steps, options, expect_head, head),
             Self::Squash { oid, head } => replaying(
                 OperationKind::Squash,
                 task(move |exec, repo, cancel| async move {
@@ -364,17 +367,24 @@ fn rebase_interactive(
     steps: Vec<sequencer::RebaseStep>,
     options: integrate::RebaseOptions,
     expect_head: Oid,
+    seen: HeadSeen,
 ) -> Planned {
     replaying(
         OperationKind::Rebase,
         task(move |exec, repo, cancel| async move {
             let before = session.tips_before(&exec, &repo, &cancel).await?;
             let head = session.moving_off(&exec, &repo, &head()).await?;
+            // Not the replay's own look, which comes behind where HEAD is
+            // (`HistoryWrite::RebaseInteractive`).
             let state = opstate::detect_in(&exec, &repo, &cancel).await?;
             if state.any() {
                 return Err(report::rewrite_while_standing(standing_name(&state)));
             }
-            let replay = Replay::of(&upstream, &steps, options, expect_head, None)?;
+            let pressed = AsPressed {
+                seen: &seen,
+                asked: Asked::Rebase,
+            };
+            let replay = Replay::of(&upstream, &steps, options, expect_head, pressed)?;
             let Landed { landing, rest } =
                 rewrite_carrying(&exec, &repo, &Rewrite::Replay(&replay), &cancel).await?;
             session.note_landing(landing);

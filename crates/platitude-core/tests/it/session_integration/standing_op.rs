@@ -90,15 +90,14 @@ async fn a_plan_run_under_a_standing_merge_is_refused_before_anything_is_spawned
 
     let (sink, session) = opened(&repo).await;
     session
-        .submit(
-            HistoryWrite::RebaseInteractive { upstream: base, steps: vec![RebaseStep {
-            action: TodoAction::Pick,
-            oid: head.clone(),
-            subject: "main change".into(),
-            message: None,
-        }], options: platitude_core::integrate::RebaseOptions::default(), expect_head: // The very tip the plan was composed against.
-        oid(&head) },
-        )
+        .submit(HistoryWrite::RebaseInteractive {
+            upstream: base,
+            steps: vec![RebaseStep::pick(head.clone(), "main change")],
+            options: platitude_core::integrate::RebaseOptions::default(),
+            // The very tip the plan was composed against.
+            expect_head: oid(&head),
+            head: repo.head_seen(),
+        })
         .expect("accepted");
     let refusal = write_result(&sink, OperationKind::Rebase)
         .await
@@ -136,6 +135,40 @@ async fn a_plan_run_under_a_standing_merge_is_refused_before_anything_is_spawned
     session.close_and_wait().await;
 }
 
+/// A rebase stopped since the press has taken HEAD off the branch it was made
+/// on, and the rebase is what the refusal says: the one the reader has to
+/// finish, where the branch comes back with it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plan_run_under_a_rebase_stopped_since_says_the_rebase() {
+    install_todo_editor();
+    let mut repo = diverged();
+    let head = repo.git(&["rev-parse", "HEAD"]);
+    let run = HistoryWrite::RebaseInteractive {
+        upstream: repo.git(&["rev-parse", "HEAD~1"]),
+        steps: vec![RebaseStep::pick(head.clone(), "main change")],
+        options: platitude_core::integrate::RebaseOptions::default(),
+        expect_head: oid(&head),
+        head: repo.head_seen(),
+    };
+    let (sink, session) = opened(&repo).await;
+    repo.git_expect_failure(&["rebase", "side"]);
+    let stopped_on = repo.git(&["rev-parse", "HEAD"]);
+
+    session.submit(run).expect("accepted");
+    assert_eq!(
+        report_kind(&sink, OperationKind::Rebase).await,
+        Some((
+            platitude_core::report::ReportKind::RewriteWhileStanding,
+            "rebase".to_string()
+        ))
+    );
+    assert_eq!(wrote_anything(&sink), Vec::<String>::new());
+    assert!(repo.path.join(".git/rebase-merge").exists());
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), stopped_on);
+    assert_eq!(repo.git(&["rev-parse", "main"]), head);
+    session.close_and_wait().await;
+}
+
 /// What stands is asked behind everything the plan's run reads for itself: a
 /// merge begun while it reads and settled to what HEAD has leaves git nothing
 /// to turn the rebase down over.
@@ -155,6 +188,7 @@ async fn a_plan_run_is_refused_under_a_merge_begun_while_it_reads() {
         }],
         options: platitude_core::integrate::RebaseOptions::default(),
         expect_head: oid(&head),
+        head: repo.head_seen(),
     };
     let (sink, session) = opened(&repo).await;
     let repo = Arc::new(Mutex::new(repo));

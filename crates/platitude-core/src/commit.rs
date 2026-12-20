@@ -657,22 +657,6 @@ pub async fn amend_would_empty(
     }
 }
 
-/// The commit HEAD points at.
-pub async fn head_oid(
-    executor: &GitExecutor,
-    workdir: &Path,
-    cancel: &CancellationToken,
-) -> Result<Oid, GitError> {
-    let cmd = GitCommand::new()
-        .cwd(workdir)
-        .args(["rev-parse", "--verify", "HEAD"]);
-    let out = executor.run(cmd, cancel).await?;
-    Oid::from_hex(out.stdout_utf8().trim().as_bytes()).map_err(|_| GitError::UnexpectedOutput {
-        command: "git rev-parse --verify HEAD".to_string(),
-        message: out.stdout_utf8().trim().to_string(),
-    })
-}
-
 /// Whether `tip` (`HEAD`, or a branch's full ref) can reach `oid` — the
 /// commit is the tip itself or something it was built on: a push of that
 /// tip then fast-forwards a remote branch standing on `oid`.

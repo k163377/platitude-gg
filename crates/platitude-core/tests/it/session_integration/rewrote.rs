@@ -63,6 +63,7 @@ async fn a_plan_says_what_each_commit_it_laid_again_became() {
             ],
             options: RebaseOptions::default(),
             expect_head: oid(&dropped),
+            head: repo.head_seen(),
         })
         .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Rebase).await, None);

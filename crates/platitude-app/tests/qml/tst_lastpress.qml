@@ -116,6 +116,7 @@ Item {
         y: 450
         width: 300
         plan: plan
+        branch: "main"
         pushedCount: 0
         tipHeldElsewhere: false
         busy: false
@@ -202,6 +203,7 @@ Item {
             plan.locked = false
             plan.accepts = 0
             plan.ran = []
+            runBar.branch = "main"
             draft.taken = false
             draft.locked = false
             draft.accepts = 0
@@ -390,6 +392,18 @@ Item {
             compare(plan.ran, [["drop A", "pick B"]], "as it stood at the press")
             tc.outlastTheFloor()
             compare(plan.ran.length, 1, "and once")
+        }
+
+        /// HEAD gone to another branch between the presses: those made so far were for the first one, and drop.
+        function test_a_held_runs_presses_are_for_the_branch_they_were_made_on() {
+            tc.pressRun(Metrics.holdPressesWarned - 1)
+            runBar.branch = "other"
+            tc.pressRun(1)
+            compare(plan.accepts, 0, "the press counts as the first for the branch HEAD is on now")
+            tc.pressRun(Metrics.holdPressesWarned - 1)
+            compare(plan.accepts, 1)
+            tryVerify(() => plan.ran.length === 1)
+            tc.outlastTheFloor()
         }
 
         /// The plan put away on the floor (the tip moved, the tab left its worktree) takes the answer with it; the

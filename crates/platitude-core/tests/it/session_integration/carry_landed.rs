@@ -613,6 +613,7 @@ async fn a_plan_that_left_work_in_the_stash_records_its_landing() {
                 ],
                 options: RebaseOptions::default(),
                 expect_head: oid(&last),
+                head: repo.head_seen(),
             }
         } else {
             HistoryWrite::Drop {

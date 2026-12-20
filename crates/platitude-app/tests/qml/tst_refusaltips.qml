@@ -31,6 +31,7 @@ Item {
         id: runBar
         width: 300
         plan: plan
+        branch: "main"
         pushedCount: 0
         tipHeldElsewhere: false
         busy: false
