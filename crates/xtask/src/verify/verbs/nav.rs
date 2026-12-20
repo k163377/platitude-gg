@@ -209,9 +209,9 @@ pub(super) const TABLE: &[Verb] = &[
         )],
         plain: "delete_early asked=true",
     },
-    // The same menu over a branch whose tip no drawn row holds, so
-    // `from=git` is claimed: `--preset deep-parked` forks `parked` below the
-    // window's cut, which sends the question to `merge-base`
+    // The same menu over a branch whose tip is past the commits read for the
+    // graph, so `from=git` is claimed: `--preset deep-parked` forks `parked`
+    // below the window's cut, which sends the question to `merge-base`
     // (`GraphModel::branch_delete_merged` empty →
     // `RepoSession::check_branch_delete`). `merged=no` is the half nothing
     // else reaches — git's answer is compared as a string in one place

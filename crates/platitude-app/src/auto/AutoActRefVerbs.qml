@@ -257,10 +257,10 @@ Item {
             driver.reportAtCompletion(() => "menu_highlight index=" + refMenu.currentIndex)
         } else if (act === "delete-branch-early" || act === "delete-branch-early-far") {
             // The early answer dresses the delete row before any click; the menu goes up from the sampler
-            // (`earlyDeleteTimer`). `-far` differs only in the repository: its branch's tip is outside the drawn rows
-            // (`--preset deep-parked`), so git answers every time, where the plain one takes whichever road the refs'
-            // timing hands it; its picture is the plain one's, so the line alone judges it. An unmerged branch
-            // (`feature/topic-a`) answers `code=branch -D presses=3 note=not merged`, a merged one keeps
+            // (`earlyDeleteTimer`). `-far` differs only in the repository: its branch's tip is past the commits read
+            // for the graph (`--preset deep-parked`), so git answers every time, where the plain one takes whichever
+            // road the refs' timing hands it; its picture is the plain one's, so the line alone judges it. An unmerged
+            // branch (`feature/topic-a`) answers `code=branch -D presses=3 note=not merged`, a merged one keeps
             // `--delete` with `presses=2` (the plain two). The current branch has no delete row, so it ends on the
             // unasked line and fails — its table is `delete-blocked-tip`'s and `chip-menu-current`'s.
             earlyDeleteTimer.start()

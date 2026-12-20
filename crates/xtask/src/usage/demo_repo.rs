@@ -292,9 +292,10 @@ pub(super) const PRESETS: &str = "  demo-repo <preset> [--at <dir>]
                   and the only one where it is detached (graph-head-below)
         deep-parked
                   deep, with `parked` forked below the window's cut and
-                  left there: the only branch whose tip the drawn rows
-                  cannot answer for, so its delete row's early answer can
-                  only come from git (delete-branch-early-far)
+                  left there: the only branch whose tip the commits read
+                  for the graph cannot answer for, so its delete row's
+                  early answer can only come from git
+                  (delete-branch-early-far)
         perf      deep with a changed file on top: the perf scenario's diff
         perf-sequence
                   deep with two revisions of a coloured file on top: the
