@@ -18,8 +18,10 @@ TextField {
     /// `textSecondary` is too dark for a focus frame, and a stash is no ref.
     property color focusTone: Theme.borderFocus
     /// The width at which what is typed stands without scrolling, insets included — for a layout that gives this box
-    /// the room it needs (`PublishForm`).
-    readonly property real wantedWidth: slim.contentWidth + slim.leftPadding + slim.rightPadding
+    /// the room it needs (`PublishForm`, `FindBar`). The words' width is taken up to a whole pixel, as
+    /// `AppCombo.wantedWidth` takes its own: a layout hands out whole pixels, and a box handed the fraction less
+    /// would scroll its head off by it.
+    readonly property real wantedWidth: Math.ceil(slim.contentWidth) + slim.leftPadding + slim.rightPadding
     /// The kind of name the box takes, as a mark at its left edge that is no part of what is typed
     /// (`AppCombo.leadMark`, デザイン規約 §ref の種別「名前の印」). Empty for none.
     property string leadMark: ""

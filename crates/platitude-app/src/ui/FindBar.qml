@@ -127,12 +127,10 @@ Rectangle {
         readonly property real margins: findRow.anchors.leftMargin + findRow.anchors.rightMargin
         readonly property real minWidth: findRow.fieldMinWidth + findRow.fixedWidth
         readonly property real wantedWidth:
-            Math.max(findRow.fieldMinWidth, field.contentWidth + field.leftPadding + field.rightPadding)
-            + findRow.fixedWidth
+            Math.max(findRow.fieldMinWidth, field.wantedWidth) + findRow.fixedWidth
         // Everything right of the box. The count's place is held with nothing typed and at no match alike, so crossing
         // either edge does not move the box's left edge — the card hangs from the right.
-        readonly property real fixedWidth:
-            widest.implicitWidth + findRow.spacing + closeButton.implicitWidth + findRow.spacing
+        readonly property real fixedWidth: count.place + findRow.spacing + closeButton.implicitWidth + findRow.spacing
 
         // The box at rest (デザイン規約 §レイアウト初期値), here its floor: the query grows it from there.
         readonly property real fieldMinWidth: Math.min(Metrics.findBoxW, findBar.placeWidth * Metrics.findBoxShare)
@@ -161,8 +159,10 @@ Rectangle {
             text: findBar.searching ? qsTr("%1 / %2").arg(findBar.atMatch).arg(findBar.matches) : ""
             color: Theme.textSecondary
             font.pixelSize: Theme.fontSm
-            // Held at its widest (`loaded`) and right-aligned, so the numbers grow away from the box.
-            Layout.preferredWidth: widest.implicitWidth
+            // Held at its widest (`loaded`) and right-aligned, so the numbers grow away from the box. Taken up to a
+            // whole pixel: the row lays its parts at whole pixels, and a fraction here would be taken off the box.
+            readonly property real place: Math.ceil(widest.implicitWidth)
+            Layout.preferredWidth: count.place
             horizontalAlignment: Text.AlignRight
             PlainTextLabel {
                 id: widest
