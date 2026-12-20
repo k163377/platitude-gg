@@ -15,14 +15,14 @@ pub(super) const ENTRIES: &str = "  land [<branch>]
       reference-transaction hook checks the stamp on the way. History
       stays linear and a landed seat stands at main's tip. Refuses a
       branch checked out nowhere, a dirty seat, a seat that holds main, a
-      seat that is not the head of the line of landings (`land line`
-      below), and — before anything moves, and again just before main does
-      — a seat that put runs on the board after the user's latest message
-      (the one the session's permit records): what went up after the ask
-      is UI the user has not approved, so the landing takes them off and
-      leaves the permit waiting for the user's next message, and the
-      session asks for that approval and lands on the next /land. Reads
-      the permit again before the rebase and just before main moves: a
+      permit no longer open, a seat that is not the head of the line of
+      landings (`land line` below; the permit is asked ahead of it), and —
+      before anything moves, and again just before main does — a seat that
+      put runs on the board after the user's latest message (the one the
+      session's permit records): what went up after the ask is UI the user
+      has not approved, so the landing takes them off and leaves the
+      permit waiting for the user's next message, and the session asks for
+      that approval and lands on the next /land. Reads the permit again before the rebase and just before main moves: a
       landing run in the background outlives the user's next message,
       which closes the permit, so the landing stops there with nothing
       moved. A landing that stops once it has taken its turn — a rebase
@@ -32,7 +32,9 @@ pub(super) const ENTRIES: &str = "  land [<branch>]
       so does a branch with nothing to land, whose /land ends there with
       the permit unspent. A refusal ahead of the turn (a dirty seat, a
       branch checked out nowhere, a seat behind the head) is the session's
-      to put right and land again.
+      to put right and land again, but for a permit no longer open and a
+      seat the line has no place for: those wait for the user's next
+      /land.
       A landing that moved a version the shipped build is made from (Qt's
       pin, the toolchain, a crate the app's binary resolves) tags main
       before and after it (deps/<date>/before, …/after) and pushes the
@@ -60,9 +62,10 @@ pub(super) const ENTRIES: &str = "  land [<branch>]
       The line of landings and this session's place in it. The prompt hook
       puts a seat in the line when the user's message is /land
       (`.permits/<session>.line` beside the permit) and takes it out on
-      any other message; a seat stands in the line while its permit is
-      open, it has not left, and no other conversation's claim is on its
-      seat (its own is known by session id or by the desktop app's
+      any other message; the place of a landing that moved main goes at
+      the next reading of the line. A seat stands in the line while its
+      permit is open, it has not left, and no other conversation's claim is
+      on its seat (its own is known by session id or by the desktop app's
       session; a seat nobody claims contradicts nothing). A conversation
       that goes on under a new session id (an interrupted prompt edited,
       /clear) takes its old id's place away at its first message and closes
