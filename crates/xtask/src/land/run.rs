@@ -295,8 +295,10 @@ fn through(
 /// stops short of main, so that the session takes it in and lands again,
 /// and the seat stays in the line where that `/land` put it: at its place
 /// when the seat stood there as it was said, at the end after any other
-/// message (`line::enter`). A session with no permit on record — a hand
-/// run — is not asked.
+/// message (`line::enter`). A message the conversation took under another
+/// session id ends this landing whatever it asks for: the permit it opens
+/// is that id's. A session with no permit on record — a hand run — is not
+/// asked.
 fn still_the_ask(
     here: &str,
     me: &Identity,
@@ -311,10 +313,20 @@ fn still_the_ask(
     let Some(asked) = crate::hook::permit::asked(here, &me.session) else {
         return Ok(());
     };
+    if asked.moved_on() {
+        return Err(format!(
+            "the conversation went on under another session id with {} — this landing ran on an \
+             earlier message and moves nothing. The permit is that id's: if the user's latest \
+             message is {}, land again.",
+            asked.said(),
+            crate::hook::permit::COMMAND
+        ));
+    }
     if !crate::hook::permit::is_open(here, &me.session) {
         return Err(format!(
             "the permit is no longer open, so this landing moves nothing: the user's latest \
-             message is {}, and main moves once on their own {} — their next {} lands the branch",
+             message in this session is {}, and main moves once on their own {} — their next {} \
+             lands the branch",
             asked.said(),
             crate::hook::permit::COMMAND,
             crate::hook::permit::COMMAND
@@ -789,6 +801,7 @@ mod tests {
         assert!(still_the_ask(&repo, &me("s"), began.as_ref()).is_ok());
         for (standing, message) in [
             ("closed\t2", "見た"),
+            ("moved\t2", "続き"),
             ("spent\t1", "/land"),
             ("waiting\t1", "/land"),
         ] {

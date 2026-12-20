@@ -1,7 +1,7 @@
 //! The landing permit: main moves on the user's own `/land`, once.
 //!
 //! Read off UserPromptSubmit and kept per session beside the primary
-//! checkout's `.git`. The rules — open / waiting / spent / closed, and why
+//! checkout's `.git`. The rules — what opens it and what ends it, and why
 //! only the typed command opens it — are in
 //! internal-docs/反映前テストの機械化.md §land の許可; which prompts are
 //! the user's own is `the_users_words`. UserPromptSubmit is handed the
@@ -68,6 +68,13 @@ enum Standing {
     Spent,
     /// The latest message did not ask.
     Closed,
+    /// The conversation went on under another session id (an interrupted
+    /// prompt edited, `/clear`), whose prompt hook reads its messages from
+    /// there: the first one closed this permit, whatever it asked for, and
+    /// is the one kept here ([`move_on`]). What was said after it stands on
+    /// that id's permit alone, so the message here is not to be called the
+    /// user's latest.
+    Moved,
 }
 
 /// The permit as the file remembers it.
@@ -218,13 +225,38 @@ pub(crate) fn open_at(permit: &Path) -> bool {
     load(permit).is_some_and(|permit| permit.standing == Standing::Open)
 }
 
+/// The line of landings, as the message recorded at `to` ends the place an
+/// earlier session id of its conversation had: that id's permit, at `from`,
+/// answers no landing from here on.
+pub(crate) fn move_on(from: &Path, to: &Path) {
+    let (asked_at, excerpt) = load(to).map_or_else(
+        || (now(), String::new()),
+        |permit| (permit.asked_at, permit.excerpt),
+    );
+    store(
+        from,
+        &Permit {
+            standing: Standing::Moved,
+            asked_at,
+            excerpt,
+        },
+    );
+}
+
+/// Whether the conversation of the permit at `permit` went on under another
+/// session id (`land::hold`).
+pub(crate) fn moved_on(permit: &Path) -> bool {
+    load(permit).is_some_and(|permit| permit.standing == Standing::Moved)
+}
+
 /// The user's latest message as the permit recorded it: when it was read,
-/// its opening words, and whether a landing already waits on it.
+/// its opening words, and what became of the permit since. On a permit
+/// moved on, the message it was moved by ([`Standing::Moved`]).
 pub(crate) struct Asked {
     /// Seconds since the epoch.
     at: u64,
     excerpt: String,
-    waiting: bool,
+    standing: Standing,
 }
 
 impl Asked {
@@ -241,7 +273,13 @@ impl Asked {
     /// Whether a landing found pictures put up after this message: only
     /// the user's next message answers that.
     pub(crate) fn waits(&self) -> bool {
-        self.waiting
+        self.standing == Standing::Waiting
+    }
+
+    /// Whether the message was said under another session id the
+    /// conversation went on under: the permit is that id's.
+    pub(crate) fn moved_on(&self) -> bool {
+        self.standing == Standing::Moved
     }
 
     /// Whether `other` is this same message, read again — not one the
@@ -258,7 +296,7 @@ pub(crate) fn asked(dir: &str, session: &str) -> Option<Asked> {
     Some(Asked {
         at: permit.asked_at,
         excerpt: permit.excerpt,
-        waiting: permit.standing == Standing::Waiting,
+        standing: permit.standing,
     })
 }
 
@@ -282,7 +320,7 @@ pub(crate) fn wait_for_approval(dir: &str, session: &str) {
 /// even with HEAD on main — the gate's standing is the committed tip.
 pub(super) fn unmet(input: &str) -> Option<String> {
     let permit = load(&permit_path(input)?)?;
-    if permit.standing == Standing::Closed {
+    if matches!(permit.standing, Standing::Closed | Standing::Moved) {
         return None;
     }
     let cwd = string_field(input, "cwd")?;
@@ -313,7 +351,7 @@ pub(super) fn unmet(input: &str) -> Option<String> {
             ago(permit.asked_at)
         ),
         Standing::Spent => format!("permit: work remains after the landing: {remaining} in {cwd}."),
-        Standing::Closed => return None,
+        Standing::Closed | Standing::Moved => return None,
     })
 }
 
@@ -452,6 +490,18 @@ fn refusal(what: &str, permit: Option<&Permit>) -> String {
              {report}; when the user types {COMMAND}, the same command goes through.",
             ago(*asked_at)
         ),
+        Some(Permit {
+            standing: Standing::Moved,
+            asked_at,
+            excerpt,
+        }) => format!(
+            "{what} would move main, and main moves only on the user's latest message being \
+             {COMMAND}. This conversation went on under another session id with 「{excerpt}」 \
+             ({}), and that closed this id's permit: whether their latest message is {COMMAND} \
+             stands on that id's. {report}; when the user types {COMMAND} here, the same command \
+             goes through.",
+            ago(*asked_at)
+        ),
         _ => format!(
             "{what} would move main, and main moves only on the user's own {COMMAND} — the \
              land skill, typed by the user and read off their message by the prompt hook \
@@ -530,6 +580,7 @@ fn parse(line: &str) -> Option<Permit> {
         "waiting" => Standing::Waiting,
         "spent" => Standing::Spent,
         "closed" => Standing::Closed,
+        "moved" => Standing::Moved,
         _ => return None,
     };
     let asked_at = fields.next()?.parse().ok()?;
@@ -553,6 +604,7 @@ fn try_store(path: &Path, permit: &Permit) -> std::io::Result<()> {
         Standing::Waiting => "waiting",
         Standing::Spent => "spent",
         Standing::Closed => "closed",
+        Standing::Moved => "moved",
     };
     let line = format!("{word}{SEP}{}{SEP}{}\n", permit.asked_at, permit.excerpt);
     write_whole(path, &line)
@@ -774,13 +826,16 @@ mod tests {
             text.contains("/land") && text.contains("「起動」"),
             "{text}"
         );
-        let spent = Permit {
-            standing: Standing::Spent,
-            ..closed
-        };
-        let again = refusal("`cargo xtask land`", Some(&spent));
-        assert!(again.contains("「起動」"), "{again}");
-        assert_ne!(again, text, "a spent permit reads as a closed one");
+        for standing in [Standing::Spent, Standing::Moved] {
+            let other = Permit {
+                standing,
+                asked_at: 0,
+                excerpt: "起動".into(),
+            };
+            let again = refusal("`cargo xtask land`", Some(&other));
+            assert!(again.contains("「起動」"), "{again}");
+            assert_ne!(again, text, "{standing:?} reads as a closed one");
+        }
         let unasked = refusal("`cargo xtask land`", None);
         assert!(
             unasked.contains("/land") && !unasked.contains('「'),

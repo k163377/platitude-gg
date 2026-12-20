@@ -65,14 +65,15 @@ pub(super) const ENTRIES: &str = "  land [<branch>]
       seat (its own is known by session id or by the desktop app's
       session; a seat nobody claims contradicts nothing). A conversation
       that goes on under a new session id (an interrupted prompt edited,
-      /clear) takes its old id's place away at its first message, and
-      `seat release` ends the place with the claim. Oldest /land first, to
-      the millisecond, never overtaken: the head lands, the next prepares,
-      and the rest wait. For the next, it says what the head's landing
-      changes among the rule and design documents — a stop (CLAUDE.md, the
-      land / review-points / verify-ui / gate SKILL.md: prepare nothing),
-      paths to read under .claude/ and internal-docs/, or that the diff
-      could not be read — as the land skill's stages go.
+      /clear) takes its old id's place away at its first message and closes
+      that id's permit, and `seat release` ends the place with the claim.
+      Oldest /land first, to the millisecond, never overtaken: the head
+      lands, the next prepares, and the rest wait. For the next, it says
+      what the head's landing changes among the rule and design documents —
+      a stop (CLAUDE.md, the land / review-points / verify-ui / gate
+      SKILL.md: prepare nothing), paths to read under .claude/ and
+      internal-docs/, or that the diff could not be read — as the land
+      skill's stages go.
 
   land wait next
   land wait head

@@ -532,17 +532,11 @@ impl Drop for Turn {
     }
 }
 
-/// The user says more while the landing runs in the background, as a
-/// `/land` with more to it: the landing stops short of main, the seat keeps
-/// its place, and the next landing takes it in.
-#[test]
-fn a_landing_stops_short_of_main_on_a_land_said_after_it_began() {
-    let sb = Sandbox::new("permit-said-more");
-    sb.write_refs(&sb.seat, 37);
-    sb.commit_all(&sb.seat, "feat(core): thirty-seven", &[]);
-    let before = sb.main_sha();
-    says(&sb, "/land");
-    let turn = Turn::taken(&sb);
+/// The landing of `SESSION`'s seat, with `extra` in its environment, that
+/// stands waiting for its turn while `meanwhile` happens; answers (success,
+/// output).
+fn landing_while(sb: &Sandbox, extra: &[(&str, &str)], meanwhile: impl FnOnce()) -> (bool, String) {
+    let turn = Turn::taken(sb);
     let mut command = Command::new(XTASK);
     command
         .args(["land", "worktree-a", "--dir"])
@@ -553,7 +547,8 @@ fn a_landing_stops_short_of_main_on_a_land_said_after_it_began() {
     sb.env(&mut command);
     command
         .env("CLAUDE_CODE_SESSION_ID", SESSION)
-        .env_remove("CLAUDE_PID");
+        .env_remove("CLAUDE_PID")
+        .envs(extra.iter().copied());
     let landing = command.spawn().expect("spawn the landing");
     crate::wait::until(
         "the landing waiting for its turn",
@@ -566,7 +561,7 @@ fn a_landing_stops_short_of_main_on_a_land_said_after_it_began() {
         |standing| standing.contains("— land worktree-a"),
     );
 
-    says(&sb, "/land 同名だが別概念の物を消さないこと");
+    meanwhile();
     turn.let_go();
     let output = landing.wait_with_output().expect("the landing");
     let text = format!(
@@ -574,11 +569,55 @@ fn a_landing_stops_short_of_main_on_a_land_said_after_it_began() {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(!output.status.success(), "{text}");
+    (output.status.success(), text)
+}
+
+/// The user says more while the landing runs in the background, as a
+/// `/land` with more to it: the landing stops short of main, the seat keeps
+/// its place, and the next landing takes it in.
+#[test]
+fn a_landing_stops_short_of_main_on_a_land_said_after_it_began() {
+    let sb = Sandbox::new("permit-said-more");
+    sb.write_refs(&sb.seat, 37);
+    sb.commit_all(&sb.seat, "feat(core): thirty-seven", &[]);
+    let before = sb.main_sha();
+    says(&sb, "/land");
+    let (ok, text) = landing_while(&sb, &[], || {
+        says(&sb, "/land 同名だが別概念の物を消さないこと");
+    });
+    assert!(!ok, "{text}");
     assert!(text.contains("同名だが別概念"), "{text}");
     assert_eq!(sb.main_sha(), before, "{text}");
 
     let (ok, text) = sb.land_as("worktree-a", SESSION);
     assert!(ok, "{text}");
     assert_eq!(sb.main_sha(), sb.head(&sb.seat));
+}
+
+/// The conversation goes on under another session id while its landing runs
+/// in the background: the user's message there is the next one, as under
+/// the same id, and main stays.
+#[test]
+fn a_landing_stops_short_of_main_once_the_conversation_speaks_under_another_id() {
+    let sb = Sandbox::new("permit-moved");
+    sb.write_refs(&sb.seat, 38);
+    sb.commit_all(&sb.seat, "feat(core): thirty-eight", &[]);
+    let before = sb.main_sha();
+    let conversation = [("CLAUDE_CODE_HOST_SESSION_ID", "local_1")];
+    let says_as = |session: &str, text: &str| {
+        sb.hook_with(
+            "prompt-submit",
+            &format!(
+                "{{\"session_id\":\"{session}\",\"cwd\":\"{}\",\
+                 \"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"{text}\"}}",
+                forward(&sb.seat)
+            ),
+            &conversation,
+        );
+    };
+    says_as(SESSION, "/land");
+    let (ok, text) = landing_while(&sb, &conversation, || says_as("gate-permit-later", "見た"));
+    assert!(!ok, "{text}");
+    assert!(text.contains("「見た」"), "{text}");
+    assert_eq!(sb.main_sha(), before, "{text}");
 }

@@ -21,11 +21,11 @@
 //! a notice that arrives while a turn runs joins it at the next result,
 //! and one that arrives after the turn's last starts another. It ends by
 //! itself when a newer hold of the session writes the file, when the
-//! Claude process it holds turns for is gone, and when the session's
-//! entry is gone while its permit stays open — the conversation went on
-//! under another session id (`/clear`), whose calls end no hold of this
-//! one's. A SessionEnd ends nothing: the machine's sleep sends it to
-//! every open conversation, and each goes on at the wake.
+//! Claude process it holds turns for is gone, and when the permit says the
+//! conversation went on under another session id (`/clear` —
+//! `permit::moved_on`), whose calls end no hold of this one's. A
+//! SessionEnd ends nothing: the machine's sleep sends it to every open
+//! conversation, and each goes on at the wake.
 //!
 //! Standing is read off the session's two files — the permit open, the
 //! entry there and not left — since the line's own reading asks git and
@@ -51,8 +51,8 @@ const KIND: &str = "hold";
 /// waits on that look.
 const LOOK: Duration = crate::wait::LOOK_AGAIN;
 
-/// How many looks between asks after the Claude process and the session's
-/// entry: the ask after a process starts one (`tasklist`, `ps`).
+/// How many looks between asks after the Claude process and the permit: the
+/// ask after a process starts one (`tasklist`, `ps`).
 const ASK_EVERY: u32 = 50;
 
 /// The name the Claude process runs under, compared with what stands at
@@ -222,7 +222,7 @@ fn hold(
         looks = looks.wrapping_add(1);
         // waits(paced): a look at the hold's file every `LOOK` — the call
         // that ends the hold waits on this look; the Claude process and the
-        // session's entry are asked after every `ASK_EVERY` of them
+        // permit are asked after every `ASK_EVERY` of them
         std::thread::sleep(LOOK);
     }
 }
@@ -263,13 +263,9 @@ fn stands(primary: &Path, session: &str) -> bool {
         .is_some_and(|permit| permit::open_at(&permit) && super::line::written_beside(&permit))
 }
 
-/// Whether the session's entry is gone while its permit stands open: the
-/// first message of the conversation under its next session id took the
-/// entry away (`line::enter` / `line::clear`), and the user's own next
-/// message under this id would have closed the permit.
+/// Whether the conversation of `session` went on under another session id.
 fn moved_on(primary: &Path, session: &str) -> bool {
-    permit::kept_file_in(primary, session, "land")
-        .is_some_and(|permit| permit::open_at(&permit) && !super::line::entry_beside(&permit))
+    permit::kept_file_in(primary, session, "land").is_some_and(|permit| permit::moved_on(&permit))
 }
 
 /// The pid a hold's file names.
@@ -511,7 +507,11 @@ mod tests {
         let (yard, root, permit, _gone) = standing();
         let primary = crate::tree::primary_root(&root).unwrap();
         let file = permit::kept_file_in(&primary, SESSION, KIND).unwrap();
-        crate::land::line::clear(&permit, None);
+        let app = Some("app-session");
+        crate::land::line::enter(&permit, &root, app, 1_000, false);
+        let later = permit::kept_file_in(&primary, "hold-test-later", "land").unwrap();
+        std::fs::write(&later, "closed\t2\t見た\n").unwrap();
+        crate::land::line::clear(&later, app);
         let said = holding(&primary, &file, std::process::id());
         let (why, _slot) = crate::wait::heard("the hold", "its end", &said);
         assert!(why.contains("session id"), "{why}");

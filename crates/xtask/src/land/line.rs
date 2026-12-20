@@ -133,7 +133,9 @@ pub(crate) fn clear(permit: &Path, host: Option<&str>) {
 /// The entries of the same desktop-app session under other session ids
 /// — the conversation went on under a new id (an interrupted prompt
 /// edited, `/clear`) and the old id's prompt hook never runs again — are
-/// taken away by the id that speaks now.
+/// taken away by the id that speaks now, each with its permit moved on
+/// (`permit::move_on`): a landing of the old id still running reads it
+/// before it moves main.
 fn retire_earlier_ids(permits: &Path, permit: &Path, host: Option<&str>) {
     let Some(host) = host.filter(|host| !host.is_empty()) else {
         return;
@@ -141,6 +143,7 @@ fn retire_earlier_ids(permits: &Path, permit: &Path, host: Option<&str>) {
     let mine = beside(permit);
     for (_, path, entry) in entries(permits) {
         if entry.host == host && path != mine {
+            crate::hook::permit::move_on(&path.with_extension("land"), permit);
             let _gone = std::fs::remove_file(path);
         }
     }
@@ -202,11 +205,6 @@ pub(crate) fn written_beside(permit: &Path) -> bool {
     load(&beside(permit)).is_some_and(|entry| entry.left.is_empty())
 }
 
-/// Whether an entry is beside `permit` at all, left or not.
-pub(crate) fn entry_beside(permit: &Path) -> bool {
-    beside(permit).is_file()
-}
-
 /// Where a session's entry stands, as the Stop hook tells it; None when
 /// the session has none.
 pub(crate) fn standing_for(dir: &str, session: &str) -> Option<String> {
@@ -233,8 +231,12 @@ pub(crate) fn standing_for(dir: &str, session: &str) -> Option<String> {
 /// is refused, and one that left is sent back to the user.
 pub(crate) fn must_be_head(dir: &str, me: &Identity) -> Result<(), String> {
     let Some(entry) = file(dir, &me.session).and_then(|path| load(&path)) else {
-        // No session, a permit from before the line, or a session the hook
-        // never saw.
+        // No session, one whose message the prompt hook never saw, or one
+        // whose entry is gone — taken by a later message, by a message under
+        // another session id of the conversation, or by a reading after main
+        // moved on it. An entry goes only with its permit no longer open, so
+        // what stops that landing is the permit (`land::run`'s
+        // `still_the_ask`), not the line.
         return Ok(());
     };
     if !entry.left.is_empty() {
@@ -1085,6 +1087,12 @@ mod tests {
         super::clear(&later, Some("h1"));
         assert!(!Path::new(&repo).join(".permits/s1.line").exists());
         assert_eq!(super::read(&repo).expect("line").places.len(), 0);
+        let earlier = crate::hook::permit::asked(&repo, "s1").expect("permit");
+        assert!(earlier.moved_on() && earlier.said().contains("見た"));
+        // What the new id hears after that is on its own permit alone.
+        asked(&repo, "s1-later", "open", &seat_b, Some("h1"), 500_000);
+        let earlier = crate::hook::permit::asked(&repo, "s1").expect("permit");
+        assert!(earlier.moved_on() && earlier.said().contains("見た"));
         // And a /land under the new id takes a place of its own, at the end.
         asked(&repo, "s1", "open", &seat_b, Some("h1"), 100_000);
         asked(&repo, "s1-later", "open", &seat_b, Some("h1"), 200_000);
