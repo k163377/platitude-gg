@@ -146,3 +146,65 @@ impl Planned {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::integrate::StopSeen;
+
+    /// What a write names is settled as it is planned, ahead of any git. A pull
+    /// only fast-forwards and a commit only moves HEAD, so the operation read
+    /// while either runs is none of its own; a stash of everything and an
+    /// unstage of everything take one away, and a pick has its own standing.
+    #[tokio::test]
+    async fn a_write_names_the_operation_only_where_one_comes_or_goes_with_it() {
+        let head = HeadSeen::on("main", None);
+        let stop = StopSeen::default();
+        let each: [(Write, bool); 5] = [
+            (RemoteWrite::Pull { head: head.clone() }.into(), false),
+            (
+                TreeWrite::Commit {
+                    message: "more".into(),
+                    options: CommitOptions::default(),
+                    head: head.clone(),
+                    stop: stop.clone(),
+                }
+                .into(),
+                false,
+            ),
+            (TreeWrite::UnstageAll { stop: stop.clone() }.into(), true),
+            (
+                StashWrite::Push {
+                    message: String::new(),
+                    options: stash::PushOptions::default(),
+                    paths: Vec::new(),
+                    stop,
+                }
+                .into(),
+                true,
+            ),
+            (
+                HistoryWrite::CherryPick {
+                    oid: Oid::from_hex(&[b'1'; 40]).expect("an object id"),
+                    head,
+                }
+                .into(),
+                true,
+            ),
+        ];
+        let session = crate::session::tests::refusing::session(Default::default());
+        for (write, names) in each {
+            let Planned {
+                kind, footprint, ..
+            } = write.plan(&session);
+            assert_eq!(
+                footprint.names_operation(),
+                names,
+                "{kind:?}: {footprint:?}"
+            );
+        }
+        crate::wait::bounded("the session's close", session.close_and_wait())
+            .await
+            .expect("nothing was running");
+    }
+}

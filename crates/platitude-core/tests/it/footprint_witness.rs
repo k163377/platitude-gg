@@ -1001,34 +1001,6 @@ async fn delete_remote_branch_head_tracks() {
     .await;
 }
 
-/// A pull only fast-forwards and a commit only moves HEAD: the operation a
-/// worktree is read with while either runs there is none of the write's own,
-/// and neither names it (`Footprint::names_operation`).
-#[tokio::test(flavor = "multi_thread")]
-async fn a_pull_and_a_commit_run_no_operation_of_their_own() {
-    let pull = witness(
-        |scene| {
-            moved_over_there(&scene.bare, "main", "b.txt", "theirs");
-        },
-        asking(|scene| RemoteWrite::Pull {
-            head: scene.work.head_seen(),
-        }),
-    )
-    .await;
-    let commit = witness(
-        staged,
-        asking(|scene| TreeWrite::Commit {
-            head: scene.work.head_seen(),
-            stop: StopSeen::default(),
-            message: "more".into(),
-            options: CommitOptions::default(),
-        }),
-    )
-    .await;
-    assert!(!pull.names_operation(), "{:?}", pull.words());
-    assert!(!commit.names_operation(), "{:?}", commit.words());
-}
-
 /// The relation a write named by its arguments reaches a branch through,
 /// queued: `copy2` takes `origin/topic` as its upstream in the write in
 /// front, after the delete of that name was asked — its footprint fixed at
