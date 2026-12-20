@@ -7,7 +7,8 @@
 
 use std::borrow::Cow;
 
-use super::{Body, HunkSelect, PatchSide, RawHunk, classify, push_line};
+use super::scan::{Body, RawHunk, classify, push_line};
+use super::{HunkSelect, PatchSide};
 
 /// A body line of the source hunk, carrying the `\ No newline` marker that
 /// followed it (the marker describes the line above it).
