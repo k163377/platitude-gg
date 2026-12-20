@@ -525,19 +525,19 @@ async fn carry_across(
     refusal: GitError,
     cancel: &CancellationToken,
 ) -> Result<Landed, GitError> {
-    // Asked before the stash, whatever is carried: one `rev-parse` on a
-    // path already four processes long (`Carried::under_standing`). git's
-    // refusal cannot tell it: over a standing merge / cherry-pick / revert a
-    // rebase, plain or `--interactive`, is refused in a dirty tree's words
-    // (`cannot rebase: Your index contains uncommitted changes.`, plus
-    // `unstaged changes` while unresolved — measured on 2.55), and the
-    // `stash push` that follows writes a resolved index and takes the marker
-    // down with it, so the pop would land the resolution as plain staged
-    // changes and call it a success. Only an unresolved conflict is safe by
-    // accident: git will not stash an unmerged index. A bisect carries — it is no
-    // `InProgress` and survives a stash. Held by
-    // `integrate_integration::standing_op` / `session_integration::standing_op`.
-    let state = opstate::detect(executor, &repo.workdir, cancel).await?;
+    // Asked before the stash, whatever is carried
+    // (`Carried::under_standing`). git's refusal cannot tell it: over a
+    // standing merge / cherry-pick / revert a rebase, plain or
+    // `--interactive`, is refused in a dirty tree's words (`cannot rebase:
+    // Your index contains uncommitted changes.`, plus `unstaged changes`
+    // while unresolved — measured on 2.55), and the `stash push` that
+    // follows writes a resolved index and takes the marker down with it, so
+    // the pop would land the resolution as plain staged changes and call it
+    // a success. Only an unresolved conflict is safe by accident: git will
+    // not stash an unmerged index. A bisect carries — it is no `InProgress`
+    // and survives a stash. Held by `integrate_integration::standing_op` /
+    // `session_integration::standing_op`.
+    let state = opstate::detect_in(executor, repo, cancel).await?;
     if integrate::InProgress::from_state(&state).is_some() {
         return Err(what.under_standing(&state, refusal));
     }
@@ -561,11 +561,9 @@ async fn carry_across(
         Err(error) => {
             // A failure that left an operation standing keeps the work in
             // the stash until that is dealt with; one that failed without
-            // starting gets it back.
-            if !opstate::detect(executor, &repo.workdir, cancel)
-                .await?
-                .any()
-            {
+            // starting gets it back, under a bisect as above.
+            let left = opstate::detect_in(executor, repo, cancel).await?;
+            if integrate::InProgress::from_state(&left).is_none() {
                 pop_back_after_failure(executor, repo, entry, cancel).await;
             }
             return Err(error);

@@ -289,7 +289,7 @@ async fn left_standing(
     match outcome {
         Ok(RebaseOutcome::Stopped) => true,
         Ok(_) => false,
-        Err(_) => crate::opstate::detect(executor, &repo.workdir, cancel)
+        Err(_) => crate::opstate::detect_in(executor, repo, cancel)
             .await
             .is_ok_and(|state| state.rebasing),
     }

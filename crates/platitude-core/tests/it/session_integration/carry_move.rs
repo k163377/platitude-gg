@@ -274,6 +274,35 @@ async fn switched_to_other(
     answer
 }
 
+/// The branch moved to goes from under the carry as it stashes, so the second
+/// move fails with nothing left half-way: the work comes back — under a
+/// bisect too, which is none of the operations git holds the tree for.
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_second_move_that_fails_puts_the_work_back_under_a_bisect_too() {
+    for bisecting in [false, true] {
+        let (mut repo, _) = carried_across();
+        if bisecting {
+            repo.git(&["bisect", "start"]);
+        }
+        let mine = std::fs::read_to_string(repo.path.join("both.txt")).unwrap();
+        let dir = repo.path.clone();
+
+        let (error, _) = switched_to_other(&repo, move |sink| {
+            sink.hook_once(is_carrys_push, move || {
+                crate::support::exec::beside(&dir, &["branch", "-q", "-D", "other"]);
+            });
+        })
+        .await;
+
+        assert!(error.is_some(), "bisecting {bisecting}");
+        assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "main");
+        let kept = std::fs::read_to_string(repo.path.join("both.txt")).unwrap();
+        assert_eq!(kept, mine, "bisecting {bisecting}: the work came back");
+        assert_eq!(listed(&mut repo), [""; 0], "bisecting {bisecting}");
+    }
+}
+
 /// The carry's own `stash push`.
 fn is_carrys_push(event: &SessionEvent) -> bool {
     matches!(event, SessionEvent::CommandStarted { display, .. } if display.contains("stash push"))

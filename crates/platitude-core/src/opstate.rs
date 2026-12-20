@@ -6,8 +6,8 @@
 //! directory `repo::open` resolved, a linked worktree's its own (the common
 //! directory holds objects, refs, packed-refs, config, hooks, info, logs,
 //! worktrees and the like). A caller holding the opened repository asks
-//! [`detect_in`]; one holding only a working tree — inside a write, or
-//! `discards::restore` on another worktree — asks [`detect`].
+//! [`detect_in`]; one holding only a working tree — `integrate`'s commands,
+//! or `discards::restore` on another worktree — asks [`detect`].
 //!
 //! **A reftable keeps `CHERRY_PICK_HEAD` and `REVERT_HEAD` in itself, as it
 //! keeps every ref, and no file shows either**; `MERGE_HEAD`, `BISECT_LOG`
