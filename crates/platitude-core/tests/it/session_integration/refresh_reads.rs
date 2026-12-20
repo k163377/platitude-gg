@@ -282,12 +282,12 @@ fn first_word_for_7(evs: &[SessionEvent]) -> Option<(usize, bool)> {
     })
 }
 
-/// One asked for while the repository is still being opened waits for the
-/// opening and is taken as that ends: no poll comes round here, and no read
-/// is said to have failed for it.
+/// A read asked for a gone write while the repository is still being opened
+/// waits for the opening and is taken as that ends: no poll comes round here,
+/// and no read is said to have failed for it.
 ///
-/// Single-threaded, as the next one is, for the reason
-/// `an_ask_that_beats_the_opening_is_kept_for_it` gives.
+/// Single-threaded, as `a_read_for_a_gone_write_fails_behind_an_opening_that_failed`
+/// is, for the reason `an_ask_that_beats_the_opening_is_kept_for_it` gives.
 #[tokio::test]
 async fn a_read_for_a_gone_write_waits_for_the_opening() {
     let mut repo = TestRepo::init();
@@ -311,9 +311,9 @@ async fn a_read_for_a_gone_write_waits_for_the_opening() {
     session.close_and_wait().await;
 }
 
-/// …and is said behind the walk the opening makes beside that read, which is
-/// what draws a commit the write left: the read, among the first of its
-/// session, finds nothing moved and walks for nothing.
+/// A read asked for a gone write is said behind the walk the opening makes
+/// beside it, which is what draws a commit the write left: the read, among the
+/// first of its session, finds nothing moved and walks for nothing.
 ///
 /// That walk is parked at its door until the read's own reads are over, so
 /// nothing but the walk is left to say the word behind.
@@ -368,8 +368,9 @@ async fn a_read_for_a_gone_write_waits_for_the_walk_of_the_opening() {
     left.close_and_wait().await;
 }
 
-/// …and where the opening finds no repository, the read fails behind that
-/// word: the write is told unseen, as behind any read that fails.
+/// Where the opening finds no repository, a read asked for a gone write fails
+/// behind its `OpenFailed`: the write is told unseen, as behind any read that
+/// fails.
 #[tokio::test]
 async fn a_read_for_a_gone_write_fails_behind_an_opening_that_failed() {
     // Not inside a `TestRepo`: git walks up and would open that repository.
@@ -393,7 +394,7 @@ async fn a_read_for_a_gone_write_fails_behind_an_opening_that_failed() {
     session.close_and_wait().await;
 }
 
-/// One that brings a commit walks once, and lists the stashes once — the
+/// A fetch that brings a commit walks once, and lists the stashes once — the
 /// walk's own read, published.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_fetch_that_brings_a_commit_down_walks_once() {

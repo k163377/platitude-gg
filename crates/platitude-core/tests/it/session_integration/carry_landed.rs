@@ -181,8 +181,8 @@ async fn a_hooks_no_is_a_failed_row_and_a_refusal_gone_round_is_not() {
     }
 }
 
-/// So is the branch made for a new worktree, which git keeps over its
-/// hook's no.
+/// The branch made off a remote one for a new worktree is set to track it, over
+/// the no of a hook git runs there: git keeps the worktree.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_worktrees_branch_made_off_a_remote_one_tracks_it_over_its_hooks_no() {
     let (mut repo, at) = with_a_reading();
