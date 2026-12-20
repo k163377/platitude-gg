@@ -17,10 +17,10 @@
 //! string (`super::urls`: its escapes, the URL). A string naming a `.qml`,
 //! `.js`, `.mjs` or `.qsb` file loads it too, by whatever route.
 //!
-//! `waits::reach` does the jobs of `conditional`, `top_level` and
-//! `value_end` with its own `conditional`, `split_top` and `expression_end`,
-//! which read optional chaining, an empty last stretch and a line's
-//! continuation otherwise, so the two are not one.
+//! `waits::reach` does the jobs of `conditional` and `top_level` with its
+//! own `conditional` and `split_top`, and `crate::qml` that of `value_end`
+//! with `expression_end`. Those read optional chaining, an empty last
+//! stretch and a line's continuation otherwise, so no pair is one.
 
 use std::ops::Range;
 
