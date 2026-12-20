@@ -190,7 +190,21 @@ fn tree_as_it_stands(root: &Path) -> Result<String, String> {
     if let Some(dir) = copy.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("making {}: {e}", dir.display()))?;
     }
-    std::fs::copy(&index, &copy)
+    // Dated as the index is: git looks into a file whose stat is the
+    // entry's only where the index is no newer than the file, so a copy
+    // dated when it was made hides an edit of the same size made in the
+    // moment the index was written. The date is read before the bytes, so
+    // an index rewritten under this only makes git look into more files,
+    // and set by hand: `std::fs::copy` keeps it on Windows and not on Linux.
+    std::fs::metadata(&index)
+        .and_then(|index| index.modified())
+        .and_then(|written| {
+            std::fs::copy(&index, &copy)?;
+            std::fs::File::options()
+                .write(true)
+                .open(&copy)?
+                .set_modified(written)
+        })
         .map_err(|e| format!("copying the index {index} to {}: {e}", copy.display()))?;
     let with_copy = |args: &[&str]| {
         run(Command::new("git")
@@ -314,6 +328,32 @@ mod tests {
         );
         assert!(!mark.exists());
         assert!(!super::borrowed(&yard));
+    }
+
+    /// An edit of the same size, made in the moment the index was written,
+    /// moves the tree's identity too: the copy of the index says when the
+    /// index was written, and not when it was copied.
+    #[test]
+    fn an_edit_the_stat_does_not_show_still_names_another_tree() {
+        let yard = branched("film-tree-racy");
+        // On Linux the rewrite below moves the file's change time, which
+        // git reads beside the rest.
+        git(&yard, &["config", "core.trustctime", "false"]);
+        let then = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        let dated = |file: &str| {
+            std::fs::File::options()
+                .write(true)
+                .open(yard.join(file))
+                .and_then(|file| file.set_modified(then))
+                .expect("a date");
+        };
+        dated("a.txt");
+        git(&yard, &["add", "a.txt"]);
+        dated(".git/index");
+        let seat = tree_as_it_stands(&yard).expect("an id");
+        std::fs::write(yard.join("a.txt"), "work\n").expect("a change of the same size");
+        dated("a.txt");
+        assert_ne!(tree_as_it_stands(&yard).expect("an id"), seat);
     }
 
     /// The tree's identity moves with a change not committed and with a
