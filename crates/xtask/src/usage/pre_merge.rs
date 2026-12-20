@@ -42,13 +42,15 @@ pub(super) const ENTRIES: &str =
       stamped commits only; a git the user runs carries no session's
       mark, and the hook lets it pass (gate::hooks). The steps read the
       tree and the stamps name the commit, so the two are compared before
-      anything runs, as a step's green is stamped (an input edited by
-      then makes that step red) and as the commit is (any difference
-      leaves it unstamped, and the gate is red with every step green). A
-      component no registered line shows stops the gate by name: name it
-      on the row of the line whose run brings it up. A tree holds one
-      gate at a time: a second one there is refused with the first's pid
-      (a dry run holds nothing).
+      anything runs, once the always-steps have passed (any difference —
+      the baseline `structure` lowered, an edit — ends the run there, with
+      neither side started: commit it and gate again), as a step's green
+      is stamped (an input edited by then makes that step red) and as the
+      commit is (any difference leaves it unstamped, and the gate is red
+      with every step green). A component no registered line shows stops
+      the gate by name: name it on the row of the line whose run brings it
+      up. A tree holds one gate at a time: a second one there is refused
+      with the first's pid (a dry run holds nothing).
       options:
         --related     the daily tier, before a change is reported: the
                       host side, and of the verbs only the lines that show
@@ -66,7 +68,8 @@ pub(super) const ENTRIES: &str =
         --keep-going  run the rest after a red: a red verb stops none of
                       the others, the first red of a checks group stops
                       that group, and what passed is stamped. A red
-                      always-step stops the run all the same
+                      always-step, or a tree no longer the commit's once
+                      they have passed, stops the run all the same
         --dry-run     print the reach and the steps, run nothing
         --verb <l>    a registered verify-ui line to run besides the
                       reach's, on both sides

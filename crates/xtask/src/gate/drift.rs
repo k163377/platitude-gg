@@ -3,9 +3,9 @@
 //! A step reads the working tree, and what its green is filed under is
 //! worked out of the commit: passed over a file edited while the gate ran,
 //! it would answer, in every seat, for text it never saw. So the tree is
-//! asked before anything runs, as a step's green is stamped (`step`) and
-//! as the commit is (`execute`). An edit taken back before it is asked is
-//! past it.
+//! asked before anything runs (`execute`), behind the always-steps
+//! (`sides::tree_moved`), as a step's green is stamped (`step`) and as the
+//! commit is (`execute`). An edit taken back before it is asked is past it.
 
 use std::collections::BTreeSet;
 use std::path::Path;

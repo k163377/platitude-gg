@@ -6,6 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use super::Ground;
+use super::drift;
 use super::halt::Halt;
 use super::plan::{Plan, Required, Side};
 use super::record::{self, Spent, Waited};
@@ -18,7 +19,9 @@ use super::step::{Ran, log_of, run_one};
 ///
 /// The always-steps go first, ahead of both sides ([`always_steps`]): a
 /// red among them is what a person fixes first, and the fix would take away
-/// the greens a side started beside them had spent minutes on.
+/// the greens a side started beside them had spent minutes on. The tree is
+/// asked behind them ([`tree_moved`]), for a side started over one that is no
+/// longer the commit's could not earn the commit's stamp either.
 #[expect(
     clippy::too_many_arguments,
     reason = "the run's own pieces, each read by both sides"
@@ -97,6 +100,9 @@ pub(super) fn run_sides(
     };
     let always = host.iter().take_while(|r| r.step.always).count();
     let mut failures = always_steps(&host_ground, &host[..always]);
+    if failures.is_empty() {
+        failures.extend(tree_moved(&host_ground));
+    }
     failures.extend(std::thread::scope(|scope| {
         let host = scope.spawn(|| side(&host_ground, &host, always, jobs));
         // The container's preparation is on this side, not ahead of both,
@@ -155,6 +161,28 @@ fn always_steps(ground: &Ground<'_>, steps: &[&Required]) -> Vec<String> {
             })
             .collect()
     })
+}
+
+/// The line for a tree that is no longer the commit's once the always-steps
+/// passed over it, or `None` while it is ([`drift`]): `structure` passes and
+/// leaves its baseline lowered, and somebody may have edited meanwhile. It
+/// raises the halt as a red among them does, so every step of both sides is
+/// filed at its own door and the next run owes it.
+fn tree_moved(ground: &Ground<'_>) -> Option<String> {
+    let why = match drift::paths(ground.dir, ground.head) {
+        Ok(moved) if moved.is_empty() => return None,
+        Ok(moved) => format!(
+            "the tree is no longer the commit's, so neither side was started — commit what moved \
+             (`structure` lowers its baseline to a pinned file that shrank), or take an edit \
+             back, and gate again: {}",
+            drift::named(&moved)
+        ),
+        Err(why) => why,
+    };
+    ground
+        .halt
+        .red("the tree, as the always-steps left it", true);
+    Some(why)
 }
 
 /// The Linux side: its container and the task runner copy in it made

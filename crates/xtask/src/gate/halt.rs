@@ -7,8 +7,9 @@
 //! ([`crate::watched::run_step`]), in its container too ([`super::runner`]).
 //! Every step it kept from running or ended is filed as `halted`.
 //!
-//! `--keep-going` (implied by `--whole`) runs the rest, but a red always-step
-//! stops the run either way ([`super::sides::run_sides`]).
+//! `--keep-going` (implied by `--whole`) runs the rest, but a red always-step,
+//! or a tree no longer the commit's once they have passed, stops the run
+//! either way ([`super::sides::run_sides`]).
 //!
 //! The cost: a red that needed no fix (a load swing) leaves what it stopped
 //! to the next run. Not optimised for: a red that only load brings out is a
@@ -20,7 +21,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub(super) struct Halt {
     raised: AtomicBool,
     keep_going: bool,
-    /// The step whose red raised it, and whether it was an always-step.
+    /// The red that raised it, and whether it was the always-steps'
+    /// ([`Self::red`]).
     by: Mutex<Option<(String, bool)>>,
 }
 
@@ -33,8 +35,8 @@ impl Halt {
         }
     }
 
-    /// `always`: the red step is an always-step, which stops the run under
-    /// `--keep-going` too.
+    /// `always`: the red is the always-steps' — one of them, or the tree as
+    /// they left it — which stops the run under `--keep-going` too.
     pub(super) fn red(&self, id: &str, always: bool) {
         if self.keep_going && !always {
             return;
@@ -54,8 +56,9 @@ impl Halt {
     }
 
     /// The run's closing line once a halt stopped it. It offers
-    /// `--keep-going` only where that would run the rest: not after an
-    /// always-step, and not in a landing's gate (`land` takes no such flag).
+    /// `--keep-going` only where that would run the rest: not after the
+    /// always-steps' red, and not in a landing's gate (`land` takes no such
+    /// flag).
     pub(super) fn said(&self, landing: bool) -> Option<String> {
         let (by, always) = self
             .by
