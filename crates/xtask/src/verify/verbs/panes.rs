@@ -519,6 +519,13 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "author=Demo User committer=Demo User",
     },
+    // The signing tick on the button's face: the tree signs its commits
+    // (`--preset signed`), and the tip names the kind of key.
+    Verb {
+        name: "commit-face",
+        when: &[],
+        plain: "commit_face signs=true tip=true says=Signed with your ssh key",
+    },
     // A commit a hook would not have, read as `remote-refused`: `said=` is
     // built from what core classified, `says=` the line naming the hook and
     // sending the reader to the log for its words, `log=false wrong=false`

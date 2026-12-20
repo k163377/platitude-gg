@@ -873,7 +873,8 @@ Item {
     // foot would pass on a picture without the list.
     //
     // One line for all four: `painted=` is the first row's face drawn on its canvas, `removed=` the hold taking the row
-    // out of the store. `avatar-row-lit` rests on the first row's `Remove` (the red side; `avatar-settings` is the same
+    // out of the store, `bared=` the graph's rows behind the screen, which wore the picture, wearing it no more.
+    // `avatar-row-lit` rests on the first row's `Remove` (the red side; `avatar-settings` is the same
     // list without it); `avatar-remove` pictures the list after the row went. All four pictures are overlay.png's.
     // `-row-lit` / `-remove` need a filed picture — with none there is no row to wait on and the run sits to the
     // watchdog — and `avatar-settings` needs one to show a face. The round-trip read (no argument: the store read as it
@@ -910,9 +911,11 @@ Item {
                     // again. Counted before the presses: their last one removes the row before the call returns.
                     if (!op.input("move_made", () => {
                             const rows = acts.appPane.autoAvatarRows
+                            const faces = window.curPage.pageGraph.avatarRowCount()
                             if (!acts.appPane.autoAvatarHoldRemove(0))
                                 return false
                             op.witness("rowsBefore", rows)
+                            op.witness("facesBefore", faces)
                         }))
                         return
                 } else if (act === "avatar-combo") {
@@ -947,7 +950,9 @@ Item {
                                 + " lit=" + acts.appPane.autoAvatarRowLit(0)
                                 + " combo=" + acts.appPane.autoAvatarComboOpen
                                 + " removed=" + (Harness.autoAct === "avatar-remove"
-                                                 && op.witnessed("rowsBefore") > acts.appPane.autoAvatarRows) })
+                                                 && op.witnessed("rowsBefore") > acts.appPane.autoAvatarRows)
+                                + " bared=" + (Harness.autoAct === "avatar-remove" && op.witnessed("facesBefore") > 0
+                                               && window.curPage.pageGraph.avatarRowCount() === 0) })
         }
     }
 

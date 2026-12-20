@@ -72,7 +72,7 @@ bar-arrow --preset long	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegat
 bar-track --preset long	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 box-reread graph	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody NavStateMark TabItemDelegate
 box-reread nav	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody NavStateMark TabItemDelegate WipTallyRow
-branch-at-tag topic-from-tag	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
+branch-at-tag v1.0:topic-from-tag --preset tags	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 branch-card --preset tags	AppCardFace AppMenu AppMenuItem AppMenuSeparator BranchBothDeleteRow BranchDeleteRow BranchPushRow BranchRemoteDeleteRow ChangeIcon FileRowDelegate GitHubMenu GraphRowChips GraphRowDelegate HideMenuItem NameCell NavItemDelegate NavRowBody OpsPicker RefBranchMenu RefRowMenu RefTagMenu RefWorktreeMenu RemoteRowMenu TabItemDelegate
 card-latch back	AppCardFace ChangeIcon CommitHoverCard GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 card-latch card	AppCardFace ChangeIcon CommitHoverCard GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow

@@ -35,6 +35,12 @@ AutoActPart {
             + " why=" + row.blockedReason
     }
 
+    /// Which side still lists a branch a delete was pressed on: `here=` BRANCHES, `there=` its reading in REMOTES.
+    function sidesLeft(name, reading) {
+        return "ref_listed here=" + (branchesModel.oidOfName(name) !== "")
+               + " there=" + (remotesModel.oidOfName(reading) !== "")
+    }
+
     function run(act, arg) {
         if (act === "delete-branch" || act === "delete-branch-go" || act === "delete-branch-refused") {
             // All three take the branch as their argument: without it the press runs `git branch --delete -- ''` and
@@ -86,9 +92,13 @@ AutoActPart {
                              stashesModel.fullAt(0), dropOid)
             // The drop takes the entry's row off the graph at the press, through the stand-in (logged `graph laid out
             // again in place`); the write barrier alone would photograph the graph still holding it (the same edge
-            // `stash-pop-row` waits on).
-            if (act === "delete-stash-go" && driver.pressRowOnce(refStashDropItem))
-                driver.awaitGraphGone(GitFacts.commitKey(dropOid))
+            // `stash-pop-row` waits on). A pop leaves the same rows and the same count: `back=`, the entry's name in
+            // the commit box, is what it would bring and a drop does not.
+            if (act === "delete-stash-go") {
+                driver.keepStashName()
+                if (driver.pressRowOnce(refStashDropItem))
+                    driver.awaitGraphGone(GitFacts.commitKey(dropOid))
+            }
         } else if (act === "delete-remote" || act === "delete-remote-go" || act === "remote-refused") {
             // Named outright (`origin/feature/x`); the folds over it are opened so the row is under the menu
             // (`AutoActDriver.openFoldsOver`).
@@ -100,7 +110,14 @@ AutoActPart {
             const remoteDelete = refRowMenu.deleteRemoteItem
             driver.act.witness("offered", "ref_menu kind=remote delete=" + remoteDelete.code
                                           + " " + remoteDelete.codeName)
-            driver.reportAtCompletion(() => driver.act.witnessed("offered"))
+            if (act === "delete-remote-go") {
+                driver.act.witness("branch", remotesModel.remoteBranchOf(arg).branch)
+                driver.reportAtCompletion(() => [driver.act.witnessed("offered"),
+                                                 acts.sidesLeft(driver.act.witnessed("branch"),
+                                                                Harness.autoActArg)])
+            } else {
+                driver.reportAtCompletion(() => driver.act.witnessed("offered"))
+            }
             // The far side keeps the branch (`--preset protected`): the refusal comes back as a report, in a bar.
             if (act !== "delete-remote" && driver.pressRowOnce(remoteDelete) && act === "remote-refused")
                 noticeBarrier.start()
@@ -110,8 +127,10 @@ AutoActPart {
             // (`RefMenuFacts.stand`, `remoteCounterpartOid`), so a card holding the wrong one is a refused write —
             // `[rejected] (stale info)`, and the run fails on `write failed`, which is the judgement. The branch has to
             // be tracked, merged and in step (`--preset stack`'s `side` / `next`). The picture: the row gone from
-            // BRANCHES, the chip's cloud dropped.
+            // BRANCHES, the chip's cloud dropped — and `sidesLeft`, for a pair that left one of its two behind.
             page.openRefMenu("branch", arg, arg, branchesModel.oidOfName(arg))
+            driver.act.witness("reading", refRowMenu.deleteRemoteItem.target)
+            driver.reportAtCompletion(() => acts.sidesLeft(Harness.autoActArg, driver.act.witnessed("reading")))
             driver.pressRowOnce(act === "delete-both-go" ? refRowMenu.deleteBothItem
                                                          : refRowMenu.deleteRemoteItem)
         } else if (act === "delete-force") {
@@ -233,9 +252,21 @@ AutoActPart {
             // unasked line and fails — its table is `delete-blocked-tip`'s and `chip-menu-current`'s.
             earlyDeleteTimer.start()
         } else if (act === "branch-at-tag") {
-            sidebarPane.beginBranchAt("tag", tagsModel.nameAt(0),
-                                      tagsModel.oidOfName(tagsModel.nameAt(0)))
-            sidebarPane.submitEdit(arg)
+            // `<tag>:<new name>`, the tag named because it has to stand on another commit than the window does
+            // (`--preset tags`' `v1.0`): `at=` is the new branch on the tag's commit and not on that one, `on=` the
+            // branch the window is on after — the box's Enter switches to what it makes.
+            const tagged = arg.split(":")
+            const tagOid = driver.act.witness("tagOid", tagsModel.oidOfName(tagged[0]))
+            driver.act.witness("stoodOid", worktree.headOid)
+            driver.act.witness("naming", tagged[1])
+            sidebarPane.beginBranchAt("tag", tagged[0], tagOid)
+            sidebarPane.submitEdit(tagged[1])
+            driver.reportAtCompletion(() => {
+                const oid = branchesModel.oidOfName(driver.act.witnessed("naming"))
+                return "branch_at_tag at=" + (oid === driver.act.witnessed("tagOid")
+                                              && oid !== driver.act.witnessed("stoodOid"))
+                       + " on=" + worktree.branch
+            })
         } else if (act === "create-tag") {
             // The graph's road: the commit menu's row opens the box in the chip column, and the field's own submit
             // spawns git. The row under HEAD's, counted as `commit-menu` counts: the rows above HEAD (the worktree,

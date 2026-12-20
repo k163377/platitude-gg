@@ -134,11 +134,32 @@ pub(super) const TABLE: &[Verb] = &[
         )],
         plain: "push_branch_landed refused=false state=clean head=main",
     },
-    // The two that run a delete, judged on the sidebar afterwards: the
-    // rebuild answers after the write, so the barrier alone photographs
-    // the deleted row. `was=` / `sides=` are the name's reading either
-    // side of the press, not a count — the remote half of a name held on
-    // both sides takes no row away.
+    // A branch's deletes that reach the remote, judged on which of the two
+    // sides still lists it: the pair leaves neither, the remote reading
+    // alone and the remote branch's own row leave the local one.
+    Verb {
+        name: "delete-both-go",
+        when: &[],
+        plain: "ref_listed here=false there=false",
+    },
+    Verb {
+        name: "delete-upstream-go",
+        when: &[],
+        plain: "ref_listed here=true there=false",
+    },
+    Verb {
+        name: "delete-remote-go",
+        when: &[(
+            Arg::Is("origin/feature/topic-a"),
+            "ref_listed here=true there=false",
+        )],
+        plain: "there=false",
+    },
+    // The two that take a tag off a remote, judged on the sidebar
+    // afterwards: the rebuild answers after the write, so the barrier
+    // alone photographs the deleted row. `was=` / `sides=` are the name's
+    // reading either side of the press, not a count — the remote half of a
+    // name held on both sides takes no row away.
     Verb {
         name: "delete-remote-tag",
         when: &[(
@@ -486,6 +507,18 @@ pub(super) const TABLE: &[Verb] = &[
             "publish answering far=free unsure=false answerable=true",
         )],
         plain: "publish answering far=*",
+    },
+    // The remote named in the dialog, then the same question over it, asked
+    // of a URL nothing answers at: the bar says it could not ask
+    // (`unsure=true`) and takes the answer all the same. A remote that
+    // answers holds nothing yet (`far=free`, a run made by hand).
+    Verb {
+        name: "publish-new-go",
+        when: &[(
+            Arg::Has("pgg-nowhere"),
+            "publish answering far=unreachable unsure=true answerable=true",
+        )],
+        plain: "publish answering far=free unsure=false answerable=true",
     },
     // The destination list with the mark in it: `marked=` is the field the
     // rows read. The plain `publish-remotes` run is the unmarked half.

@@ -109,8 +109,8 @@
 - `nav-unfold`(`--preset manytags`。左メニューを畳む / 畳んだレールの 1 セクションを開く / 畳んで戻す(報告行 `nav_rail`)— 詳細は `AutoActNavVerbs.qml` の `navRailTimer`)
 - `diff-fold` / `diff-unfold` / `diff-fold-by-hand` / `diff-fold-by-rename`
 - `diff-keep-folded`(引数はパス(登録表の行は `b.txt --preset dirty`)。diff と左メニューの畳みの組 — diff が畳む / `✕` で戻す / 一覧を戻すと diff が閉じる(`-by-hand`)/ 改名の箱は一覧を戻さないので diff も残る(`-by-rename`)/ 手で畳んであれば畳んだまま。詳細は `AutoActNavVerbs.qml` の `navRailTimer`)
-- `rename-branch` / `rename-tag` / `rename-stash`
-- `branch-at-tag`(いずれも引数は新しい名前)
+- `rename-branch` / `rename-tag` / `rename-stash`(いずれも引数は新しい名前)
+- `branch-at-tag <タグ>:<新しい名前>`(**`v1.0:topic-from-tag --preset tags`** — 窓が立っているコミットに付いたタグだと、HEAD から作る壊れ方と見分けられない。詳細は `AutoActRefVerbs.qml`、判定は `verify/verbs/switch.rs`)
 - `create-tag`(**引数は `v9.9-new` 固定**(`v9.9-new:box` は箱を開けた所で止まる)。グラフのコミットメニューからタグを作る道を端まで通す(規約 §タグを作る・送る)— 詳細は `AutoActRefVerbs.qml`、判定は `verify/verbs/nav.rs`)
 - `rename-tag-box`(**引数は打つ名前**。TAGS の先頭行の改名の箱をその名前入りで開き、押す前に断る規則(規約 §答えの要らない報せ・§左メニューの所作「名前の衝突」)を撮る。**`rename-branch-box`** は同じ箱を今のブランチの行で開き、`<branch>:<打つ名前>` で HEAD 以外の行に開く — 詳細は `AutoActNavBoxVerbs.qml` の `tagNameBoxTimer`、名前ごとの判定は `verify/verbs/nav.rs`)
 - `nav-tag-box`(引数は `nav-branch-box` と同じ `<section>:<ref>[:<幅>][:away]`。同じ名前の欄の 3 つ目のモード(タグ)— 詳細は `AutoActNavBoxVerbs.qml` の `navNameBoxTimer`)
@@ -258,7 +258,7 @@
 - `publish-new-go`(**引数 `<name>|<url>` 必須**。publish 系は同じ first-push 経路を別の所で止める: `publish` = 照会済みの質問(remote 0 本なら Add remote dialog)/ `publish-taken` = branch `taken`(引数で上書き可)/ `publish-remotes` = 行き先 popup(overlay.png)/ `publish-add` = Add remote dialog(引数 `<name>|<url>`、空欄可。overlay.png)/ `publish-go` = 実際の click / hold で答えて write barrier まで / `publish-new-go` = dialog で新 remote を足して照会に答え write barrier まで。土台は `--preset unpublished`(`taken` / `carried` / `outsider` の 3 形)と `--preset noremote` — 詳細は `AutoActPublishVerbs.qml` の各 timer、形ごとの判定は `verify/verbs/remote.rs`)
 - `publish-tip`(引数・preset は `publish-taken` と同じ。その質問の pill に手を置いた時のツールチップ = 上書きで落とす数を言う唯一の場所(overlay.png)— 詳細は `AutoActPublishVerbs.qml` の `publishTipTimer`)
 - `replace-remote`(引数 `<remote>/<old>:<new>`。**質問で止まる** — 書き込みは `-go` だけ。詳細は `AutoActNavBoxVerbs.qml` の `replaceAskTimer`、判定は `verify/verbs/switch.rs`)
-- `replace-remote-go`(回数押しを最後まで進めて実行。**向こうが立っているブランチは渡せない**(`origin/feature/topic-a` のような別の行で撃つ)— 詳細は `AutoActNavBoxVerbs.qml`)
+- `replace-remote-go`(回数押しを最後まで進めて実行。**向こうが立っているブランチは渡せない**(`origin/feature/topic-a` のような別の行で撃つ)— 詳細は `AutoActNavBoxVerbs.qml`、判定は `verify/verbs/switch.rs`)
 - `replace-remote-tip`(引数は `replace-remote` と同じ。同じ質問の pill に手を置いた時のツールチップ = 回数押しの理由と走る順(overlay.png)— 詳細は `AutoActNavBoxVerbs.qml` の `replaceAskTimer`)
 - `rename-local-upstream` / `rename-local-upstream-go`(引数 `<新しい名前>[:replace|add|leave|gone|open]`。`gone` は答えを選ばず、質問が立った後に旧 upstream の追跡 ref を外から消して、バーが 2 択と理由の行に変わった所を読む(`-go` はそこで `Set` を押す)。`open` は答えを選ばずに選ぶ欄の一覧を降ろす。向こうがフォルダで断る名前(`main/x`)は push する 2 行が断られて並び(`refused=2`)、理由の行が立つ。改名の前から消えていた upstream は `release-1.3 --preset gone-out`。今立っているブランチを改名した後に降りる、リモート側をどうするかの質問。答えを省くとバーは既定の `add` のまま、`-go` は `replace` を撃てない — 詳細は `AutoActSwitchVerbs.qml`、判定は `verify/verbs/switch.rs`)
 - `rename-local-upstream-tip`(引数は新しい名前だけ、**答えは `replace` に固定**。その pill のツールチップ(overlay.png)— 詳細は同上)
@@ -269,7 +269,7 @@
 - `unset-upstream` / `unset-upstream-go`(引数 `[chip:]<branch>`。**BRANCH カードの upstream を外す行**(規約 §ブランチが測られる相手を決める)を読む / 押し切る — 詳細は `AutoActSwitchVerbs.qml` の `unsetUpstreamTimer`、枝ごとの preset と判定は `verify/verbs/remote.rs`)
 - `delete-remote`
 - `delete-remote-go`(引数 `<remote>/<branch>`。**畳みが開いてメニューが立ったまま止まり**、-go が行の回数押しを完走させる)
-- `delete-both-go` / `delete-upstream-go`(引数はローカルブランチ名、**`--preset stack` の `side` / `next`**。削除の表の `Delete both` / 読みへの `push --delete` を回数押しで完走させる — 詳細は `AutoActRefVerbs.qml`)
+- `delete-both-go` / `delete-upstream-go`(引数はローカルブランチ名、**`--preset stack` の `side` / `next`**。削除の表の `Delete both` / 読みへの `push --delete` を回数押しで完走させる — 詳細は `AutoActRefVerbs.qml`、判定(どちら側に残ったか)は `verify/verbs/remote.rs`)
 - `pull-menu`(**pull の行が立つ席と、立たない席**(規約 §取り込んで合流させる)。引数 6 通り: 無し / `origin/main` / 今立っていないローカルブランチ(`release --preset others-behind`)/ その upstream のリモート ref(`origin/release --preset others-behind` = 早送りで `release` が動く)/ 別名のブランチだけが追うリモート ref(`origin/base --preset upstream-shapes` = 段が名指す `topic-a` が動く)/ 誰も追跡していないリモート ref = 出ない側。持ち主の無い読み(`gone/main --preset orphan`)は `push --delete` だけが灰。**組で読む** — 詳細は `AutoActRefVerbs.qml` の `pullMenuTimer`、判定は `verify/verbs/remote.rs`)
 - `pull-blocked`(**押せば断られると押す前に分かる木で、行が無効になっている姿と hover の文**(規約 §取り込んで合流させる)。引数 `[chip][:<branch>]` — 形ごとの preset と文は `verify/verbs/remote.rs`、詳細は `AutoActRefVerbs.qml` の `pullBlockedTimer`)
 - `greyed-tip <door>:<word>[:<branch>]`(**止まった操作で灰になった行と hover の文**。`door` は `ref`(左メニュー、既定は今のブランチ)/ `graph`(HEAD の行のメニュー)/ `remote`(左メニューのリモートの行。名前は必須)、`word` は core の行の語(`cherry-pick` / `reset-hard` / `tag-here` …。カードの中の行はカードを開いて)。操作の立った preset と組む(`--preset others-merging` / `rebase-conflict` / `cherry-pick-conflict`)。`remote` の登録は `push --delete` の 3 本: 持ち主の無い読み(`remote:delete-remote-branch:gone/main --preset orphan`)、ブランチでない ref から取る読み(`remote:delete-remote-branch:prs/12 --preset pull-refs`)、2 つの remote が取り込む読み(`remote:delete-remote-branch:origin/feature/remote-only --preset shared-reading`)。ローカルの枝の `push --delete` は上流の読みの持ち主で灰になる(`ref:delete-remote-branch:review --preset pull-refs` = `prs/12` を追跡する `review`)— 詳細は `AutoActRefVerbs.qml` の `greyedTipTimer`、判定は `verify/verbs/remote.rs`)

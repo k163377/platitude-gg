@@ -342,10 +342,10 @@ Item {
     /// How many entries the stash list held before that write. The list is read after the rebuild, so a shot taken
     /// when the graph settles can frame a sidebar still counting the old entries.
     property int stashTotalBefore: -1
-    /// The name the entry this run pops was carrying, or "" — what the commit box has to be holding once the pop has
-    /// landed (`back=`, said only by a run that read one). Read before the press, because the entry is gone by the
-    /// time the answer is.
-    property string popWanted: ""
+    /// The name the newest stash carried before this run's write, or "" for a run that asks nothing of it: what a
+    /// pop that lands puts in the empty commit box. `back=` says whether it is there — true for a pop, false for a
+    /// drop or a pop turned down.
+    property string stashNameBefore: ""
 
     // What a verb hands the barriers that finish its run — each the condition a barrier starts on, named once
     // where the verb knows it (in its dispatch or its press).
@@ -357,9 +357,10 @@ Item {
     function awaitGraphGone(key) {
         driver.graphGoneKey = key
     }
+    /// Ahead of the press: the entry is gone by the time the write answers.
     // reach(beat, press)
-    function expectPopBack(label) {
-        driver.popWanted = label
+    function keepStashName() {
+        driver.stashNameBefore = driver.stashLabel()
     }
     /// The verb completes from an operation of its own: the dispatch hands it no completion.
     // reach(beat, press)
@@ -392,7 +393,7 @@ Item {
         driver.treeGoneRow = ""
         driver.graphGoneKey = undefined
         driver.stashTotalBefore = stashesModel.total
-        driver.popWanted = ""
+        driver.stashNameBefore = ""
         driver.owedReport = null
     }
 
@@ -403,7 +404,7 @@ Item {
     }
 
     function stashCameBack() {
-        return driver.popWanted !== "" && wipPane.subjectText === driver.popWanted
+        return driver.stashNameBefore !== "" && wipPane.subjectText === driver.stashNameBefore
     }
 
     /// What the graph's leading row is, for the runs that are about the mark it wears — the row's own key
@@ -792,13 +793,13 @@ Item {
         id: graphBarrier
         name: "graph_barrier"
         /// `label=` only where a stash leads the graph: the newest entry's, the one a stash just made or the one a drop
-        /// left leading. `back=` only where this run set up what it reads (`popWanted`): unset, it says `false`
+        /// left leading. `back=` only where this run set up what it reads (`stashNameBefore`): unset, it says `false`
         /// whatever the write did, a claim no run could fail.
         function settledLine() {
             const top = driver.graphTopKind()
             return "graph_settled gone=true top=" + top
                    + (top === "stash" ? " label=" + driver.stashLabel() : "")
-                   + (driver.popWanted === "" ? "" : " back=" + driver.stashCameBack())
+                   + (driver.stashNameBefore === "" ? "" : " back=" + driver.stashCameBack())
                    + " rows=" + graphModel.rowTotal
                    + " stashes=" + stashesModel.total
         }

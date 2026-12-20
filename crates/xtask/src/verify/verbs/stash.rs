@@ -94,6 +94,14 @@ pub(super) const TABLE: &[Verb] = &[
         ],
         plain: "graph_settled gone=true top=wip back=true",
     },
+    // The entry dropped from its row's menu, and only dropped: a pop takes
+    // the same row off the graph and the same entry off the list, and
+    // leaves its name in the commit box (`back=true`).
+    Verb {
+        name: "delete-stash-go",
+        when: &[],
+        plain: "graph_settled gone=true top=wip back=false",
+    },
     // Bare, the write's own boundary; over work here it would conflict in,
     // the apply turned down with nothing written, the files named.
     Verb {

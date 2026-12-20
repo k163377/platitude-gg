@@ -346,6 +346,21 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "tree_settled from=conflicts landed=staged conflicts=3",
     },
+    // Two rows chosen and one of them pressed: the run waits for the other
+    // to leave its list, and the counts say what went with it — the two and
+    // nothing else, out of two changed files and an untracked one with
+    // three staged (`--preset dirty`; `c.txt` is in both lists, so it
+    // lands staged either way).
+    Verb {
+        name: "stage-many-go",
+        when: &[],
+        plain: "tree_settled from=unstaged landed=staged conflicts=0 staged=4 unstaged=1",
+    },
+    Verb {
+        name: "discard-many-go",
+        when: &[],
+        plain: "tree_settled from=unstaged landed=staged conflicts=0 staged=3 unstaged=1",
+    },
     // The tick that re-asks the open file. Nothing moved during the run,
     // so the read answers with silence and `asked=true` (slot resolved,
     // pane owned the file, session took the read) is all this side can

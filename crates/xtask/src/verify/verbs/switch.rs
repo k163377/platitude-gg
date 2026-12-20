@@ -113,6 +113,24 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "replace_ask hold=true code= tip=true",
     },
+    // The pill held to the end: the new name on the commit the old one stood
+    // on, and the old one gone — a build that pushed the one and left the
+    // other lands as quietly.
+    Verb {
+        name: "replace-remote-go",
+        when: &[],
+        plain: "remote_replaced old=false new=true",
+    },
+    // A branch made from a tag's row, switched to as it is made: `at=true`
+    // is the tag's commit, and another than the one the window stood on.
+    Verb {
+        name: "branch-at-tag",
+        when: &[(
+            Arg::Is("v1.0:topic-from-tag"),
+            "branch_at_tag at=true on=topic-from-tag",
+        )],
+        plain: "branch_at_tag at=true on=*",
+    },
     // The branch half of the same question
     // (デザイン規約 §手元の改名の後のリモート). The fields are the tag
     // half's minus the two that are a tag's alone (`nav::TABLE` says what

@@ -60,7 +60,8 @@ AutoActPart {
             // the box standing, the plain act stops at the question, "-go" holds the pill to the end, "-tip" stops at
             // the question with a hand on the pill. "-go" cannot take the branch the far side stands on: on
             // `origin/main` git answers `refusing to delete the current branch` and the run fails on `write-failures 1`
-            // — aim at another row (`origin/feature/topic-a`).
+            // — aim at another row (`origin/feature/topic-a`). What it says is the two halves of the replace: `old=`
+            // the old name still listed, `new=` the new one on the commit the old one stood on.
             const parts = arg.split(":")
             const ref = parts[0]
             const was = remotesModel.remoteBranchOf(ref).branch
@@ -75,7 +76,15 @@ AutoActPart {
                 return true
             sidebarPane.submitEdit(parts[1])
             if (act === "replace-remote-go") {
+                driver.act.witness("old", ref)
+                driver.act.witness("oldOid", remotesModel.oidOfName(ref))
+                driver.act.witness("comes", remotesModel.remoteRefBeside(ref, parts[1]))
                 driver.holdToEnd(graphPane)
+                driver.reportAtCompletion(() => {
+                    const comesOid = remotesModel.oidOfName(driver.act.witnessed("comes"))
+                    return "remote_replaced old=" + (remotesModel.oidOfName(driver.act.witnessed("old")) !== "")
+                           + " new=" + (comesOid === driver.act.witnessed("oldOid"))
+                })
             } else {
                 replaceAskTimer.points = act === "replace-remote-tip"
                 replaceAskTimer.order = replaceAskTimer.points ? ["pointed"] : []

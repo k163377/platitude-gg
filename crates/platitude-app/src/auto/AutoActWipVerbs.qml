@@ -196,7 +196,7 @@ AutoActPart {
                 // A pop whose entry stays (it conflicts): the row does not leave, so the plain write barrier ends
                 // the run; `listed=` counts the entries still there, and `back=` says the pop landed — its name in the
                 // empty box, as a pop that took its entry gives it.
-                driver.expectPopBack(GitFacts.stashLabel(stashesModel.nameAt(0)))
+                driver.keepStashName()
                 driver.reportAtCompletion(() => "stash_kept listed=" + stashesModel.total
                                                  + " back=" + driver.stashCameBack() + acts.stashNotice())
                 page.popStash(stashOid)
@@ -204,7 +204,7 @@ AutoActPart {
                 // A pop turned down with nothing written (`--preset stash-over-work`: it would conflict in files
                 // holding work here): the row stays, so the plain write barrier ends the run, and the entry's name
                 // stays out of the box — `back=false`, read against the name a landed pop would bring.
-                driver.expectPopBack(GitFacts.stashLabel(stashesModel.nameAt(0)))
+                driver.keepStashName()
                 driver.reportAtCompletion(() => "stash_refused listed=" + stashesModel.total
                                                  + " back=" + driver.stashCameBack() + acts.stashNotice())
                 page.popStash(stashOid)
@@ -216,7 +216,7 @@ AutoActPart {
                 // sentence already in it is kept over the name. Every stash of `--preset stashes` / `basic` is named,
                 // so `back=true` is right there. `--preset stashes` is the subject: the row leaving is the top one,
                 // so whether it hands the top mark on shows in the picture.
-                driver.expectPopBack(GitFacts.stashLabel(stashesModel.nameAt(0)))
+                driver.keepStashName()
                 page.popStash(stashOid)
             }
         } else if (act === "wip-embedded") {
@@ -1096,15 +1096,16 @@ AutoActPart {
         }
     }
     // The tick's tip comes out on the shared delay, so the setting being on is not yet the tip being up. `tip=` is the
-    // window's box standing on the tick (`TipAsk.shown`), pictured in overlay.png. Only a tree that signs shows the
-    // tick: `--preset signed`.
+    // window's box standing on the tick (`TipAsk.shown`), pictured in overlay.png; `says=` the key it names. Only a
+    // tree that signs shows the tick: `--preset signed`.
     PageStage {
         id: commitFaceTimer
         name: "commit_face"
         onTriggered: commitFaceTimer.complete({
             "name": "commit_face_ready",
             "when": () => ({ "ready": wipPane.signingTipShown }),
-            "report": () => "commit_face signs=" + repoTab.signsCommits + " tip=" + wipPane.signingTipShown })
+            "report": () => "commit_face signs=" + repoTab.signsCommits + " tip=" + wipPane.signingTipShown
+                            + " says=" + Tips.box.text })
     }
     // The band's Stash button, pressed until it takes: it is down while the opening fetch keeps the tab busy, and
     // until what the fetch left is read again (`BandStashButton.enabled`). The row that has to go is read here, once

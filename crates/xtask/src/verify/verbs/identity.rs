@@ -396,8 +396,8 @@ pub(super) const TABLE: &[Verb] = &[
         plain: "line_endings scope=local state=ready were=false",
     },
     // The avatar list on the settings screen. Its neighbours
-    // `avatar-settings`, `avatar-row-lit` and `avatar-remove` have no row:
-    // each waits on the state itself. The list is a popup in overlay.png,
+    // `avatar-settings` and `avatar-row-lit` have no row: each waits on the
+    // state itself. The list is a popup in overlay.png,
     // judged as `commit-menu` is. Three popups: the modal card's dimmer,
     // the card, and the list inside it — which a press outside closes, so
     // the frame is the scene's (`yield=true`).
@@ -405,6 +405,14 @@ pub(super) const TABLE: &[Verb] = &[
         name: "avatar-combo",
         when: &[],
         plain: "overlay saved=true popups=3 yield=true",
+    },
+    // The row held away. The run waits for it to go; what it left behind is
+    // the claim: an empty list, and the graph's rows, which wore the
+    // picture, bare of it (`bared=true`).
+    Verb {
+        name: "avatar-remove",
+        when: &[],
+        plain: "avatar_card rows=0 painted=false lit=false combo=false removed=true bared=true",
     },
     // The picture filed against the details' author: a refused one still
     // completes the run, with the identicon in the picture.
