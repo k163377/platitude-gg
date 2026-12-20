@@ -162,7 +162,6 @@ ColumnLayout {
 
     NavHeader {
         id: branchHead
-        caption: qsTr("BRANCHES")
         kind: "branch"
         count: sections.branchesModel.total
         expanded: sections.expBranches || refFilter.text !== ""
@@ -224,7 +223,6 @@ ColumnLayout {
 
     NavHeader {
         id: remoteHead
-        caption: qsTr("REMOTES")
         kind: "remote"
         count: sections.remotesModel.total
         holds: sections.remotesModel.holds
@@ -263,7 +261,6 @@ ColumnLayout {
 
     NavHeader {
         id: worktreeHead
-        caption: qsTr("WORKTREES")
         kind: "worktree"
         count: sections.worktreesModel.total
         expanded: sections.expWorktree || refFilter.text !== ""
@@ -291,7 +288,6 @@ ColumnLayout {
 
     NavHeader {
         id: stashHead
-        caption: qsTr("STASHES")
         kind: "stash"
         count: sections.stashesModel.total
         expanded: sections.expStashes || refFilter.text !== ""
@@ -318,7 +314,6 @@ ColumnLayout {
 
     NavHeader {
         id: tagHead
-        caption: qsTr("TAGS")
         kind: "tag"
         count: sections.tagsModel.total
         expanded: sections.expTags || refFilter.text !== ""

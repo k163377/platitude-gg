@@ -52,13 +52,6 @@ AppCard {
     signal addRemoteRequested()
 
     readonly property var sectionModel: peek.kind === "" ? null : peek.sectionModels[peek.kind]
-    // The section headers' words: the rail names a section only by icon.
-    readonly property string caption:
-        peek.kind === "branch" ? qsTr("BRANCHES")
-        : peek.kind === "remote" ? qsTr("REMOTES")
-        : peek.kind === "worktree" ? qsTr("WORKTREES")
-        : peek.kind === "stash" ? qsTr("STASHES")
-        : peek.kind === "tag" ? qsTr("TAGS") : ""
 
     /// The pointer came onto a cell (`NavRail.enterAt`): that section opens at once (規約 §hover のツールチップ「展開は
     /// 即時に開く」), in place of the one open. **Each section is a target of its own** (`keyOf`) — the popup is one,
@@ -236,7 +229,6 @@ AppCard {
         // The section's own band (its eye, the remote `+`) without the fold arrow: there is nothing to fold away
         // to here, and a mark that stands has to do something: one that answers nothing looks broken.
         NavHeader {
-            caption: peek.caption
             kind: peek.kind
             count: peek.sectionModel ? peek.sectionModel.total : 0
             holds: peek.sectionModel ? peek.sectionModel.holds : 0

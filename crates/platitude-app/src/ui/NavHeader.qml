@@ -21,10 +21,10 @@ Rectangle {
     /// What the list this heads sets ahead of the columns of its own (`NavColumns.leadOf`): the left menu's eyes, on a
     /// band of one of its kinds.
     property real leadRoom: header.kind === "" ? 0 : NavColumns.eyeLead
-    property string caption
-    /// Which section it heads (`NavKinds`), whose mark and colour it wears; "" for a band with no kind of its own (the
-    /// discard log's folds, `RecoverPane`), which wears no mark.
+    /// Which section it heads (`NavKinds`), whose name, mark and colour it wears; "" for a band with no kind of its own
+    /// (the discard log's folds, `RecoverPane`), which wears no mark and is handed its caption.
     property string kind: ""
+    property string caption: header.kind === "" ? "" : NavKinds.of(header.kind).caption
     property int count: 0
     /// The section is still being read and what it holds is not known: a ring turns where the count will stand, and
     /// the band is live — it is not the band of a section known to hold nothing, and its fold can be turned before
