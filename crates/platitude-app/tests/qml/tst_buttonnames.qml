@@ -13,6 +13,8 @@ import platitude.ui.words
 //   from the name as its tip spells both; an eye the press it takes now;
 // - a file row's stage mark the name its bucket gives it, whether it can be pressed or not;
 // - a combo's rows their words.
+// A mark that is on or off says which, as Qt's own `checked` — what a screen reader is told — in step with whoever
+// holds it, however it was turned. The parts built by hand are `tst_handbuilt`'s.
 Item {
     id: root
     width: 640
@@ -124,6 +126,11 @@ Item {
             width: 600
             open: true
         }
+        DiffViewToggle {
+            id: views
+            height: Theme.iconXl
+            onChosen: split => views.split = split
+        }
         NavHeader {
             id: tagsBand
             width: 260
@@ -155,6 +162,51 @@ Item {
             combo.popup.close()
             tagsBand.eye = "shown"
             remotesBand.addHeld = false
+            findBar.matchCase = false
+            views.split = false
+        }
+
+        /// The button under `item` named `name`.
+        function named(item, name) {
+            for (const child of item.children) {
+                if (child instanceof T.AbstractButton && child.Accessible.name === name)
+                    return child
+                const found = named(child, name)
+                if (found !== null)
+                    return found
+            }
+            return null
+        }
+
+        function test_an_options_mark_says_whether_it_is_on() {
+            const mark = named(findBar, "Match case")
+            verify(mark.checkable, "an option is on or off")
+            verify(!mark.checked)
+            mouseClick(mark)
+            compare([findBar.matchCase, mark.checked], [true, true], "pressed")
+            findBar.toggleCase()
+            compare(mark.checked, false, "turned by its key")
+            mouseClick(mark)
+            compare([findBar.matchCase, mark.checked], [true, true], "pressed again")
+            for (const other of ["Whole word", "Regular expression"])
+                verify(named(findBar, other).checkable, other)
+            verify(!named(findBar, "New line").checkable, "a press, not an option")
+        }
+
+        function test_a_view_toggles_halves_say_which_view_shows() {
+            const halves = [named(views, "Unified view"), named(views, "Split view")]
+            const on = () => halves.map(half => half.checkable && half.checked)
+            for (const half of halves)
+                compare(half.Accessible.role, Accessible.RadioButton, "one of the two")
+            compare(on(), [true, false])
+            mouseClick(halves[0])
+            compare(on(), [true, false], "a press on the view already showing turns nothing")
+            mouseClick(halves[1])
+            compare([views.split, on()], [true, [false, true]])
+            views.split = false
+            compare(on(), [true, false], "turned from elsewhere")
+            mouseClick(halves[1])
+            compare(on(), [false, true])
         }
 
         /// The one mark a band stands at its end: the button under `band` on show.

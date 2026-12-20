@@ -9,7 +9,8 @@ import platitude.ui
 // padding leaves, so a width written on the mark is lost on the next layout.
 //
 // Named where it is placed (`Accessible.name`: the view, the mark being all the face shows), and the tip says that
-// name.
+// name. To a screen reader the halves are radio buttons, one of them on: Qt reads any button that can be checked as a
+// check box. `autoExclusive`, or Qt would uncheck the showing half under a press, which changes no view.
 HoverToolButton {
     id: viewButton
 
@@ -20,6 +21,10 @@ HoverToolButton {
 
     implicitWidth: Theme.iconXl
     implicitHeight: Theme.iconXl
+    checkable: true
+    autoExclusive: true
+    checked: viewButton.showing
+    Accessible.role: Accessible.RadioButton
     padding: 0
     topPadding: Math.round((viewButton.height - Theme.iconXl) / 2)
     bottomPadding: viewButton.topPadding

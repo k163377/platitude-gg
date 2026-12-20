@@ -10,7 +10,8 @@ import platitude.ui.words
 // decision — ask before changing), as the band's unified ⇄ split pair says its state by lightness, not colour.
 //
 // Named where it is placed (`Accessible.name`: the glyph is all its face shows), its key told apart from the name
-// (`keyName`, `Words.withKey`).
+// (`keyName`, `Words.withKey`). An option's state is Qt's own `checked` as well, which is what a screen reader is told;
+// the bar holds the option, and a press turns both the same way.
 HoverToolButton {
     id: glyph
 
@@ -30,6 +31,8 @@ HoverToolButton {
     implicitWidth: glyph.side
     implicitHeight: glyph.side
     padding: 0
+    checkable: glyph.mark !== "newline"
+    checked: glyph.on
     Accessible.description: glyph.keyName
     tip: glyph.enabled ? Words.withKey(glyph.Accessible.name, glyph.keyName) : ""
     // The frame and the wash a step inside the seat (`iconMd` square), so an `on` frame has air to the box's frame
