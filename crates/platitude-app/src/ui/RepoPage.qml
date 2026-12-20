@@ -163,7 +163,7 @@ FocusScope {
     /// start, and where the window reads the identity again (`AppBackend.readIdentityAgain`) — with nothing else
     /// moving. Read on every notify of the tab's, one string so that only an answer changing moves the revision.
     readonly property string menuIdentitySeen: [repoTab.authorMissing, repoTab.committerMissing,
-                                                repoTab.mergeMakesCommit(worktree.branch)].join()
+                                                repoTab.commitsHere(worktree.branch).mergeCommits].join()
     onMenuIdentitySeenChanged: page.menuReadRevision++
     Connections {
         target: branchesModel

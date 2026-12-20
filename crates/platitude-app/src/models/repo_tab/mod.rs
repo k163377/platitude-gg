@@ -287,7 +287,7 @@ pub struct RepoTab {
     /// commit button says so instead of waiting (`TabMsg::AuthorUnread`).
     identity_unread: bool,
     /// `merge.ff` and the branches' `mergeOptions`, off the same read
-    /// (`mergeMakesCommit`).
+    /// (`commitsHere`).
     merge_ff: platitude_core::identity::MergeFf,
     /// Whether new commits here get signed, and with what kind of key.
     signs_commits: bool,

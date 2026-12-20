@@ -111,6 +111,15 @@ impl Fields {
         self
     }
 
+    /// A value where there is one, the field left out where there is none
+    /// ([`optional_field`] reads it back).
+    pub(crate) fn put_some<V: FieldValue>(self, key: &'static str, value: Option<&V>) -> Self {
+        match value {
+            Some(value) => self.put(key, value),
+            None => self,
+        }
+    }
+
     /// A record nested where there is one, the field left out where there
     /// is none ([`optional_record`] reads it back).
     pub(crate) fn put_record<T: Record>(self, key: &'static str, value: Option<&T>) -> Self {
@@ -136,17 +145,28 @@ pub(crate) fn has_field(map: &QVariantMap, key: &'static str) -> bool {
     map.get(&key_of(key)).is_some_and(|value| value.is_valid())
 }
 
-/// A record nested by [`Fields::put_record`]: `Some(None)` where it was
-/// left out, `None` where one is there and does not read — a refusal, like
-/// any field.
-pub(crate) fn optional_record<T: Record>(
+/// A field put by [`Fields::put_some`]: `Some(None)` where it was left
+/// out, `None` where one is there and does not read — a refusal, like any
+/// field.
+pub(crate) fn optional_field<T: FieldRead>(
     map: &QVariantMap,
     key: &'static str,
 ) -> Option<Option<T>> {
     if !has_field(map, key) {
         return Some(None);
     }
-    T::from_map(&field(map, key)?).map(Some)
+    field(map, key).map(Some)
+}
+
+/// The same of a record nested by [`Fields::put_record`].
+pub(crate) fn optional_record<T: Record>(
+    map: &QVariantMap,
+    key: &'static str,
+) -> Option<Option<T>> {
+    match optional_field(map, key)? {
+        None => Some(None),
+        Some(nested) => T::from_map(&nested).map(Some),
+    }
 }
 
 /// A field's name as Qt keys it, made once per name and thread and copied

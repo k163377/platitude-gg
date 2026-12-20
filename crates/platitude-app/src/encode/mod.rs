@@ -22,6 +22,7 @@ mod remote;
 mod routing;
 mod rows;
 mod select;
+mod stand;
 mod tally;
 mod text_end;
 mod tree;
@@ -59,6 +60,7 @@ pub use rows::{
 #[cfg(test)]
 pub use rows::{flatten_after, flatten_patches};
 pub use select::{PartAt, diff_key};
+pub use stand::{CommitStand, CommitsHere};
 pub use tally::Tally;
 pub use text_end::{Ended, TextEnd};
 pub use tree::{Reading, Standing, TreeReading};

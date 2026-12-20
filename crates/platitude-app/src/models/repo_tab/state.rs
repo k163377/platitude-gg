@@ -455,7 +455,7 @@ impl RepoTab {
     }
 
     /// The same for the author alone (`authorMissing`) — what the menus'
-    /// rows read beside the committer's.
+    /// rows read beside the committer's (`commits_made_on`).
     pub(super) fn author_missing(&self) -> bool {
         self.identity_known() && !self.recordable.author
     }
@@ -465,6 +465,18 @@ impl RepoTab {
     /// an amend, a pick, a replay — needs alone (`identity::Needs`).
     pub(super) fn committer_missing(&self) -> bool {
         self.identity_known() && !self.recordable.committer
+    }
+
+    /// What a commit made in this tree would be, a merge into `branch` among
+    /// them (contract on the `commits_here` slot).
+    pub(super) fn commits_made_on(&self, branch: &str) -> crate::encode::CommitsHere {
+        crate::encode::CommitsHere {
+            people: platitude_core::identity::Recordable {
+                author: !self.author_missing(),
+                committer: !self.committer_missing(),
+            },
+            merge_commits: self.merge_ff.never_onto(branch),
+        }
     }
 
     /// Lets HEAD's author go — about a HEAD that may be gone — until the

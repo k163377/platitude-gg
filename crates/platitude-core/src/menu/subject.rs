@@ -24,7 +24,7 @@ pub struct Subject<'a> {
     pub commit: Option<Oid>,
     /// How the branch HEAD is on has that commit — whether HEAD's commit
     /// reaches it, and down a straight line or past a merge —, off the rows
-    /// the graph has drawn (`GraphModel.historyOf`), whichever row asks;
+    /// the graph has drawn (`GraphModel.commitStand`), whichever row asks;
     /// `None` where the window cannot say, which git answers at the press.
     pub history: Option<History>,
     pub open: bool,
@@ -63,28 +63,28 @@ pub struct Subject<'a> {
     /// (`WorktreeModel.hardResetNotCopied`, [`State::lfs_stuck`]).
     pub lfs_stuck: bool,
     /// How many parents the row's commit has, off the rows the graph has
-    /// drawn (`GraphModel.parentCount`); `None` where the window cannot say.
+    /// drawn (`GraphModel.commitStand`); `None` where the window cannot say.
     pub parents: Option<u32>,
     /// How many parents the row's commit's first parent has, off the rows
-    /// the graph has drawn (`GraphModel.firstParentParents`); `None` where
-    /// the window cannot say.
+    /// the graph has drawn (`GraphModel.commitStand`); `None` where the
+    /// window cannot say.
     pub parent_parents: Option<u32>,
     /// Where a shallow clone's history stops against the row's commit,
-    /// off the walk's reading of it (`GraphModel.shallowAt`).
+    /// off the walk's reading of it (`GraphModel.commitStand`).
     pub shallow: Shallow,
     /// The row's commit has HEAD's in its history, so a merge or a rebase
     /// onto it only moves the branch forward — off the drawn rows
-    /// (`GraphModel.fastForwards`); `None` where the window cannot say, and
+    /// (`GraphModel.commitStand`); `None` where the window cannot say, and
     /// where it is not asked: a row reads it only where git lacks a person
     /// its press needs (`Reading::no_identity_unless_forward`).
     pub fast_forward: Option<bool>,
     /// Which of a commit's two people git has a name and an email for, as
     /// the tab last read it — [`Recordable::UNKNOWN`] before the read lands
-    /// and after it failed (`RepoTab.authorMissing` / `committerMissing`).
+    /// and after it failed (`RepoTab.commitsHere`).
     pub identity: Recordable,
     /// A merge into the branch HEAD is on makes a merge commit where it
     /// could fast-forward (`identity::MergeFf::never_onto`,
-    /// `RepoTab.mergeMakesCommit`).
+    /// `RepoTab.commitsHere`).
     pub merge_commits: bool,
     /// Unmerged paths stand in this tree (`WorktreeModel.conflictCount`),
     /// whatever operation stands ([`State::conflicts`]).

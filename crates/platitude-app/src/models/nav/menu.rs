@@ -5,7 +5,7 @@
 //! the menu type and the move's rule —, asked through `GitFacts.menuOn` /
 //! `switchMove`.
 
-use platitude_core::menu::Placing;
+use platitude_core::menu::{Placing, RowWorktree, UpstreamName};
 use platitude_core::offers::{FarSide, Leads, RefKind};
 use platitude_core::remote::Owning;
 use qtbridge::qtbridge_type_lib::QVariantMap;
@@ -105,6 +105,25 @@ pub struct RowLead {
     pub place: Option<NewWorktree>,
 }
 
+impl RowLead {
+    /// The ref the row names, by a kind a menu names itself by; none on a
+    /// row that names none, which is its commit's (`menu::Subject::kind`).
+    pub fn named_kind(&self) -> Option<RefKind> {
+        RefKind::from_word(&self.kind).filter(|_| !self.full.is_empty())
+    }
+
+    /// The worktree the row's WORKTREE card stands on, as the menu's type
+    /// reads it (`menu::Subject::worktree`).
+    pub fn card_worktree(&self) -> Option<RowWorktree> {
+        self.card.as_ref().map(|card| RowWorktree {
+            main: card.change == super::MAIN,
+            here: self.card_here,
+            locked: card.change == super::LOCKED,
+            changed: self.card_changed,
+        })
+    }
+}
+
 impl Record for RowLead {
     fn to_map(&self) -> QVariantMap {
         // A card and a place are left out where there is none, which QML
@@ -159,6 +178,19 @@ impl CardRecord {
         match self {
             Self::Branch(upstream) => upstream.far.map_or(FarSide::Unread, FarSide::Branch),
             Self::Tag(menu) => FarSide::Tag(menu.far.clone()),
+        }
+    }
+
+    /// The upstream a branch's card names (`menu::Subject::upstream`); none
+    /// on a tag's, and where the branch has none.
+    pub fn upstream_name(&self) -> Option<UpstreamName<'_>> {
+        match self {
+            Self::Branch(card) if !card.upstream.is_empty() => Some(if card.upstream_here {
+                UpstreamName::Here(&card.upstream)
+            } else {
+                UpstreamName::Remote(&card.upstream)
+            }),
+            _ => None,
         }
     }
 }

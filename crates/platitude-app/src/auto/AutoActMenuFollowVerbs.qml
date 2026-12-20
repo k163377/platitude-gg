@@ -292,10 +292,11 @@ Item {
         function followed() {
             if (followTimer.form === "hidden-moved") {
                 const at = acts.branchesModel.oidOfName(followTimer.hiddenName)
-                // `historyOf` is empty for a commit not read: the menu stood again once for the branch's move, and is
-                // to again for what was read of it.
+                // No `history` for a commit not read: the menu stood again once for the branch's move, and is to again
+                // for what was read of it.
+                const here = acts.repoTab.commitsHere(acts.worktree.branch)
                 return at !== followTimer.witnessed("oid") && followTimer.stoodAgain()
-                       && acts.graphModel.historyOf(at, acts.worktree.headOid) !== ""
+                       && acts.graphModel.commitStand(at, acts.worktree.headOid, here).history !== ""
                        && !acts.refRowMenu.lines.followDue
             }
             if (followTimer.form === "worktree-moved") {

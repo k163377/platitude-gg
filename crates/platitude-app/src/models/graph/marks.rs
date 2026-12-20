@@ -14,6 +14,7 @@ use platitude_core::menu::History;
 use platitude_core::publish::WalkedRow;
 
 use super::*;
+use crate::encode::CommitStand;
 
 /// One row's share: its commit's id — none on a row of uncommitted work —
 /// whether a remote already has it, and where its parents end in
@@ -161,16 +162,29 @@ impl GraphModel {
             .unwrap_or_default()
     }
 
-    /// How many parents the commit of drawn row `row` has, as QML is handed
-    /// it: nothing for no row.
-    pub(super) fn parents_counted(&self, row: Option<usize>) -> Optional<i32> {
-        let counted = |row| i32::try_from(self.parents_of(row).len()).unwrap_or(i32::MAX);
-        Optional::new(row.map(counted))
+    /// What the drawn rows say of commit `oid` as a menu stands on it,
+    /// beside HEAD's `head` — the parents whole even where one lies past the
+    /// window. Whether it only moves HEAD's branch forward is another walk
+    /// over the rows, made where `forward` asks for it.
+    pub(super) fn stand_of(&self, oid: Oid, head: Option<Oid>, forward: bool) -> CommitStand {
+        let counted = |row: Option<usize>| {
+            row.map(|row| u32::try_from(self.parents_of(row).len()).unwrap_or(u32::MAX))
+        };
+        CommitStand {
+            oid: Some(oid),
+            parents: counted(self.row_at(&oid)),
+            parent_parents: counted(self.first_parent_row(&oid)),
+            shallow: self.shallow_of(&oid),
+            history: head.and_then(|head| self.asked_history(oid, head)),
+            fast_forward: head
+                .filter(|_| forward)
+                .and_then(|head| self.reaches_between(oid, head)),
+        }
     }
 
     /// The drawn row of drawn commit `oid`'s first parent; `None` where
     /// either has no row.
-    pub(super) fn first_parent_row(&self, oid: &Oid) -> Option<usize> {
+    fn first_parent_row(&self, oid: &Oid) -> Option<usize> {
         let row = self.row_at(oid)?;
         let parent = self.parents_of(row).first()?;
         self.row_at(parent)
@@ -179,7 +193,7 @@ impl GraphModel {
     /// Where a shallow clone's history stops against commit `oid`: the
     /// commit is an edge, or the first parent of its drawn row is
     /// (`GraphModel::shallow`).
-    pub(super) fn shallow_of(&self, oid: &Oid) -> platitude_core::menu::Shallow {
+    fn shallow_of(&self, oid: &Oid) -> platitude_core::menu::Shallow {
         use platitude_core::menu::Shallow;
         let edge = |oid: &Oid| self.shallow.binary_search(oid).is_ok();
         if edge(oid) {
@@ -328,11 +342,10 @@ impl GraphModel {
 
     /// How the branch HEAD is on has `oid` — whether HEAD's commit `head`
     /// reaches it, and down a straight line of first parents or past a
-    /// merge —, off the rows asked; `None` where they cannot say
-    /// (`GraphModel.historyOf`). Reached, the line is always told
-    /// (`publish::straight_down`); a line the window cut would read as past
-    /// a merge, which greys no rebase.
-    pub(super) fn asked_history(&self, oid: Oid, head: Oid) -> Option<History> {
+    /// merge —, off the rows asked; `None` where they cannot say. Reached,
+    /// the line is always told (`publish::straight_down`); a line the window
+    /// cut would read as past a merge, which greys no rebase.
+    fn asked_history(&self, oid: Oid, head: Oid) -> Option<History> {
         if !self.reaches_between(head, oid)? {
             return Some(History::Off);
         }
@@ -430,14 +443,56 @@ mod tests {
         model.push_mark(commit(oid(4), &[oid(1)]));
         model.push_mark(commit(oid(2), &[oid(1)]));
         model.index.sort();
-        let own = |n: u8| *model.parent_count(oid(n).to_hex());
-        let first = |n: u8| *model.first_parent_parents(oid(n).to_hex());
+        let own = |n: u8| model.stand_of(oid(n), None, false).parents;
+        let first = |n: u8| model.stand_of(oid(n), None, false).parent_parents;
 
         assert_eq!((own(5), first(5)), (Some(1), Some(2)));
         assert_eq!((own(3), first(3)), (Some(2), Some(1)));
         assert_eq!((own(2), first(2)), (Some(1), None), "1 is not drawn");
         assert_eq!((own(9), first(9)), (None, None), "9 is not drawn");
-        assert_eq!(*model.parent_count(String::new()), None, "no object name");
+    }
+
+    /// 3 on 2 on 1, HEAD's branch at 2: the commit a menu stands on is read
+    /// against it, and whether it only moves the branch forward where git
+    /// lacks a person alone — nothing reads it with both there. No object
+    /// name is a row with no commit, and with no HEAD to stand beside the
+    /// window cannot say.
+    #[test]
+    fn a_menus_commit_is_read_beside_head_and_forward_only_for_a_missing_person() {
+        use crate::encode::{CommitsHere, One};
+        use platitude_core::identity::Recordable;
+        let mut model = GraphModel::default();
+        model.push_mark(commit(oid(3), &[oid(2)]));
+        model.push_mark(commit(oid(2), &[oid(1)]));
+        model.push_mark(commit(oid(1), &[]));
+        model.index.sort();
+        let stand = |name: String, head: String, author: bool| {
+            let here = CommitsHere {
+                people: Recordable {
+                    author,
+                    committer: true,
+                },
+                ..CommitsHere::default()
+            };
+            (*model.commit_stand(name, head, One::new(here))).clone()
+        };
+        let at = |n: u8, author| stand(oid(n).to_hex(), oid(2).to_hex(), author);
+        let read = |stand: CommitStand| (stand.history, stand.fast_forward);
+
+        assert_eq!(read(at(3, true)), (Some(History::Off), None));
+        assert_eq!(read(at(3, false)), (Some(History::Off), Some(true)));
+        assert_eq!(read(at(1, false)), (Some(History::Straight), Some(false)));
+        assert_eq!(
+            read(stand(oid(3).to_hex(), String::new(), false)),
+            (None, None),
+            "no HEAD to stand beside"
+        );
+        for name in ["", "not-an-object"] {
+            assert_eq!(
+                stand(name.into(), oid(2).to_hex(), false),
+                CommitStand::default()
+            );
+        }
     }
 
     /// A clone cut under 2: 2 is the edge, 3 stands on it, 4 two above —

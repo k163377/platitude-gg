@@ -25,7 +25,7 @@ use std::process::{Child, Stdio};
 use qtbridge::qtbridge_type_lib::{QGuiApplication, QQmlApplicationEngine, QVariantMap};
 use qtbridge::{QListModel, QModelItem, QmlElement, qobject};
 
-use super::super::wire::{Fields, Listed, One, Optional, Record, field};
+use super::super::wire::{Fields, Listed, One, Optional, Record, field, optional_field};
 
 /// Three fields of three kinds.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -63,12 +63,13 @@ impl Record for Sample {
     }
 }
 
-/// Records inside a record.
+/// Records inside a record, and a number that may be left out of it.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Nest {
     name: String,
     inner: Listed<Sample>,
     one: One<Sample>,
+    some: Option<u32>,
 }
 
 impl Record for Nest {
@@ -77,6 +78,7 @@ impl Record for Nest {
             .put("name", &self.name)
             .put("inner", &self.inner)
             .put("one", &self.one)
+            .put_some("some", self.some.as_ref())
             .done()
     }
 
@@ -85,6 +87,7 @@ impl Record for Nest {
             name: field(map, "name")?,
             inner: field(map, "inner")?,
             one: field(map, "one")?,
+            some: optional_field(map, "some")?,
         })
     }
 }
@@ -364,6 +367,12 @@ QtObject {
         const nest = probe.echoNest({ name: "outer", inner: pair, one: sample("in", 7, true) })
         say("slot-nested", nest.name === "outer" && nest.inner.length === 2
             && nest.inner[1].word === "日本語" && nest.one.count === 7, nest)
+        // Left out it is `undefined`, and handed on so — as it was read, or so spelled — it is still none.
+        say("slot-field-left-out", nest.some === undefined && probe.echoNest(nest).name === "outer", nest)
+        const unsaid = { name: "outer", inner: pair, one: sample("in", 7, true), some: undefined }
+        say("slot-field-undefined", probe.echoNest(unsaid).name === "outer", probe.echoNest(unsaid))
+        const nought = probe.echoNest({ name: "outer", inner: pair, one: sample("in", 7, true), some: 0 })
+        say("slot-field-nought", nought.some === 0 && probe.echoNest(nought).some === 0, nought)
         const broken = probe.echoNest({ name: "outer", inner: [{ word: "short" }], one: sample("in", 7, true) })
         say("slot-nested-missing-field-default", broken.name === "" && broken.inner.length === 0
             && broken.one.word === "", broken)
@@ -393,7 +402,7 @@ QtObject {
 "#;
 
 /// How many lines [`CHECKS`] says.
-const CHECKED: usize = 34;
+const CHECKED: usize = 37;
 
 /// One write of `VALUE` to `PROPERTY`, said before and after: what the
 /// write threw, if anything, and what the object holds once it is done.

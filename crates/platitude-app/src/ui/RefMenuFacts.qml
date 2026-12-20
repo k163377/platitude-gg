@@ -76,32 +76,18 @@ QtObject {
         const push = kind === "branch"
                      ? refMenuFacts.branchesModel.branchPushFacts(full, refMenuFacts.repoTab.defaultRemote, open, tree)
                      : undefined
-        // How the branch HEAD is on has the row's commit, off the commits read for the graph: a graph row's rewrites
-        // grey off it, and any row's merge and rebase of a commit the branch has already (`menu::History`).
-        const history = open ? refMenuFacts.graphModel.historyOf(oidHex, tree.headOid) : ""
-        // What the commit is, what it sits on and what git can record (`menu::Why::MergeCommit` / `IntoMerge` /
-        // `UnfetchedBase` / `FirstCommit` / `NoIdentity`): a missing name or email greys only once the read has said
-        // so — not read yet, or the read failed, nothing is known —, each person apart (`RepoTab.authorMissing` /
-        // `committerMissing`, `identity::Needs`); and whether a merge into HEAD's branch makes a merge commit where it
-        // could fast-forward (`RepoTab.mergeMakesCommit`, as the identity's read last found `merge.ff`). Whether the
-        // commit only moves HEAD's branch forward is a walk over the drawn rows (`GraphModel.fastForwards`) that a row
-        // reads only where git lacks a person its press needs (`menu::Reading::no_identity_unless_forward`): with both
-        // there it is not walked (`menu::tests::identity`).
-        const tab = refMenuFacts.repoTab
-        const forward = open && (tab.authorMissing || tab.committerMissing)
-                        ? refMenuFacts.graphModel.fastForwards(oidHex, tree.headOid) : ""
+        // What a commit made here would be, off the tab's last read of the identity, and the row's commit beside HEAD's,
+        // off the commits read for the graph.
+        const here = refMenuFacts.repoTab.commitsHere(tree.branch)
+        const commit = refMenuFacts.graphModel.commitStand(oidHex, tree.headOid, here)
         // A remote row's reader: the local branch whose upstream its reading is — the one its line names
         // (`trackedBy`), with the counts the line carries for it —, which its `pull` row moves, held or not as that
         // branch's own row is (`menu::Reader`).
         const readerName = kind === "remote" ? refMenuFacts.remotesModel.trackedBy(full) : ""
         const reader = readerName === "" ? undefined : refMenuFacts.leadOf("branch", readerName, "")
         const readerCounts = reader === undefined ? undefined : refMenuFacts.remotesModel.countsOf(full)
-        const menu = GitFacts.menuOn(seen, oidHex, history, open, tree, lead, card, reader, readerCounts, push,
-                                     under === undefined ? [] : under,
-                                     refMenuFacts.graphModel.parentCount(oidHex),
-                                     refMenuFacts.graphModel.firstParentParents(oidHex),
-                                     refMenuFacts.graphModel.shallowAt(oidHex), forward,
-                                     tab.authorMissing, tab.committerMissing, tab.mergeMakesCommit(tree.branch))
+        const menu = GitFacts.menuOn(seen, open, tree, lead, card, commit, reader, readerCounts, push, here,
+                                     under === undefined ? [] : under)
         return {
             "lead": lead,
             "pulled": reader === undefined ? lead : reader,

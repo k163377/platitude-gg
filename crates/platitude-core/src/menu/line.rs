@@ -120,7 +120,7 @@ impl State<'_> {
 }
 
 /// Where a shallow clone's history stops against a row's commit, off the
-/// commits the walk read it stopping under (`GraphModel.shallowAt`).
+/// commits the walk read it stopping under (`GraphModel.commitStand`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Shallow {
     /// Nothing the window knows of stops under it — a whole history's.
@@ -135,7 +135,7 @@ pub enum Shallow {
 impl Shallow {
     const ALL: [Self; 3] = [Self::Whole, Self::Edge, Self::OnEdge];
 
-    /// The word the graph answers it in (`GraphModel.shallowAt`).
+    /// The word the graph answers it in (`GraphModel.commitStand`).
     pub fn word(self) -> &'static str {
         match self {
             Self::Whole => "",
@@ -155,7 +155,7 @@ impl Shallow {
 }
 
 /// How the branch HEAD is on has a row's commit, off the rows the graph
-/// has drawn (`GraphModel.historyOf`).
+/// has drawn (`GraphModel.commitStand`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum History {
     /// Down HEAD's first parents with no merge on the way — git's
@@ -176,7 +176,7 @@ pub enum History {
 impl History {
     const ALL: [Self; 3] = [Self::Straight, Self::PastMerge, Self::Off];
 
-    /// The word the graph answers it in (`GraphModel.historyOf`).
+    /// The word the graph answers it in (`GraphModel.commitStand`).
     pub fn word(self) -> &'static str {
         match self {
             Self::Straight => "straight",

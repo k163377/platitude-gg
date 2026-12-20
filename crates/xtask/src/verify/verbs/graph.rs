@@ -88,7 +88,7 @@ pub(super) const TABLE: &[Verb] = &[
     // are pictures.
     // The history rows read how the branch HEAD is on has the row's commit,
     // off the graph as drawn (`merge_why=` / `rebase_why=` / `pick_why=`,
-    // `GraphModel.historyOf`): on `--preset tags` the row under HEAD is down
+    // `GraphModel.commitStand`): on `--preset tags` the row under HEAD is down
     // a straight line — merge and rebase grey, saying the branch has it, and
     // the cherry-pick stays live, what git makes of it being in the lines
     // since —, while squash and drop on the row itself say it is pushed; on

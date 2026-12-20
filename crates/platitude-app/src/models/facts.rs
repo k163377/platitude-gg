@@ -19,7 +19,8 @@ use qtbridge::qtbridge_type_lib::QVariantMap;
 
 use super::qml_register;
 use crate::encode::{
-    Chips, Fields, Mates, MenuAnswer, One, Optional, PushRecord, Record, Routing, field,
+    Chips, CommitStand, CommitsHere, Fields, Mates, MenuAnswer, One, Optional, PushRecord, Record,
+    Routing, field,
 };
 use crate::models::graph::RowKey;
 use crate::models::nav::{CardRecord, RowLead};
@@ -182,98 +183,79 @@ impl GitFacts {
     /// reads nothing over there (`offers::FarSide`). The `pull` row reads
     /// the same record: on a local branch's row, its far side is the row's
     /// own. `reader` / `reader_counts`: on a remote row a local branch
-    /// reads, that branch — the one its line names (`NavSectionModel.trackedBy`) — as
-    /// its own row leads (`leadOf`) and the counts the row carries for it
-    /// (`countsOf`), which its `pull` row reads (`menu::Reader`);
-    /// `undefined` on any other.
-    /// `oid_hex` is the row's commit, read as every object name is
-    /// (`encode::oid_arg`): an empty or malformed one is a row with none.
-    /// `history`: how the branch HEAD is on has that commit, as
-    /// `GraphModel.historyOf` answered it (`menu::History::word`), empty
-    /// where it cannot say.
+    /// reads, that branch — the one its line names
+    /// (`NavSectionModel.trackedBy`) — as its own row leads (`leadOf`) and
+    /// the counts the row carries for it (`countsOf`), which its `pull` row
+    /// reads (`menu::Reader`); `undefined` on any other.
+    ///
+    /// `commit` is the row's commit as `GraphModel.commitStand` answered it,
+    /// off the rows drawn, and `here` what a commit made in this tree would
+    /// be, as `RepoTab.commitsHere` did.
     /// `push` is a branch's push as `NavSectionModel.branchPushFacts`
     /// answered it, `undefined` on any other row.
     /// `under` is what the writes the menu stands under may change, as
     /// `RepoTab.menuUnder` spells it (`Footprint::words`): a row it meets
     /// waits (`menu::Why::Running`). Every menu slot here takes it so.
-    /// `parents` is how many the commit has, as `GraphModel.parentCount`
-    /// answered it (`undefined` where it cannot say), `parent_parents` how
-    /// many its first parent has, as `GraphModel.firstParentParents`
-    /// answered it (`undefined` likewise), `shallow` where a shallow
-    /// clone's history stops against it, as `GraphModel.shallowAt` answered
-    /// it (`menu::Shallow::word`); `fast_forward` whether a merge
-    /// or a rebase onto it only moves HEAD's branch forward, as
-    /// `GraphModel.fastForwards` answered it (`yes` / `no`, empty where it
-    /// cannot say or was not asked — `RefMenuFacts.stand` asks only where
-    /// a person is missing); `author_missing` / `committer_missing` whether
-    /// git has said it has no name or email for that person
-    /// (`RepoTab.authorMissing` / `committerMissing` — false before the read
-    /// lands and after it failed); `merge_commits` whether a merge into HEAD's branch makes a
-    /// merge commit where it could fast-forward
-    /// (`RepoTab.mergeMakesCommit`).
     #[qslot]
     #[expect(
         clippy::too_many_arguments,
-        reason = "one per record QML hands on whole"
+        reason = "each model's answer about the stand, handed on whole as QML read it"
     )]
     fn menu_on(
         &self,
         seen: String,
-        oid_hex: String,
-        history: String,
         open: bool,
         tree: crate::encode::Reading,
         lead: One<RowLead>,
         card: Optional<CardRecord>,
+        commit: One<CommitStand>,
         reader: Optional<RowLead>,
         reader_counts: Optional<platitude_core::AheadBehind>,
         push: Optional<PushRecord>,
+        here: One<CommitsHere>,
         under: Vec<String>,
-        parents: Optional<i32>,
-        parent_parents: Optional<i32>,
-        shallow: String,
-        fast_forward: String,
-        author_missing: bool,
-        committer_missing: bool,
-        merge_commits: bool,
     ) -> One<MenuAnswer> {
         use platitude_core::offers;
         let Some(seen) = menu::Seen::from_word(&seen) else {
             return One::new(MenuAnswer::default());
         };
-        let commit = crate::encode::oid_arg(&oid_hex);
-        let far = card.as_ref().map_or(FarSide::Unread, CardRecord::far);
-        let row = subject(
+        let row = menu::Subject {
             seen,
-            &lead,
-            commit,
-            menu::History::from_word(&history),
+            kind: lead.named_kind(),
+            name: &lead.full,
+            commit: commit.oid,
+            history: commit.history,
             open,
-            &tree,
-            far,
-            push.as_ref(),
-            card.as_ref(),
-            reader.as_ref().map(|lead| menu::Reader {
+            tree: &tree.standing,
+            leads: lead.leads,
+            far: card.as_ref().map_or(FarSide::Unread, CardRecord::far),
+            local_listed: lead.reach.local_listed,
+            owning: lead.reach.owning,
+            worktree: lead.card_worktree(),
+            placing: lead.placing,
+            push: push
+                .as_ref()
+                .and_then(|push| PushStanding::from_word(&push.state))
+                .unwrap_or_default(),
+            local: &lead.reach.local,
+            reader: reader.as_ref().map(|lead| menu::Reader {
                 branch: &lead.full,
                 ahead: reader_counts.as_ref().map_or(0, |counts| counts.ahead),
-                held: lead.leads == platitude_core::offers::Leads::Holder,
+                held: lead.leads == offers::Leads::Holder,
             }),
-            RowAnswers {
-                parents: parents.and_then(|count| u32::try_from(count).ok()),
-                parent_parents: parent_parents.and_then(|count| u32::try_from(count).ok()),
-                shallow: menu::Shallow::from_word(&shallow),
-                fast_forward: match fast_forward.as_str() {
-                    "yes" => Some(true),
-                    "no" => Some(false),
-                    _ => None,
-                },
-                identity: platitude_core::identity::Recordable {
-                    author: !author_missing,
-                    committer: !committer_missing,
-                },
-                merge_commits,
-            },
-        );
+            upstream: card.as_ref().and_then(CardRecord::upstream_name),
+            push_to: push.as_ref().map_or("", |push| push.target.as_str()),
+            tip_held_elsewhere: tree.head_reached_elsewhere,
+            uncommitted: tree.hard_reset_takes > 0,
+            lfs_stuck: tree.hard_reset_not_copied,
+            parents: commit.parents,
+            parent_parents: commit.parent_parents,
+            shallow: commit.shallow,
+            fast_forward: commit.fast_forward,
+            identity: here.people,
+            merge_commits: here.merge_commits,
+            conflicts: tree.conflict_count > 0,
+        };
         let facts = menu::Facts::of_subject(&row);
         let under = Footprint::from_words(&under);
         let lines = menu::lines(row.open, &menu::On::Ref(facts), &under).unwrap_or_default();
@@ -803,94 +785,6 @@ impl GitFacts {
     #[qslot]
     fn stash_label(&self, message: String) -> String {
         platitude_core::stash::label_in(&message).to_string()
-    }
-}
-
-/// What the row's commit is and what git can record, as the graph and the
-/// tab answered them (`GraphModel.parentCount` / `fastForwards`,
-/// `RepoTab.authorMissing` / `committerMissing` / `mergeMakesCommit`).
-struct RowAnswers {
-    parents: Option<u32>,
-    /// How many parents the commit's first parent has.
-    parent_parents: Option<u32>,
-    /// Where a shallow clone's history stops against the commit.
-    shallow: menu::Shallow,
-    fast_forward: Option<bool>,
-    identity: platitude_core::identity::Recordable,
-    merge_commits: bool,
-}
-
-/// The row as the menu's type reads it (`menu::Subject`): the kind only
-/// where the row names a ref of a kind a menu names itself by — a row that
-/// names none is a commit's —, the WORKTREE card's worktree off the row's,
-/// where a new one goes off the worktrees' answer, and what a drop or
-/// `--hard` takes off the tree's reading.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the slot's records, handed on as `GitFacts.menuOn` took them"
-)]
-fn subject<'a>(
-    seen: menu::Seen,
-    lead: &'a RowLead,
-    commit: Option<platitude_core::Oid>,
-    history: Option<menu::History>,
-    open: bool,
-    reading: &'a crate::encode::TreeReading,
-    far: FarSide,
-    push: Option<&'a PushRecord>,
-    card: Option<&'a CardRecord>,
-    reader: Option<menu::Reader<'a>>,
-    shape: RowAnswers,
-) -> menu::Subject<'a> {
-    // The anchors of what the row reads through (`menu::reading`): the
-    // branch it lands on, that branch's upstream as its card names it, and
-    // where its push goes.
-    let upstream = match card {
-        Some(CardRecord::Branch(up)) if !up.upstream.is_empty() => Some(if up.upstream_here {
-            menu::UpstreamName::Here(&up.upstream)
-        } else {
-            menu::UpstreamName::Remote(&up.upstream)
-        }),
-        _ => None,
-    };
-    menu::Subject {
-        seen,
-        kind: (!lead.full.is_empty())
-            .then(|| platitude_core::offers::RefKind::from_word(&lead.kind))
-            .flatten(),
-        name: &lead.full,
-        commit,
-        history,
-        open,
-        tree: &reading.standing,
-        leads: lead.leads,
-        far,
-        local_listed: lead.reach.local_listed,
-        owning: lead.reach.owning,
-        worktree: lead.card.as_ref().map(|card| menu::RowWorktree {
-            main: card.change == crate::models::nav::MAIN,
-            here: lead.card_here,
-            locked: card.change == crate::models::nav::LOCKED,
-            changed: lead.card_changed,
-        }),
-        placing: lead.placing,
-        push: push
-            .and_then(|push| PushStanding::from_word(&push.state))
-            .unwrap_or_default(),
-        local: &lead.reach.local,
-        reader,
-        upstream,
-        push_to: push.map_or("", |push| push.target.as_str()),
-        tip_held_elsewhere: reading.head_reached_elsewhere,
-        uncommitted: reading.hard_reset_takes > 0,
-        lfs_stuck: reading.hard_reset_not_copied,
-        parents: shape.parents,
-        parent_parents: shape.parent_parents,
-        shallow: shape.shallow,
-        fast_forward: shape.fast_forward,
-        identity: shape.identity,
-        merge_commits: shape.merge_commits,
-        conflicts: reading.conflict_count > 0,
     }
 }
 

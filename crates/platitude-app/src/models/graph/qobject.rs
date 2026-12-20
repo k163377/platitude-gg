@@ -6,6 +6,7 @@
 //! (structure.md「1 型 1 ファイルから動かせない」).
 
 use super::*;
+use crate::encode::{CommitStand, CommitsHere};
 
 #[qobject(Base = QListModel, ConvertToCamelCase, NoQmlElement)]
 impl GraphModel {
@@ -507,73 +508,27 @@ impl GraphModel {
         }
     }
 
-    /// How the branch HEAD is on has the commit `oid_hex` — whether HEAD's
-    /// commit `head_hex` reaches it, and down a straight line or past a
-    /// merge —, off the walk's rows: `menu::History`'s word, or empty where
-    /// the window cannot say, which git answers at the press. What greys a
-    /// graph row's rewrites, and any row's merge and rebase of a commit the
-    /// branch has already (`GitFacts.menuOn`).
+    /// The commit `oid_hex` a menu stands on, whole (`encode::CommitStand`),
+    /// off the walk's rows beside HEAD's `head_hex` — how the branch HEAD is
+    /// on has it, how many parents it and its first parent have, where a
+    /// shallow clone's history stops against it —, handed on to
+    /// `GitFacts.menuOn`: what greys a graph row's rewrites, and any row's
+    /// merge and rebase. `here` is `RepoTab.commitsHere`'s answer: whether the
+    /// commit only moves HEAD's branch forward is read by a row alone where
+    /// git lacks a person its press needs
+    /// (`menu::Reading::no_identity_unless_forward`), so it is walked only
+    /// there (`stand_of`). A row with no commit for text that is no id.
     #[qslot]
-    fn history_of(&self, oid_hex: String, head_hex: String) -> String {
-        let (Some(oid), Some(head)) = (
-            crate::encode::oid_arg(&oid_hex),
-            crate::encode::oid_arg(&head_hex),
-        ) else {
-            return String::new();
-        };
-        self.asked_history(oid, head)
-            .map_or("", platitude_core::menu::History::word)
-            .to_string()
-    }
-
-    /// How many parents the drawn commit `oid_hex` has — the walk's `%P`,
-    /// whole even where a parent lies past the window —; none where it has
-    /// no row (`GitFacts.menuOn`).
-    #[qslot]
-    pub(super) fn parent_count(&self, oid_hex: String) -> Optional<i32> {
-        let row = crate::encode::oid_arg(&oid_hex).and_then(|oid| self.row_at(&oid));
-        self.parents_counted(row)
-    }
-
-    /// Where a shallow clone's history stops against the commit `oid_hex`
-    /// (`menu::Shallow::word`): `edge`, `on-edge`, or empty where nothing
-    /// the window knows of stops under it (`GitFacts.menuOn`).
-    #[qslot]
-    fn shallow_at(&self, oid_hex: String) -> String {
-        crate::encode::oid_arg(&oid_hex)
-            .map_or(platitude_core::menu::Shallow::Whole, |oid| {
-                self.shallow_of(&oid)
-            })
-            .word()
-            .to_string()
-    }
-
-    /// How many parents the first parent of the drawn commit `oid_hex` has
-    /// — what a squash of it folds into (`GitFacts.menuOn`); none where
-    /// either has no row.
-    #[qslot]
-    pub(super) fn first_parent_parents(&self, oid_hex: String) -> Optional<i32> {
-        let row = crate::encode::oid_arg(&oid_hex).and_then(|oid| self.first_parent_row(&oid));
-        self.parents_counted(row)
-    }
-
-    /// Whether a merge or a rebase onto `oid_hex` only moves the branch on
-    /// HEAD's commit `head_hex` forward — the commit has HEAD's in its
-    /// history —, off the drawn rows: `yes` / `no`, or empty where the
-    /// window cannot say (`GitFacts.menuOn`).
-    #[qslot]
-    fn fast_forwards(&self, oid_hex: String, head_hex: String) -> String {
-        let (Some(oid), Some(head)) = (
-            crate::encode::oid_arg(&oid_hex),
-            crate::encode::oid_arg(&head_hex),
-        ) else {
-            return String::new();
-        };
-        match self.reaches_between(oid, head) {
-            Some(true) => "yes".to_string(),
-            Some(false) => "no".to_string(),
-            None => String::new(),
-        }
+    pub(super) fn commit_stand(
+        &self,
+        oid_hex: String,
+        head_hex: String,
+        here: One<CommitsHere>,
+    ) -> One<CommitStand> {
+        use crate::encode::oid_arg;
+        let forward = !here.people.meets(platitude_core::identity::Needs::Both);
+        let stand = oid_arg(&oid_hex).map(|oid| self.stand_of(oid, oid_arg(&head_hex), forward));
+        One::new(stand.unwrap_or_default())
     }
 
     /// The colour each side of a conflict is drawn in, both at once

@@ -1,10 +1,10 @@
 use super::{GitFacts, file_lines, name_fault};
 
-use crate::encode::{MenuAnswer, One, Optional, PushRecord};
+use crate::encode::{CommitStand, CommitsHere, MenuAnswer, One, Optional, PushRecord};
 use crate::models::nav::{
     BranchUpstream, CardRecord, NewWorktree, RowLead, RowReach, TagMenu, WorktreeRow,
 };
-use platitude_core::menu::{Nowhere, Placing};
+use platitude_core::menu::{History, Nowhere, Placing, Shallow};
 use platitude_core::offers::{BranchFar, Leads, TagFar, Tracks, TreeStanding};
 use platitude_core::remote::Owning;
 use platitude_core::worktrees::{Keeper, KeptBranch};
@@ -26,6 +26,67 @@ fn reading(standing: One<TreeStanding>) -> crate::encode::Reading {
         standing: (*standing).clone(),
         ..crate::encode::TreeReading::default()
     })
+}
+
+/// A row's commit, `ab…`, of which the graph says nothing more.
+fn committed() -> CommitStand {
+    CommitStand {
+        oid: crate::encode::oid_arg(&"ab".repeat(20)),
+        ..CommitStand::default()
+    }
+}
+
+/// What one stand of a menu is asked with, by each model's name for its
+/// answer: by default a row of the left pane naming nothing, at
+/// [`committed`] on [`tree`], the tab open and nothing else known.
+struct Ask<'a> {
+    seen: &'a str,
+    open: bool,
+    tree: crate::encode::Reading,
+    lead: RowLead,
+    card: Optional<CardRecord>,
+    commit: CommitStand,
+    reader: Optional<RowLead>,
+    reader_counts: Optional<platitude_core::AheadBehind>,
+    push: Optional<PushRecord>,
+    here: CommitsHere,
+}
+
+impl Default for Ask<'_> {
+    fn default() -> Self {
+        Self {
+            seen: "listed",
+            open: true,
+            tree: reading(tree()),
+            lead: RowLead::default(),
+            card: Optional::none(),
+            commit: committed(),
+            reader: Optional::none(),
+            reader_counts: Optional::none(),
+            push: Optional::none(),
+            here: CommitsHere::default(),
+        }
+    }
+}
+
+impl Ask<'_> {
+    /// The menu on that stand, no write out.
+    fn menu(self) -> MenuAnswer {
+        (*GitFacts.menu_on(
+            self.seen.to_string(),
+            self.open,
+            self.tree,
+            One::new(self.lead),
+            self.card,
+            One::new(self.commit),
+            self.reader,
+            self.reader_counts,
+            self.push,
+            One::new(self.here),
+            Vec::new(),
+        ))
+        .clone()
+    }
 }
 
 /// What the refs say of a row landing on the listed local branch `name`.
@@ -96,27 +157,14 @@ fn menu_seen(
     card: Optional<CardRecord>,
     push: Optional<PushRecord>,
 ) -> MenuAnswer {
-    (*GitFacts.menu_on(
-        seen.to_string(),
-        "ab".repeat(20),
-        String::new(),
-        true,
-        reading(tree()),
-        One::new(lead),
+    Ask {
+        seen,
+        lead,
         card,
-        Optional::none(),
-        Optional::none(),
         push,
-        Vec::new(),
-        Optional::none(),
-        Optional::none(),
-        String::new(),
-        String::new(),
-        false,
-        false,
-        false,
-    ))
-    .clone()
+        ..Ask::default()
+    }
+    .menu()
 }
 
 /// Why `row` is greyed on `menu` (empty while live); `None` where the
@@ -229,30 +277,17 @@ fn a_remote_rows_pull_reads_the_branch_its_line_names() {
         ..held_topic()
     };
     let menu = |reader: Optional<RowLead>| -> MenuAnswer {
-        (*GitFacts.menu_on(
-            "listed".to_string(),
-            "ab".repeat(20),
-            String::new(),
-            true,
-            reading(tree()),
-            One::new(lead.clone()),
-            Optional::some(CardRecord::Branch(BranchUpstream::default())),
+        Ask {
+            lead: lead.clone(),
+            card: Optional::some(CardRecord::Branch(BranchUpstream::default())),
             reader,
-            Optional::some(platitude_core::AheadBehind {
+            reader_counts: Optional::some(platitude_core::AheadBehind {
                 ahead: 0,
                 behind: 2,
             }),
-            Optional::none(),
-            Vec::new(),
-            Optional::none(),
-            Optional::none(),
-            String::new(),
-            String::new(),
-            false,
-            false,
-            false,
-        ))
-        .clone()
+            ..Ask::default()
+        }
+        .menu()
     };
     let mywork = |leads| RowLead {
         full: "mywork".into(),
@@ -294,48 +329,48 @@ fn a_worktrees_listing_reads_into_what_it_has_out() {
 
 /// A graph row's commit the graph says is off the history of HEAD's
 /// branch greys its rewrites; where it cannot say, they stay live. In it, a
-/// rebase onto it greys down a straight line alone, and a merge either way
-/// — the graph's words read as the type's (`menu::History::word`).
+/// rebase onto it greys down a straight line alone, and a merge either way.
 #[test]
 fn a_graph_row_reads_how_heads_branch_has_it() {
-    let why = |history: &str, row: &str| {
-        let menu = GitFacts.menu_on(
-            "graph".to_string(),
-            "ab".repeat(20),
-            history.to_string(),
-            true,
-            reading(tree()),
-            One::new(RowLead::default()),
-            Optional::none(),
-            Optional::none(),
-            Optional::none(),
-            Optional::none(),
-            Vec::new(),
-            Optional::none(),
-            Optional::none(),
-            String::new(),
-            String::new(),
-            false,
-            false,
-            false,
-        );
+    let why = |history: Option<History>, row: &str| {
+        let menu = Ask {
+            seen: "graph",
+            commit: CommitStand {
+                history,
+                ..committed()
+            },
+            ..Ask::default()
+        }
+        .menu();
         why_of(&menu, row).map(str::to_string)
     };
-    assert_eq!(why("off", "squash"), Some("off-branch".to_string()));
-    assert_eq!(why("straight", "squash"), Some(String::new()));
     assert_eq!(
-        why("", "squash"),
+        why(Some(History::Off), "squash"),
+        Some("off-branch".to_string())
+    );
+    assert_eq!(why(Some(History::Straight), "squash"), Some(String::new()));
+    assert_eq!(
+        why(None, "squash"),
         Some(String::new()),
         "the window cannot say"
     );
-    assert_eq!(why("straight", "rebase"), Some("in-history".to_string()));
     assert_eq!(
-        why("past-merge", "rebase"),
+        why(Some(History::Straight), "rebase"),
+        Some("in-history".to_string())
+    );
+    assert_eq!(
+        why(Some(History::PastMerge), "rebase"),
         Some(String::new()),
         "laid again"
     );
-    assert_eq!(why("past-merge", "merge"), Some("in-history".to_string()));
-    assert_eq!(why("straight", "cherry-pick"), Some(String::new()));
+    assert_eq!(
+        why(Some(History::PastMerge), "merge"),
+        Some("in-history".to_string())
+    );
+    assert_eq!(
+        why(Some(History::Straight), "cherry-pick"),
+        Some(String::new())
+    );
 }
 
 /// What a graph row's drop and `--hard` take beyond their words is read off
@@ -346,30 +381,20 @@ fn a_graph_row_reads_how_heads_branch_has_it() {
 #[test]
 fn a_graph_rows_drop_and_hard_reset_say_what_the_reading_has_them_take() {
     let warns = |held_elsewhere: bool, takes: i32| {
-        let menu = GitFacts.menu_on(
-            "graph".to_string(),
-            "ab".repeat(20),
-            "straight".to_string(),
-            true,
-            One::new(crate::encode::TreeReading {
+        let menu = Ask {
+            seen: "graph",
+            tree: One::new(crate::encode::TreeReading {
                 head_reached_elsewhere: held_elsewhere,
                 hard_reset_takes: takes,
                 ..(*reading(tree())).clone()
             }),
-            One::new(RowLead::default()),
-            Optional::none(),
-            Optional::none(),
-            Optional::none(),
-            Optional::none(),
-            Vec::new(),
-            Optional::none(),
-            Optional::none(),
-            String::new(),
-            String::new(),
-            false,
-            false,
-            false,
-        );
+            commit: CommitStand {
+                history: Some(History::Straight),
+                ..committed()
+            },
+            ..Ask::default()
+        }
+        .menu();
         menu.lines
             .iter()
             .filter(|line| !line.warn.is_empty())
@@ -400,27 +425,12 @@ fn a_branch_row_greys_its_rebase_while_heads_branch_has_no_commit() {
             placing: Placing::Beside { taken: false },
             ..RowLead::default()
         };
-        (*GitFacts.menu_on(
-            "listed".to_string(),
-            "ab".repeat(20),
-            String::new(),
-            true,
-            reading(tree),
-            One::new(lead),
-            Optional::none(),
-            Optional::none(),
-            Optional::none(),
-            Optional::none(),
-            Vec::new(),
-            Optional::none(),
-            Optional::none(),
-            String::new(),
-            String::new(),
-            false,
-            false,
-            false,
-        ))
-        .clone()
+        Ask {
+            tree: reading(tree),
+            lead,
+            ..Ask::default()
+        }
+        .menu()
     };
     let unborn = menu("");
     assert_eq!(why_of(&unborn, "rebase"), Some("head-unborn"));
@@ -429,32 +439,18 @@ fn a_branch_row_greys_its_rebase_while_heads_branch_has_no_commit() {
     assert_eq!(why_of(&born, "rebase"), Some(""));
 }
 
-/// The row's commit is read as an object name: an empty one and a
-/// malformed one are alike a row with none, whose rows made on a commit
-/// grey saying so; a commit makes them live.
+/// A row with no commit — a branch with none yet — greys what is made on
+/// one, saying so; a commit makes it live.
 #[test]
-fn a_ref_menu_reads_its_commit_as_an_object_name() {
-    let menu_on = |oid: &str| {
-        let menu = GitFacts.menu_on(
-            "listed".to_string(),
-            oid.to_string(),
-            String::new(),
-            true,
-            reading(tree()),
-            One::new(held_topic()),
-            topic_card(),
-            Optional::none(),
-            Optional::none(),
-            Optional::none(),
-            Vec::new(),
-            Optional::none(),
-            Optional::none(),
-            String::new(),
-            String::new(),
-            false,
-            false,
-            false,
-        );
+fn a_row_with_no_commit_greys_what_is_made_on_one() {
+    let made_on = |commit: CommitStand| {
+        let menu = Ask {
+            lead: held_topic(),
+            card: topic_card(),
+            commit,
+            ..Ask::default()
+        }
+        .menu();
         (
             why_of(&menu, "branch-here").map(str::to_string),
             why_of(&menu, "worktree-here").map(str::to_string),
@@ -462,9 +458,8 @@ fn a_ref_menu_reads_its_commit_as_an_object_name() {
     };
     let live = (Some(String::new()), Some(String::new()));
     let none = (Some("no-commits".into()), Some("no-commits".into()));
-    assert_eq!(menu_on(&"ab".repeat(20)), live);
-    assert_eq!(menu_on(""), none, "no commit");
-    assert_eq!(menu_on("not-an-object"), none, "a malformed name is none");
+    assert_eq!(made_on(committed()), live);
+    assert_eq!(made_on(CommitStand::default()), none);
 }
 
 /// A graph row naming no ref — or naming one by a kind no menu names
@@ -691,27 +686,14 @@ fn a_ref_menu_reads_a_tag_card_a_closed_tab_and_a_stopped_tree() {
         ..RowLead::default()
     };
     let menu = |open: bool, standing: One<TreeStanding>| {
-        (*GitFacts.menu_on(
-            "listed".to_string(),
-            "ab".repeat(20),
-            String::new(),
+        Ask {
             open,
-            reading(standing),
-            One::new(topic.clone()),
-            topic_card(),
-            Optional::none(),
-            Optional::none(),
-            Optional::none(),
-            Vec::new(),
-            Optional::none(),
-            Optional::none(),
-            String::new(),
-            String::new(),
-            false,
-            false,
-            false,
-        ))
-        .clone()
+            tree: reading(standing),
+            lead: topic.clone(),
+            card: topic_card(),
+            ..Ask::default()
+        }
+        .menu()
     };
     let open = menu(true, tree());
     assert_eq!(
@@ -1021,13 +1003,13 @@ fn a_remote_name_in_other_letter_case_finds_its_twin() {
 /// What the tree's reading and the graph say beside the row reach the
 /// menu's type: unmerged paths under a stopped merge grey a stash's apply
 /// (`menu::State::conflicts`), and a first parent that is a merge greys a
-/// squash as a fold into it (`menu::State::parent_merge`), and the graph's
-/// word for where a shallow clone stops greys a rewrite reaching under it
+/// squash as a fold into it (`menu::State::parent_merge`), and where a
+/// shallow clone stops greys a rewrite reaching under it
 /// (`menu::State::shallow`).
 #[test]
 fn a_menu_reads_the_trees_conflicts_and_the_commits_first_parent() {
     let why_in =
-        |kind: &str, conflicts: i32, parent_parents: Option<i32>, shallow: &str, row: &str| {
+        |kind: &str, conflicts: i32, parent_parents: Option<u32>, shallow: Shallow, row: &str| {
             let merging = TreeStanding {
                 op_text: "MERGING".into(),
                 moves_blocked: true,
@@ -1043,34 +1025,28 @@ fn a_menu_reads_the_trees_conflicts_and_the_commits_first_parent() {
             } else {
                 merging
             };
-            let menu = GitFacts.menu_on(
-                "graph".to_string(),
-                "ab".repeat(20),
-                "straight".to_string(),
-                true,
-                One::new(crate::encode::TreeReading {
+            let menu = Ask {
+                seen: "graph",
+                tree: One::new(crate::encode::TreeReading {
                     standing: tree,
                     conflict_count: conflicts,
                     ..crate::encode::TreeReading::default()
                 }),
-                One::new(lead),
-                Optional::none(),
-                Optional::none(),
-                Optional::none(),
-                Optional::none(),
-                Vec::new(),
-                Optional::some(1),
-                Optional::new(parent_parents),
-                shallow.to_string(),
-                String::new(),
-                false,
-                false,
-                false,
-            );
+                lead,
+                commit: CommitStand {
+                    history: Some(History::Straight),
+                    parents: Some(1),
+                    parent_parents,
+                    shallow,
+                    ..committed()
+                },
+                ..Ask::default()
+            }
+            .menu();
             why_of(&menu, row).map(str::to_string)
         };
-    let why = |kind: &str, conflicts: i32, parent_parents: Option<i32>, row: &str| {
-        why_in(kind, conflicts, parent_parents, "", row)
+    let why = |kind: &str, conflicts: i32, parent_parents: Option<u32>, row: &str| {
+        why_in(kind, conflicts, parent_parents, Shallow::Whole, row)
     };
     assert_eq!(
         why("stash", 1, None, "apply-stash"),
@@ -1084,17 +1060,55 @@ fn a_menu_reads_the_trees_conflicts_and_the_commits_first_parent() {
     assert_eq!(why("", 0, Some(1), "squash"), Some(String::new()));
     assert_eq!(why("", 0, None, "squash"), Some(String::new()));
     assert_eq!(
-        why_in("", 0, Some(1), "edge", "drop"),
+        why_in("", 0, Some(1), Shallow::Edge, "drop"),
         Some("unfetched-base".to_string())
     );
     assert_eq!(
-        why_in("", 0, Some(1), "on-edge", "squash"),
+        why_in("", 0, Some(1), Shallow::OnEdge, "squash"),
         Some("unfetched-base".to_string())
     );
     assert_eq!(
-        why_in("", 0, Some(1), "on-edge", "drop"),
+        why_in("", 0, Some(1), Shallow::OnEdge, "drop"),
         Some(String::new())
     );
+}
+
+/// What the tab says a commit made here would be reaches the menu beside
+/// what the graph says of the row's (`RepoTab.commitsHere`,
+/// `GraphModel.commitStand`): a merge greys for an author git lacks where
+/// it makes a commit — HEAD's branch not only moving forward, or the
+/// settings making one all the same —, and a rebase, which keeps the
+/// authors, for the committer alone.
+#[test]
+fn a_menu_reads_who_git_lacks_for_the_commit_a_press_makes() {
+    use platitude_core::identity::Recordable;
+    let why = |people: (bool, bool), forward: bool, merge_commits: bool, row: &str| {
+        let (author, committer) = people;
+        let menu = Ask {
+            seen: "graph",
+            commit: CommitStand {
+                history: Some(History::Off),
+                fast_forward: Some(forward),
+                ..committed()
+            },
+            here: CommitsHere {
+                people: Recordable { author, committer },
+                merge_commits,
+            },
+            ..Ask::default()
+        }
+        .menu();
+        why_of(&menu, row).map(str::to_string)
+    };
+    let no_author = (false, true);
+    let greyed = Some("no-identity".to_string());
+    let live = Some(String::new());
+    assert_eq!(why(no_author, false, false, "merge"), greyed);
+    assert_eq!(why(no_author, true, false, "merge"), live);
+    assert_eq!(why(no_author, true, true, "merge"), greyed);
+    assert_eq!(why(no_author, false, false, "rebase"), live);
+    assert_eq!(why((true, false), false, false, "rebase"), greyed);
+    assert_eq!(why((true, true), false, true, "merge"), live);
 }
 
 /// The commit box's commit records the committer alone where it keeps

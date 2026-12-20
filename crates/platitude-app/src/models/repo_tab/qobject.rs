@@ -672,14 +672,19 @@ impl RepoTab {
         crate::encode::One::new(self.held_draft())
     }
 
-    /// Whether a merge into `branch` (empty while detached) makes a merge
-    /// commit where it could fast-forward, as the last identity read found
-    /// `merge.ff` and the branch's `mergeOptions`
-    /// (`identity::MergeFf::never_onto`) — asked as a menu stands
-    /// (`RefMenuFacts`).
+    /// What a commit made in this tree would be (`encode::CommitsHere`), as
+    /// the last identity read found it: whether git can record each of its
+    /// two people — taken as there before that read lands and after it failed
+    /// (`authorMissing` / `committerMissing`) —, and whether a merge into
+    /// `branch` (empty while detached) makes one where it could fast-forward
+    /// (`merge.ff` and the branch's `mergeOptions`). Asked as a menu stands
+    /// and handed on whole (`RefMenuFacts`).
     #[qslot]
-    fn merge_makes_commit(&self, branch: String) -> bool {
-        self.merge_ff.never_onto(&branch)
+    pub(super) fn commits_here(
+        &self,
+        branch: String,
+    ) -> crate::encode::One<crate::encode::CommitsHere> {
+        crate::encode::One::new(self.commits_made_on(&branch))
     }
 
     /// Refs, status, the listings, a pass over the other worktrees and the
