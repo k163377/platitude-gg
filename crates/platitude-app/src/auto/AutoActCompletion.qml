@@ -134,7 +134,7 @@ QtObject {
                 // Pictured where the open diff lands once the last press's status is drawn
                 // (`AutoActFileRowVerbs.walkTimer`).
                 "diff-walk",
-                // The log filled band by band before it is read (`AutoActFindVerbs.commandsFillTimer`).
+                // The log filled band by band before it is read (`AutoActCommandsVerbs.commandsFillTimer`).
                 "commands",
                 // The write answers before the listing that lets the stood-in rows go is asked for; the write
                 // barrier would call the middle of the operation its end.

@@ -73,9 +73,10 @@ Item {
     // _PGG_AUTO_ACT=commands-clear. Answered at the band: the mark the rows feed is read on both sides of the press
     // (`was=` is the half the picture cannot hold). The standing panel is a precondition read only in
     // the stage that presses (rules-refs/app-ui.md「動詞の前提条件は入力を出す枝で読む」): the press takes it down.
-    // The failing command is the page's dispatch (`AutoActFindVerbs`), so the press joins it: a failure latched before
-    // it — the opening fetch's — is not the one this run clears. `Clear` empties the rows and folds the panel too, so `open=false` is right and the mark rests at `textMuted`; the picture is the window after
-    // the fold, with nothing of the panel in it.
+    // The failing command is the page's dispatch (`AutoActCommandsVerbs`), so the press joins it: a failure latched
+    // before it — the opening fetch's — is not the one this run clears. `Clear` empties the rows and folds the panel
+    // too, so `open=false` is right and the mark rests at `textMuted`; the picture is the window after the fold, with
+    // nothing of the panel in it.
     WindowStage {
         id: commandsClearActTimer
         name: "commands_clear"

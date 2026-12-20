@@ -28,7 +28,8 @@ Item {
     required property GitWaitDialog quitWaitDialog
 
     // `visible`, not `opened`: `FolderDialog` is `QtQuick.Dialogs`' own type and has no `opened`. The page's dispatch
-    // puts the picker up (`AutoActFindVerbs`); nothing here presses, so nothing waits on that dispatch but the picker.
+    // puts the picker up (`AutoActDialogVerbs`); nothing here presses, so nothing waits on that dispatch but the
+    // picker.
     WindowStage {
         id: pickerTimer
         name: "open_picker"

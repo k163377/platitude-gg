@@ -805,7 +805,7 @@ Item {
 
     // _PGG_AUTO_ACT=avatar-enter: Enter in the candidate box opens the file picker (`SettingsAppPane`'s `avatarWho`).
     // The picker is the platform's window and in neither PNG, so the report line is the whole verdict. The screen is
-    // the page's dispatch's to open (`AutoActFindVerbs`), so the typing joins it.
+    // the page's dispatch's to open (`AutoActAvatarVerbs`), so the typing joins it.
     WindowStage {
         id: avatarEnterTimer
         name: "avatar_enter"
@@ -868,7 +868,7 @@ Item {
 
     // The avatar card's four verbs: the page opens them, this finishes each on its own output — the filed row and its
     // picture, that row's `lit`, the candidate list's `opened`, and the row gone after the hold. The screen is the
-    // page's dispatch's to open (`AutoActFindVerbs`), so the move joins it. `AVATARS` is the category's last chapter,
+    // page's dispatch's to open (`AutoActAvatarVerbs`), so the move joins it. `AVATARS` is the category's last chapter,
     // out of the 1440x900 window's reach from where the screen opens: a run that did not send the chapters to their
     // foot would pass on a picture without the list.
     //
@@ -951,7 +951,7 @@ Item {
         }
     }
 
-    // _PGG_AUTO_ACT=avatar-refused: a file that is no picture, filed as the picker's answer is (`AutoActFindVerbs`):
+    // _PGG_AUTO_ACT=avatar-refused: a file that is no picture, filed as the picker's answer is (`AutoActAvatarVerbs`):
     // the sentence under the candidate box, the chapter's last line (`said=`, read while it shows), and no row in the
     // list.
     WindowStage {

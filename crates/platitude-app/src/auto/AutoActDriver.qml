@@ -922,6 +922,9 @@ Item {
     AutoActHistoryVerbs { id: historyVerbs; driver: driver }
     AutoActPlanVerbs { id: planVerbs; driver: driver }
     AutoActFindVerbs { id: findVerbs; driver: driver }
+    AutoActCommandsVerbs { id: commandsVerbs; driver: driver }
+    AutoActDialogVerbs { id: dialogVerbs; driver: driver }
+    AutoActAvatarVerbs { id: avatarVerbs; driver: driver }
     AutoActDiffVerbs { id: diffVerbs; driver: driver }
     AutoActSplitVerbs { id: splitVerbs; driver: driver }
     AutoActGapVerbs { id: gapVerbs; driver: driver }
@@ -978,6 +981,9 @@ Item {
             || menuWaitVerbs.run(act, arg)
             || planVerbs.run(act, arg)
             || findVerbs.run(act, arg)
+            || commandsVerbs.run(act, arg)
+            || dialogVerbs.run(act, arg)
+            || avatarVerbs.run(act, arg)
             || diffVerbs.run(act, arg)
             || splitVerbs.run(act, arg)
             || gapVerbs.run(act, arg)

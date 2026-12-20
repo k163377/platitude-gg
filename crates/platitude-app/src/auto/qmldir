@@ -1,14 +1,17 @@
 module platitude.auto
 AutoActDriver 1.0 AutoActDriver.qml
 AutoActCompletion 1.0 AutoActCompletion.qml
+AutoActAvatarVerbs 1.0 AutoActAvatarVerbs.qml
 AutoActBranchPushVerbs 1.0 AutoActBranchPushVerbs.qml
 AutoActCardFlowVerbs 1.0 AutoActCardFlowVerbs.qml
 AutoActChooseVerbs 1.0 AutoActChooseVerbs.qml
+AutoActCommandsVerbs 1.0 AutoActCommandsVerbs.qml
 AutoActHoverHoldVerbs 1.0 AutoActHoverHoldVerbs.qml
 AutoActHoverGoneVerbs 1.0 AutoActHoverGoneVerbs.qml
 AutoActRereadVerbs 1.0 AutoActRereadVerbs.qml
 AutoActWorktreeVerbs 1.0 AutoActWorktreeVerbs.qml
 AutoActDetailsVerbs 1.0 AutoActDetailsVerbs.qml
+AutoActDialogVerbs 1.0 AutoActDialogVerbs.qml
 AutoActDiffFindVerbs 1.0 AutoActDiffFindVerbs.qml
 AutoActDiffRunVerbs 1.0 AutoActDiffRunVerbs.qml
 AutoActDiffVerbs 1.0 AutoActDiffVerbs.qml
