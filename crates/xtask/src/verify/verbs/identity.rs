@@ -5,17 +5,24 @@
 use super::{Arg, Verb};
 
 pub(super) const TABLE: &[Verb] = &[
-    // The caret is the whole of these two: a hook that never reached the
-    // box leaves the resting colour, which is a real state.
+    // The caret is the whole of these: a hook that never reached the box
+    // leaves the resting colour, which is a real state. `lit=` is that
+    // colour; `focused=` alone answers the run's own ask. The box at rest,
+    // with words in it, is the other side.
     Verb {
         name: "edit-message-focus",
         when: &[],
-        plain: "message_focus pane=details focused=true",
+        plain: "message_focus pane=details focused=true lit=true",
     },
     Verb {
         name: "wip-message-focus",
         when: &[],
-        plain: "message_focus pane=wip focused=true",
+        plain: "message_focus pane=wip focused=true lit=true",
+    },
+    Verb {
+        name: "wip-message",
+        when: &[],
+        plain: "message_focus pane=wip focused=false lit=false",
     },
     // HEAD's message typed anew over a stage that takes back all HEAD
     // changed (`--preset undone`): the save is an amend, which git would

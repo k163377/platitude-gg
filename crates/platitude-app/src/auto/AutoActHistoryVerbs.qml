@@ -771,14 +771,15 @@ Item {
                 return
             // "edit-message-focus" types nothing: the caret is photographed over the commit's own body, so HEAD needs
             // one (`--preset co-authors`); its resting side is `co-authors 0` on the same preset, read as a pair.
-            // `color=` is what is read (`textPrimary` against the resting `textSecondary`). Focus, unlike hover, can
-            // be injected: `forceActiveFocus()` takes offscreen.
+            // `lit=` is what is read (`textPrimary` against the resting `textSecondary`): `focused=` alone is the
+            // answer to this run's own ask. Focus, unlike hover, can be injected: `forceActiveFocus()` takes offscreen.
             if (Harness.autoAct === "edit-message-focus") {
                 op.input("focused", () => {
                     detailsPane.focusDescription()
                 })
                 op.complete({ "name": "reword_focused", "when": () => ({}),
                               "report": () => "message_focus pane=details focused=" + detailsPane.descriptionFocused
+                                              + " lit=" + Qt.colorEqual(detailsPane.descriptionColor, Theme.textPrimary)
                                               + " color=" + detailsPane.descriptionColor })
                 return
             }

@@ -294,6 +294,7 @@ Item {
             if (act === "wip-message-focus")
                 wipPane.focusDescription()
             driver.reportAtCompletion(() => "message_focus pane=wip focused=" + wipPane.descriptionFocused
+                                            + " lit=" + Qt.colorEqual(wipPane.descriptionColor, Theme.textPrimary)
                                             + " color=" + wipPane.descriptionColor)
         } else if (act === "merge-commit") {
             // Emptied first: the claim is that an empty box still records the merge's own message
