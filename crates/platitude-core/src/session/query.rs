@@ -3,6 +3,7 @@
 
 use tokio::task::JoinError;
 
+use super::folders::Stand;
 use super::*;
 use crate::eol;
 use crate::highlight::{DiffColors, LexCache};
@@ -152,12 +153,12 @@ impl RepoSession {
     /// stage is verified against is recorded under the worktree it was read
     /// from (`last_diff`), so a carried selection matches nothing here.
     pub fn load_carried_diff(self: &Arc<Self>, at: String, target: DiffTarget) {
+        let folder = self.folders.ask(PathBuf::from(at));
         let s = Arc::clone(self);
-        let workdir = PathBuf::from(at);
         let (epoch, read) = self.diff_epoch.claim(&self.root_cancel);
         self.runtime.spawn(async move {
-            s.publish_diff(workdir, target, None, (epoch, 0), read)
-                .await;
+            let folder = folder.stand().await;
+            s.publish_diff(folder, target, None, (epoch, 0), read).await;
         });
     }
 
@@ -173,15 +174,17 @@ impl RepoSession {
         // Claimed at the ask, so asking is what passes the read before —
         // and only with a working tree, so an unopened repository passes
         // nothing (`diff_epoch`).
-        let started = self
-            .workdir()
-            .map(|workdir| (workdir, self.diff_epoch.claim(&self.root_cancel)));
+        let started = self.workdir().map(|workdir| {
+            let folder = self.folders.ask(workdir);
+            (folder, self.diff_epoch.claim(&self.root_cancel))
+        });
         let s = Arc::clone(self);
         async move {
             match started {
                 None => DiffReadOutcome::Unavailable,
-                Some((workdir, (epoch, read))) => {
-                    s.publish_diff(workdir, target, None, (epoch, asked), read)
+                Some((folder, (epoch, read))) => {
+                    let folder = folder.stand().await;
+                    s.publish_diff(folder, target, None, (epoch, asked), read)
                         .await
                 }
             }
@@ -190,7 +193,8 @@ impl RepoSession {
 
     /// Sends one diff and starts the colours behind it, answering how it
     /// ended. `known` is the raw diff a caller already read, so a re-read
-    /// spends no second process on the same bytes.
+    /// spends no second process on the same bytes. The read stands in
+    /// `folder` until its last git is over (`session::folders`).
     ///
     /// **A read the pane has passed publishes nothing**: two reads of one
     /// file overlap wherever a write answers and its status lands, and
@@ -202,13 +206,14 @@ impl RepoSession {
     /// reader's number for it, which the answer carries back.
     pub(super) async fn publish_diff(
         self: &Arc<Self>,
-        workdir: PathBuf,
+        folder: Stand,
         target: DiffTarget,
         known: Option<Vec<u8>>,
         (epoch, asked): (u64, u64),
         read: CancellationToken,
     ) -> DiffReadOutcome {
         let cancel = read;
+        let workdir = folder.at();
         // Line-ending context is read **beside** the diff: a notice that
         // turns up later is one the reader has already scrolled past. So
         // is the source the colours are read against (`highlight`), but
@@ -218,16 +223,14 @@ impl RepoSession {
             async {
                 match known {
                     Some(raw) => Ok(raw),
-                    None => {
-                        details::file_diff_raw(&self.executor, &workdir, &target, &cancel).await
-                    }
+                    None => details::file_diff_raw(&self.executor, workdir, &target, &cancel).await,
                 }
             },
-            self.ending_context(&workdir, &target, &cancel),
+            self.ending_context(workdir, &target, &cancel),
             async {
                 match wants_source {
                     true => ColourSource::Read(
-                        preview::source_text(&self.executor, &workdir, &target, &cancel)
+                        preview::source_text(&self.executor, workdir, &target, &cancel)
                             .await
                             .map(Arc::from),
                     ),
@@ -239,7 +242,7 @@ impl RepoSession {
             async {
                 match &target {
                     DiffTarget::Untracked { path } if path.ends_with('/') => {
-                        details::embedded(&self.executor, &workdir, path, &cancel).await
+                        details::embedded(&self.executor, workdir, path, &cancel).await
                     }
                     _ => None,
                 }
@@ -252,7 +255,7 @@ impl RepoSession {
                     DiffTarget::Staged { path, .. } | DiffTarget::Unstaged { path } => {
                         crate::lfs::filtered(
                             &self.executor,
-                            &workdir,
+                            workdir,
                             std::slice::from_ref(path),
                             &cancel,
                         )
@@ -285,7 +288,7 @@ impl RepoSession {
                 let marks = Arc::new(crate::intraline::marks(&patches));
                 let is_binary = patches.iter().any(|p| p.is_binary);
                 let preview =
-                    preview::file_preview(&self.executor, &workdir, &target, is_binary, &cancel)
+                    preview::file_preview(&self.executor, workdir, &target, is_binary, &cancel)
                         .await;
                 // Asked again: the pane can move on while the sides are read.
                 if !self.diff_is_current(epoch) {
@@ -295,7 +298,7 @@ impl RepoSession {
                 // against is what the pane was handed. Only here, where the
                 // event goes out: noting a diff the pane never got would
                 // leave that file unrefreshed for as long as it stays put.
-                self.note_diff(&workdir, &target, fingerprint);
+                self.note_diff(workdir, &target, fingerprint);
                 self.sink.event(SessionEvent::DiffLoaded {
                     target: target.clone(),
                     asked,
@@ -307,7 +310,7 @@ impl RepoSession {
                     embedded,
                 });
                 self.offer_source(
-                    workdir,
+                    folder,
                     target.clone(),
                     Arc::clone(&patches),
                     source.clone(),
@@ -434,7 +437,7 @@ impl RepoSession {
     /// language says nothing does not wait for its file.
     fn offer_source(
         self: &Arc<Self>,
-        workdir: PathBuf,
+        folder: Stand,
         target: DiffTarget,
         patches: Arc<Vec<FilePatch>>,
         read: ColourSource,
@@ -448,7 +451,7 @@ impl RepoSession {
             let text = match read {
                 ColourSource::Read(text) => text,
                 ColourSource::NotRead => {
-                    preview::source_text(&s.executor, &workdir, &target, &cancel)
+                    preview::source_text(&s.executor, folder.at(), &target, &cancel)
                         .await
                         .map(Arc::from)
                 }

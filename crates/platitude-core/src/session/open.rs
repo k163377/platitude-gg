@@ -192,6 +192,7 @@ impl RepoSession {
             shown_discard: Mutex::default(),
             authorship: Mutex::default(),
             carried_pane: super::carried::Pane::default(),
+            folders: super::folders::Folders::default(),
             eol_baselines: Mutex::new(HashMap::new()),
             eol_normalises: Derived::default(),
             remotes: Derived::default(),

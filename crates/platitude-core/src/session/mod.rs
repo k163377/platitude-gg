@@ -68,6 +68,7 @@ mod discard_record;
 mod eol;
 mod event;
 mod feed;
+mod folders;
 mod foretold;
 mod graph_refresh;
 mod head_reach;

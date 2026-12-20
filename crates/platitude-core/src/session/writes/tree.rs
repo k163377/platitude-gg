@@ -210,8 +210,9 @@ pub enum TreeWrite {
     /// that cannot be taken before the press, so a refusal here is the rare
     /// one.
     ///
-    /// Another worktree moves while no read of the other worktrees stands in
-    /// it (`RepoSession::refresh_carried`'s slot).
+    /// Another worktree moves while no read of this session stands in it: the
+    /// rows' (`RepoSession::carried_pass`) and the pane's
+    /// (`session::folders`).
     ///
     /// Moves no ref; the listing behind it names the folder anew
     /// (`AfterWrite::Worktrees`). Its footprint is everything: the tab
@@ -712,14 +713,18 @@ fn move_worktree(s: Arc<RepoSession>, from: String, to: String, name: String) ->
                 s.rules.renaming(key(&from), moved).await
             };
             if !standing {
-                // No read of the other worktrees runs while one is moved: a
-                // `status` standing in the folder is what Windows refuses the
-                // rename for. The read under way is waited out; a pass asked
-                // for meanwhile waits for the move and runs after it, a paced
-                // one is planned again by its pace.
-                let reads = s.carried_pass.hold().await;
+                // No read stands in the folder while it is moved: a git in it
+                // is what Windows refuses the rename for. The reads under way
+                // are waited out. Of the ones asked for meanwhile, a pass over
+                // the rows runs after the move, a paced one is planned again
+                // by its pace, and the pane's go where the folder went.
+                let rows = s.carried_pass.hold().await;
+                let folder = s.folders.clear(PathBuf::from(&from)).await;
                 let moved = rename(&repo.workdir).await;
-                if let Some(turn) = reads {
+                if moved.is_ok() {
+                    folder.went(PathBuf::from(&to));
+                }
+                if let Some(turn) = rows {
                     s.run_carried_owed(turn);
                 }
                 return moved;

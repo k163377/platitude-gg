@@ -1,6 +1,7 @@
 //! The pane's diff reads: which one is the newest, the token its git runs
 //! under, and the re-reads a poll tick or a window coming back asks for.
 
+use super::folders::Folder;
 use super::*;
 
 /// Which diff read is the newest ([`RepoSession::diff_epoch`]), and the
@@ -71,12 +72,18 @@ fn take(newest: &mut Newest, parent: &CancellationToken) -> (u64, CancellationTo
 pub(super) struct Rereads(Mutex<Vec<Flying>>);
 
 struct Flying {
-    at: PathBuf,
+    folder: Folder,
     target: DiffTarget,
     /// The asks made while this re-read was out.
     owed: Vec<tokio::sync::oneshot::Sender<DiffReadOutcome>>,
     /// The newest diff read any of them had seen asked for.
     seen: u64,
+}
+
+impl Flying {
+    fn reads(&self, folder: &Folder, target: &DiffTarget) -> bool {
+        self.folder.same(folder) && self.target == *target
+    }
 }
 
 /// What an ask for a re-read comes to ([`RepoSession::reread`]).
@@ -92,22 +99,19 @@ impl Rereads {
     /// out, `None` where this ask leads (the file is now held for it).
     fn ask(
         &self,
-        at: &Path,
+        folder: &Folder,
         target: &DiffTarget,
         seen: u64,
     ) -> Option<tokio::sync::oneshot::Receiver<DiffReadOutcome>> {
         let mut flying = relock(&self.0);
-        if let Some(out) = flying
-            .iter_mut()
-            .find(|out| out.at == at && out.target == *target)
-        {
+        if let Some(out) = flying.iter_mut().find(|out| out.reads(folder, target)) {
             let (send, receive) = tokio::sync::oneshot::channel();
             out.owed.push(send);
             out.seen = out.seen.max(seen);
             return Some(receive);
         }
         flying.push(Flying {
-            at: at.to_path_buf(),
+            folder: folder.clone(),
             target: target.clone(),
             owed: Vec::new(),
             seen,
@@ -119,13 +123,11 @@ impl Rereads {
     /// they saw; `None` lets the file go, the next ask leading afresh.
     fn next(
         &self,
-        at: &Path,
+        folder: &Folder,
         target: &DiffTarget,
     ) -> Option<(Vec<tokio::sync::oneshot::Sender<DiffReadOutcome>>, u64)> {
         let mut flying = relock(&self.0);
-        let index = flying
-            .iter()
-            .position(|out| out.at == at && out.target == *target)?;
+        let index = flying.iter().position(|out| out.reads(folder, target))?;
         if flying[index].owed.is_empty() {
             flying.swap_remove(index);
             return None;
@@ -136,8 +138,8 @@ impl Rereads {
 
     /// Lets the file go with its owed asks unanswered, which hear
     /// `Cancelled` from the dropped senders.
-    fn leave(&self, at: &Path, target: &DiffTarget) {
-        relock(&self.0).retain(|out| !(out.at == at && out.target == *target));
+    fn leave(&self, folder: &Folder, target: &DiffTarget) {
+        relock(&self.0).retain(|out| !out.reads(folder, target));
     }
 }
 
@@ -147,7 +149,7 @@ impl Rereads {
 /// waiting for it. Not after: the file may by then be another lead's.
 struct Leading {
     session: Arc<RepoSession>,
-    at: PathBuf,
+    folder: Folder,
     target: DiffTarget,
     let_go: bool,
 }
@@ -155,7 +157,7 @@ struct Leading {
 impl Drop for Leading {
     fn drop(&mut self) {
         if !self.let_go {
-            self.session.rereads.leave(&self.at, &self.target);
+            self.session.rereads.leave(&self.folder, &self.target);
         }
     }
 }
@@ -204,12 +206,13 @@ impl RepoSession {
         workdir: PathBuf,
         target: DiffTarget,
     ) -> impl Future<Output = DiffReadOutcome> + Send + 'static + use<> {
+        let folder = self.folders.ask(workdir);
         let (seen, cancel) = self.diff_epoch.watch(&self.root_cancel);
-        let turn = match self.rereads.ask(&workdir, &target, seen) {
+        let turn = match self.rereads.ask(&folder, &target, seen) {
             Some(answer) => Turn::Owed(answer),
             None => Turn::Lead(Leading {
                 session: Arc::clone(self),
-                at: workdir,
+                folder,
                 target,
                 let_go: false,
             }),
@@ -231,9 +234,9 @@ impl RepoSession {
         seen: u64,
         cancel: &CancellationToken,
     ) -> DiffReadOutcome {
-        let (workdir, target) = (leading.at.as_path(), &leading.target);
-        let (mine, mut claimed) = self.reread_once(workdir, target, seen, cancel).await;
-        while let Some((owed, asked_over)) = self.rereads.next(workdir, target) {
+        let (folder, target) = (&leading.folder, &leading.target);
+        let (mine, mut claimed) = self.reread_once(folder, target, seen, cancel).await;
+        while let Some((owed, asked_over)) = self.rereads.next(folder, target) {
             // The flight's own publish is no click: an ask made over the
             // read it passed is an ask over its own.
             let seen = match claimed {
@@ -243,7 +246,7 @@ impl RepoSession {
             let (now, cancel) = self.diff_epoch.watch(&self.root_cancel);
             // A click since the asks is newer than all of them.
             let outcome = if now == seen {
-                let (outcome, moved) = self.reread_once(workdir, target, seen, &cancel).await;
+                let (outcome, moved) = self.reread_once(folder, target, seen, &cancel).await;
                 claimed = moved.or(claimed);
                 outcome
             } else {
@@ -264,11 +267,13 @@ impl RepoSession {
     /// since `seen`. Answers with the epochs it claimed over, if it did.
     async fn reread_once(
         self: &Arc<Self>,
-        workdir: &Path,
+        folder: &Folder,
         target: &DiffTarget,
         seen: u64,
         cancel: &CancellationToken,
     ) -> (DiffReadOutcome, Option<(u64, u64)>) {
+        let folder = folder.clone().stand().await;
+        let workdir = folder.at();
         let raw = match details::file_diff_raw(&self.executor, workdir, target, cancel).await {
             Ok(raw) => raw,
             Err(e) if e.is_cancelled() => return (self.passed_or_closing(seen), None),
@@ -293,13 +298,7 @@ impl RepoSession {
             return (DiffReadOutcome::Overtaken, None);
         };
         let outcome = self
-            .publish_diff(
-                workdir.to_path_buf(),
-                target.clone(),
-                Some(raw),
-                (epoch, 0),
-                read,
-            )
+            .publish_diff(folder, target.clone(), Some(raw), (epoch, 0), read)
             .await;
         (outcome, Some((seen, epoch)))
     }

@@ -694,11 +694,12 @@ impl super::RepoSession {
     /// the pass ended `Dropped`.
     pub fn read_carried_status(self: &Arc<Self>, path: String, name: String) {
         let (key, number) = self.carried_pane.stand(&path, &name);
+        let folder = self.folders.ask(PathBuf::from(path));
         let s = Arc::clone(self);
         let cancel = self.latest.carried.begin(&self.root_cancel);
         self.runtime.spawn(async move {
-            let at = std::path::PathBuf::from(&path);
-            let Ok(status) = crate::status::load(&s.executor, &at, &cancel).await else {
+            let folder = folder.stand().await;
+            let Ok(status) = crate::status::load(&s.executor, folder.at(), &cancel).await else {
                 return;
             };
             // Checked again: cancellation is cooperative, so a finished read
