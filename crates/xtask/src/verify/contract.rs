@@ -117,8 +117,26 @@ impl Said {
         } else {
             &self.reports
         };
-        source.iter().any(|line| line.contains(wanted))
+        source.iter().any(|line| says(line, wanted))
     }
+}
+
+/// What a judgment that reads only the head of a word ends in: `lease=*`
+/// is a lease of some value, where `lease=` is none.
+pub(super) const GOES_ON: char = '*';
+
+/// Whether `line` says `wanted` word for word: it begins and ends where
+/// the line's words do, so `rows=2` is no part of `rows=20`. One ending in
+/// [`GOES_ON`] ends inside a word, which goes on past it.
+fn says(line: &str, wanted: &str) -> bool {
+    let head = wanted.strip_suffix(GOES_ON);
+    let wanted = head.unwrap_or(wanted);
+    line.match_indices(wanted).any(|(at, _)| {
+        let before = line[..at].chars().next_back();
+        let after = line[at + wanted.len()..].chars().next();
+        before.is_none_or(char::is_whitespace)
+            && after.is_none_or(char::is_whitespace) == head.is_none()
+    })
 }
 
 /// The kinds of structured line.

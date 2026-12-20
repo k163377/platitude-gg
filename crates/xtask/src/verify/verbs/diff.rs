@@ -678,7 +678,7 @@ pub(super) const TABLE: &[Verb] = &[
                  landed=staged:notes.txt same=true open=true",
             ),
         ],
-        plain: "hunk_run form=",
+        plain: "hunk_run form=*",
     },
     // A bucket emptied from its own heading keeps that heading, both ways
     // round, so both headings are read back whichever way was pressed. On
@@ -780,7 +780,7 @@ pub(super) const TABLE: &[Verb] = &[
                 "diff_walk form=together out=2 walk=staged:b.txt landed=staged:b.txt",
             ),
         ],
-        plain: "diff_walk form=",
+        plain: "diff_walk form=*",
     },
     // …with its `git add` held past the run (`verify-ui` gives this verb
     // `--slow-git`): the moved row's mark, out under the hand, down in the

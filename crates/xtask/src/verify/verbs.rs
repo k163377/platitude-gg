@@ -128,6 +128,11 @@ pub(crate) fn unreached_rows(lines: &[Typed]) -> Vec<String> {
 /// spelling: a verb renamed in the harness and not here drops to `None`,
 /// and its run passes on the picture alone — rename the row with it
 /// (`every_verb_is_one_the_drivers_dispatch` catches the row left behind).
+///
+/// A line is read word for word (`super::contract::says`): `why=` at its
+/// end is a `why` with nothing in it, and one that stops inside a word —
+/// the rest the fixture's or the machine's — ends in `*`, which asks for a
+/// rest.
 pub(super) struct Verb {
     pub(super) name: &'static str,
     /// The arguments with a line of their own, narrowest first.
@@ -251,6 +256,28 @@ mod tests {
                 verb.name
             );
             seen.push(verb.name);
+        }
+    }
+
+    /// A row begins and ends on a word, and `*` is its end alone: one that
+    /// opens or closes on a blank asks for two in a row, which no report
+    /// says.
+    #[test]
+    fn every_row_begins_and_ends_on_a_word() {
+        for verb in every_verb() {
+            for row in verb.when.iter().map(|(_, row)| *row).chain([verb.plain]) {
+                let words = row
+                    .strip_suffix(crate::verify::contract::GOES_ON)
+                    .unwrap_or(row);
+                assert!(
+                    !words.is_empty()
+                        && !words.contains(crate::verify::contract::GOES_ON)
+                        && !words.starts_with(char::is_whitespace)
+                        && !row.ends_with(char::is_whitespace),
+                    "{}: {row:?}",
+                    verb.name
+                );
+            }
         }
     }
 

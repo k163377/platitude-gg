@@ -12,7 +12,7 @@ pub(super) const TABLE: &[Verb] = &[
     Verb {
         name: "find",
         when: &[(Arg::Is("150"), "pin=dim")],
-        plain: "find_settled shift=",
+        plain: "find_settled shift=*",
     },
     // A step off the first match, where the typing lands: down to the
     // second, and up around to the last. The count is the fixture's own:

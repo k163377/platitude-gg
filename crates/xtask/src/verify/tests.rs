@@ -126,6 +126,34 @@ fn measurements_keep_their_observation_point_and_belong_to_perf_alone() {
     one_breach(&late.sequence, &[]);
 }
 
+/// A judgment is read word for word: a number another begins with, a value
+/// that stands where the judgment says none, and a key another ends with
+/// are none of it, and one that reads the head of a value says so.
+#[test]
+fn a_judgment_is_read_by_its_whole_words() {
+    let says = |text: &str, wanted: &str| {
+        let report =
+            format!("INFO bench: report run=r1 owner=page op=card_latch gen=1 text={text}\n");
+        let run = WELL.replace(
+            "INFO bench: complete ",
+            &format!("{report}INFO bench: complete "),
+        );
+        read(&lines(&run), "r1").satisfies(wanted)
+    };
+    let menu = "diff_menu open=true rows=20 copy=true why=Finish merging first";
+    assert!(says(menu, "diff_menu open=true rows=20"));
+    assert!(!says(menu, "diff_menu open=true rows=2"));
+    assert!(says(menu, "rows=20 copy=true"));
+    assert!(!says(menu, "open=true rows=20 copy=true why="));
+    assert!(says("worktree_box mark= why=", "mark= why="));
+    assert!(says("worktree_box why= tip=true", "why="));
+    assert!(says(menu, "why=*"));
+    assert!(says(menu, "why=Finish *"));
+    assert!(!says(menu, "why=Settle *"));
+    assert!(!says("peek reopen=true", "open=true"));
+    assert!(says("peek reopen=true open=true", "open=true"));
+}
+
 /// A stage's own lines and the facts kept are the run's history — read
 /// as such, never as a claim — and a completion names each witness its
 /// report read as it was kept.

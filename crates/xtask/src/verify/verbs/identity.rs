@@ -356,11 +356,10 @@ pub(super) const TABLE: &[Verb] = &[
                 "line_endings scope=local state=ready were=false held=input",
             ),
             // The row that writes nothing falls back to the machine's value,
-            // so the line stops before `effective=`; the trailing space keeps
-            // `held=` from matching a longer held value.
+            // so the line stops before `effective=`.
             (
                 Arg::Is("inherited"),
-                "line_endings scope=local state=ready were=false held= ",
+                "line_endings scope=local state=ready were=false held=",
             ),
         ],
         plain: "line_endings scope=local state=ready were=false",
@@ -380,7 +379,7 @@ pub(super) const TABLE: &[Verb] = &[
     Verb {
         name: "avatar-assign",
         when: &[],
-        plain: " details=true ",
+        plain: "details=true",
     },
     // Enter in that box opens the file picker (the app's `SettingsAppPane`),
     // the platform's own window and in neither PNG (as `open-picker`).

@@ -512,7 +512,7 @@ pub(super) const TABLE: &[Verb] = &[
         name: "ops-stand-worktrees",
         when: &[(
             Arg::Is("zzz"),
-            "ops_door open=true tier=worktrees lit=true turned=true yield=true folder= repos=0 listed=0 worktrees=",
+            "ops_door open=true tier=worktrees lit=true turned=true yield=true folder= repos=0 listed=0 worktrees=*",
         )],
         plain: "ops_door open=true tier=worktrees lit=true turned=true yield=true",
     },
@@ -533,11 +533,11 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[
             (
                 Arg::Is("feature"),
-                "ops_door open=true tier=folder lit=true turned=true yield=true folder=feature repos=",
+                "ops_door open=true tier=folder lit=true turned=true yield=true folder=feature repos=*",
             ),
             (
                 Arg::Is("topic"),
-                "ops_door open=true tier=folder lit=true turned=true yield=true folder=topic repos=",
+                "ops_door open=true tier=folder lit=true turned=true yield=true folder=topic repos=*",
             ),
         ],
         plain: "ops_door open=true tier=folder lit=true turned=true yield=true",
@@ -801,10 +801,10 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[(
             Arg::Starts("floor"),
             "no-lfs badge=true card=true count=3 words=false mark=true tint=warning fitted=true \
-             deep=true rows=lfs cap=",
+             deep=true rows=lfs cap=*",
         )],
         plain: "no-lfs badge=true card=true count=3 words=true mark=false tint=warning \
-                fitted=true deep=true rows=lfs cap=",
+                fitted=true deep=true rows=lfs cap=*",
     },
     // All six of the band's badges at once, over `--preset lfs-conflict`
     // (a stopped merge with one file for LFS beside it), an old git and

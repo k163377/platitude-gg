@@ -56,9 +56,9 @@ pub(super) const TABLE: &[Verb] = &[
         name: "push-tag",
         when: &[(
             Arg::Ends(":drift"),
-            "push=true code=push --force held=true lease=",
+            "push=true code=push --force held=true lease=*",
         )],
-        plain: "push=true code=push held=false lease= ",
+        plain: "push=true code=push held=false lease=",
     },
     // The menu's push row, beside `pull`, on a branch the worktree is not
     // on, in the toolbar's forms off that branch's own counts (`--preset
@@ -109,9 +109,9 @@ pub(super) const TABLE: &[Verb] = &[
                 "offered=true state=clean code=push held=false blocked=true tip=true \
                  words=to origin/feature/login says=Nothing to push — origin/feature/login is up to date",
             ),
-            (Arg::Ends("main"), "offered=false state= "),
+            (Arg::Ends("main"), "offered=false state="),
         ],
-        plain: "push_branch_menu where=",
+        plain: "push_branch_menu where=*",
     },
     // The question a never-sent branch's row raises names that branch, not
     // the worktree's (`local=` against `head=`).
@@ -157,10 +157,10 @@ pub(super) const TABLE: &[Verb] = &[
     // rows a side offers is core's
     // (`menu::tests::lines::each_tag_row_needs_the_side_it_names`) and the card's
     // use of it `tests/qml/tst_tagcard.qml`'s; these claim the two parts of
-    // the record the menu reads (`RefMenuFacts.stand` — `tagMenu`):
-    // `:remote` that the sides arrived (unread answers `here`, one row
-    // instead of three), `:drift` that the lease did. No run for a name on
-    // one side only: core and the card test already decide those.
+    // the record the menu reads (`NavSectionModel.cardOf`): `:remote` that
+    // the sides arrived (unread answers `here`, one row instead of three),
+    // `:drift` that the lease did. No run for a name on one side only: core
+    // and the card test already decide those.
     Verb {
         name: "tag-menu",
         when: &[
@@ -191,7 +191,7 @@ pub(super) const TABLE: &[Verb] = &[
             // (デザイン規約 §左メニューの所作 の削除の表).
             (
                 Arg::Ends(":drift"),
-                "blocked=remote,both tag_here=true push=true code=push --force held=true lease=",
+                "blocked=remote,both tag_here=true push=true code=push --force held=true lease=*",
             ),
             (
                 Arg::Ends(":remote"),
@@ -211,7 +211,7 @@ pub(super) const TABLE: &[Verb] = &[
             "tag_reach reach=mirror offered=true blocked=false push=to mirror \
              del=v3.2-split from mirror why=",
         )],
-        plain: "tag_reach reach=",
+        plain: "tag_reach reach=*",
     },
     // The far side keeping a branch: `said=` is the sentence built from
     // what core classified (remote, branch, a deletion), `says=` the line
@@ -456,7 +456,7 @@ pub(super) const TABLE: &[Verb] = &[
                  theirs=1",
             ),
         ],
-        plain: "publish settled far=",
+        plain: "publish settled far=*",
     },
     // The refusal with a hand on its pill, whose tip alone says what the
     // overwrite drops; `far=` / `theirs=` pin the fixture behind the count.
@@ -466,7 +466,7 @@ pub(super) const TABLE: &[Verb] = &[
             Arg::OneOf(&["", "taken"]),
             "publish_tip tip=true far=refused theirs=1",
         )],
-        plain: "publish_tip tip=true far=",
+        plain: "publish_tip tip=true far=*",
     },
     // The answer given; the line goes out in the turn of the press. With
     // no argument the branch is one no remote holds, so `far=free` pins
@@ -479,7 +479,7 @@ pub(super) const TABLE: &[Verb] = &[
             Arg::Is(""),
             "publish answering far=free unsure=false answerable=true",
         )],
-        plain: "publish answering far=",
+        plain: "publish answering far=*",
     },
     // The destination list with the mark in it: `marked=` is the field the
     // rows read. The plain `publish-remotes` run is the unmarked half.
@@ -550,11 +550,11 @@ pub(super) const TABLE: &[Verb] = &[
             (
                 Arg::Starts("chip:"),
                 "unset_upstream where=chip offered=true code= presses=2 plain=true \
-                 words=Unset upstream origin/",
+                 words=Unset upstream origin/*",
             ),
         ],
         plain: "unset_upstream where=row offered=true code= presses=2 plain=true \
-                words=Unset upstream origin/",
+                words=Unset upstream origin/*",
     },
     // Pressed through: the listing the write's refresh publishes names no
     // upstream for the branch, listed or gone.
@@ -748,6 +748,6 @@ pub(super) const TABLE: &[Verb] = &[
                 "blocked=true why=standing tip=true says=Finish merging first",
             ),
         ],
-        plain: "blocked=true why=standing tip=true says=Finish ",
+        plain: "blocked=true why=standing tip=true says=Finish *",
     },
 ];

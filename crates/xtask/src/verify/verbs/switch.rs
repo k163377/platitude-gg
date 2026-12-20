@@ -249,7 +249,7 @@ pub(super) const TABLE: &[Verb] = &[
             Arg::Ends(":asks"),
             "switch_mark offered=true asks=true want=asks indent=true",
         )],
-        plain: "switch_mark offered=true asks=false want=plain indent=",
+        plain: "switch_mark offered=true asks=false want=plain indent=*",
     },
     Verb {
         name: "switch-stopped-go",

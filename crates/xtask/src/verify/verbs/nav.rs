@@ -283,7 +283,7 @@ pub(super) const TABLE: &[Verb] = &[
             ),
             (
                 Arg::Ends(":remote"),
-                "delete_blocked code=push --delete tip=true aside=true holder= reason=Differs from ",
+                "delete_blocked code=push --delete tip=true aside=true holder= reason=Differs from *",
             ),
             // `holder=` is the folder of the worktree holding this branch —
             // the witness that the card looked the worktree up.
@@ -974,7 +974,7 @@ pub(super) const TABLE: &[Verb] = &[
             "tag_reach reach=mirror offered=true blocked=false push=to mirror \
              del=v3.0-pair from mirror why=",
         )],
-        plain: "tag_reach reach=",
+        plain: "tag_reach reach=*",
     },
     // The rest that opened a row, held, with the worktree's path as
     // the tip. `open=`: a tip over a row that never opened is the shared
@@ -1013,7 +1013,7 @@ pub(super) const TABLE: &[Verb] = &[
             (Arg::Is("away"), "open=false shown=false back=true"),
             (Arg::Is("bar"), "open=false shown=false back=true shut=true"),
         ],
-        plain: "open=",
+        plain: "open=*",
     },
     // The open row, then the hand's next move, one line each: it closes on
     // leaving, on a name box, on a menu over the list, goes with the row a
@@ -1051,7 +1051,7 @@ pub(super) const TABLE: &[Verb] = &[
             (Arg::Is("sweep"), "caret=true copied=true clicked=false"),
             (Arg::Is("tap"), "copied=false clicked=true own=true"),
         ],
-        plain: "open=",
+        plain: "open=*",
     },
     // A name box first, then a hand on its row: nothing may open, since
     // opening moves the rows below and the box with them. `lit=true` says
@@ -1187,29 +1187,28 @@ pub(super) const TABLE: &[Verb] = &[
     // keeps a leave that may close apart from one that must not
     // (`AutoActNavVerbs.qml`). A section on its way out (`HoverSeat` waits
     // a beat) frames like one standing, so the eye passes the state these
-    // verbs disprove. `top=` follows because `peek=` alone is a prefix of
-    // `peek=branch`; `width=` is the rail's and stays out of the claim.
+    // verbs disprove. `width=` is the rail's and stays out of the claim.
     // The claims name `branch` whatever the argument, so another
     // section's run fails.
     Verb {
         name: "nav-peek-away",
         when: &[],
-        plain: "peek= top=",
+        plain: "peek=",
     },
     Verb {
         name: "nav-peek-out",
         when: &[],
-        plain: "peek= top=",
+        plain: "peek=",
     },
     Verb {
         name: "nav-peek-shut",
         when: &[],
-        plain: "peek= top=",
+        plain: "peek=",
     },
     Verb {
         name: "nav-peek-into",
         when: &[],
-        plain: "peek=branch top=",
+        plain: "peek=branch",
     },
     // Clicked shut and clicked again with the hand where it was: the
     // second click opens (a press is a new ask, past the latch the first
@@ -1217,7 +1216,7 @@ pub(super) const TABLE: &[Verb] = &[
     Verb {
         name: "nav-peek-again",
         when: &[],
-        plain: "peek=branch top=",
+        plain: "peek=branch",
     },
     // The folded rail's section and a standing menu: under a graph row's
     // menu it still opens at a rest and goes once the hand has left
@@ -1301,7 +1300,7 @@ pub(super) const TABLE: &[Verb] = &[
             // So does one its remote fetches from no branch.
             (
                 Arg::IsOn("remote:2:prs", "pull-refs"),
-                " cannot be renamed away=false armed=true collapsed=true box=false",
+                "cannot be renamed away=false armed=true collapsed=true box=false",
             ),
         ],
         plain: "away=false armed=true collapsed=true box=true focused=true",
@@ -1327,12 +1326,12 @@ pub(super) const TABLE: &[Verb] = &[
     Verb {
         name: "nav-peek-rename",
         when: &[],
-        plain: "collapsed=true diff=false editing=branch:",
+        plain: "collapsed=true diff=false editing=branch:*",
     },
     Verb {
         name: "diff-fold-by-rename",
         when: &[],
-        plain: "collapsed=true diff=true editing=branch:",
+        plain: "collapsed=true diff=true editing=branch:*",
     },
     // Who put the list back, with the diff gone either way: closing the
     // diff gives back only the fold the diff made, so a list folded by hand

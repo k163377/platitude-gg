@@ -466,7 +466,7 @@
 
 **「止まった側」の 4 動詞は 1 本の報告行を共有する** — `cherry-pick-stops` / `revert-stops` / `rebase-stops` / `drop-stops`(merge だけは `merge-stops` = 出口の形が違うので報告行も別)。共有する 1 本は `write_stopped wip= conflicts= error= log= cont= home= stashes= op= files=` で、**合格条件は `wip=true conflicts=true error=false log=false cont=true`**(`rebase-stops` / `drop-stops` は `home=repo` まで、`drop-stops` はさらに `stashes=1`)。**preset は「まだ止まっていない木」でなければならない**・**失敗した run の木は捨てる**。各値の意味・待ち・preset は `AutoActHistoryVerbs.qml` の `opStoppedTimer`、判定は `verify/verbs/sequencer.rs`。
 
-**判定する所は報告行に隣り合わせで並べる** — `must_say` は 1 本の文字列の**部分一致**なので、間に別の読みが挟まると同じ run が落ちる。
+**判定する所は報告行に隣り合わせで並べる** — `must_say` は報告行の続いた 1 か所だけを**語の単位**で読む(`verify::contract::says` — `rows=2` は `rows=20` に、行末の `why=` は理由の入った行に当たらない。語の頭までしか言えない行は `*` で終える)ので、間に別の読みが挟まると同じ run が落ちる。
 
 **新しい window 側の動詞を足したら `AutoActCompletion.defersCompletion` の一覧にも足す**(抜けは `cargo xtask verbs` が言う。機械が見ないのはページの sampler で完了する動詞の側 — implement.md §壊れない動詞の実装と反復)。**報告の前の最後の待ちに `"page": PageSettled.windowSettled(window)` を入れる** — 完了のターンに page が settled でなければ `complete … page=arriving:` で FAIL(共通の保持は報告の後なので、報告の値は保持では直らない)。**入れ忘れは「たまに落ちる」として出る** — **失敗した run のログは `auto_act ran=` と `auto_act complete=` が同じマイクロ秒に並び、報告行が 1 本も無い**。緑が続いても入れ忘れていないことにはならない。
 

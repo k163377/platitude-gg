@@ -672,7 +672,7 @@ pub(super) const TABLE: &[Verb] = &[
                 "carried_menu open=true apply=true held=false name=here says=",
             ),
         ],
-        plain: "carried_menu open=true apply=true held=false name=",
+        plain: "carried_menu open=true apply=true held=false name=*",
     },
     // A conflicted file's menu: git stashes nothing over an unmerged path,
     // so the `stash` row is listed greyed with the reason's sentence, and no
@@ -715,7 +715,7 @@ pub(super) const TABLE: &[Verb] = &[
             "stash_blocked bucket=conflicts offered=true blocked=true tip=true \
              says=This worktree has conflicts — resolve them first",
         )],
-        plain: " offered=true blocked=true tip=true says=",
+        plain: "offered=true blocked=true tip=true says=*",
     },
     // That worktree's work applied here, landing as `stash apply` lands:
     // `here=` is this tree's row after it and `there=` the row it came from,
@@ -758,7 +758,7 @@ pub(super) const TABLE: &[Verb] = &[
             (
                 Arg::WithPreset("carried-lock"),
                 "write_notice open=true clears=true why=true tone=warning log=false wrong=false \
-                 said=Changes from topic were not applied mark=true place=GIT COMMANDS says=",
+                 said=Changes from topic were not applied mark=true place=GIT COMMANDS says=*",
             ),
         ],
         plain: "write_notice open=true clears=true why=true tone=warning log=false wrong=false \

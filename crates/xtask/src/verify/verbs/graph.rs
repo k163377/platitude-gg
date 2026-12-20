@@ -22,7 +22,7 @@ pub(super) const TABLE: &[Verb] = &[
     Verb {
         name: "perf",
         when: &[
-            (Arg::Is("colour"), "perf_colour_frame elapsed_ms="),
+            (Arg::Is("colour"), "perf_colour_frame elapsed_ms=*"),
             (
                 Arg::Is("diff-scroll"),
                 "perf_diff_scroll_frame visible=true",
@@ -46,7 +46,7 @@ pub(super) const TABLE: &[Verb] = &[
             ),
             // The last of the calibration run's three lines, said only
             // once the walk before it settled.
-            (Arg::Is("font-walk"), "perf_font_walk_settled clock_ms="),
+            (Arg::Is("font-walk"), "perf_font_walk_settled clock_ms=*"),
         ],
         plain: "perf_complete selection=first details=true diff=true graph=true scrolled=true",
     },
@@ -419,7 +419,7 @@ pub(super) const TABLE: &[Verb] = &[
             (Arg::Is("0"), "row=0 apart=v1.5 says=Differs from origin"),
             (Arg::Is("1"), "row=1 apart= says="),
         ],
-        plain: "fetch_ref_list row=",
+        plain: "fetch_ref_list row=*",
     },
     // The same card from the stand-in for a HEAD scrolled off, which asks
     // for it itself: `on=` is the card landing on the stand-in's chip, not
@@ -536,7 +536,7 @@ pub(super) const TABLE: &[Verb] = &[
     Verb {
         name: "worktree-branch-stopped",
         when: &[],
-        plain: "worktree_branch_went stood=true named=false ask=false blocked=true wip=true branch= where=",
+        plain: "worktree_branch_went stood=true named=false ask=false blocked=true wip=true branch= where=*",
     },
     // A double-click on a row that leads to no branch: the bar over the
     // graph asks for the name of a branch to make there and switch to, no
@@ -549,7 +549,7 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "ask=true typing=true box=false typed= refused=false tip=false why= answerable=false neutral=true \
                 marked=true named=true line=Enter a name for the branch. \
-                heading=Switch to a new branch at ",
+                heading=Switch to a new branch at *",
     },
     // …and a name typed into it and entered: the question as the Enter
     // found it, then HEAD on that commit, on the branch named, the
@@ -560,7 +560,7 @@ pub(super) const TABLE: &[Verb] = &[
             Arg::Is("2=from-readme"),
             "commit_branch_went ask=false at=true branch=from-readme",
         )],
-        plain: "commit_branch_went ask=false at=true branch=",
+        plain: "commit_branch_went ask=false at=true branch=*",
     },
     // …and a name the box turns down (`main`, a branch already there): the
     // frame says so and the tooltip says why, the pill shut.
