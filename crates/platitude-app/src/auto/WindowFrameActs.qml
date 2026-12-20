@@ -747,8 +747,14 @@ Item {
 
     // _PGG_AUTO_ACT=state: two runs sharing one --config-dir are what actually tests this — a single run can only ever
     // agree with itself. The second adds `--restore`, the road where the app opens the tabs it remembers; the line
-    // agreeing across the two is the round trip. The tabs' lazy load is read off the log instead: three tabs restored,
-    // one `opened repository tab` line.
+    // agreeing across the two is the round trip. The first is given a `--repo` that outlives it (`demo-repo`): a run
+    // that passes takes its own demo repository away, and a tab whose folder is gone is dropped. The tabs' lazy load
+    // is read off the log instead: three tabs restored, one `opened repository tab` line.
+    //
+    // A restored tab's road through `WindowShape.settleSavedWindow` is read here too, the store's `[window]` written by
+    // hand before the second run: a size under the floor comes out at the floor (`windowW=` / `windowH=`), and
+    // `maximized = true` as `maximized=true` — on Windows only under `--system-title-bar`, as the merged caption
+    // maximises through the native window, which an offscreen run has none of.
     //
     // `minimize`: passing is `windowMax=true` with `windowW` / `windowH` still the size from before maximising. The
     // report made while maximised is what makes it a test: without it a cut wiring passes.
