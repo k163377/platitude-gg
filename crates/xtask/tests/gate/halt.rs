@@ -60,16 +60,21 @@ fn the_first_red_ends_what_the_other_side_is_running() {
     assert!(again.contains("test platitude-core 1 linux"), "{again:?}");
 }
 
-/// Under `--keep-going` too, and each Linux step has a row saying so.
+/// Under `--keep-going` too: the always-step held beside the red one is
+/// ended, and each Linux step has a row saying it was not started.
 #[test]
-fn a_red_always_step_starts_neither_side() {
+fn a_red_always_step_ends_the_others_and_starts_neither_side() {
     let sb = Sandbox::new("halt-always");
     sb.write_refs(&sb.seat, 52);
     sb.commit_all(&sb.seat, "feat(core): fifty-two", &[]);
     let (ok, text) = sb.gate(
         &sb.seat,
         &["--keep-going"],
-        &[("PGGDEV_GATE_FAKE_FAIL", "fmt")],
+        &[
+            ("PGGDEV_GATE_FAKE_FAIL", "fmt"),
+            ("PGGDEV_GATE_FAKE_HOLD", "structure"),
+            ("PGGDEV_GATE_FAKE_FAIL_AFTER", "structure"),
+        ],
     );
     assert!(!ok, "{text}");
     let ran = sb.ran();
@@ -82,6 +87,12 @@ fn a_red_always_step_starts_neither_side() {
         ledger
             .iter()
             .any(|(_, id, outcome)| id == "fmt" && outcome == "FAIL"),
+        "{ledger:?}"
+    );
+    assert!(
+        ledger
+            .iter()
+            .any(|(_, id, outcome)| id == "structure" && outcome == "halted"),
         "{ledger:?}"
     );
     let linux: Vec<_> = ledger

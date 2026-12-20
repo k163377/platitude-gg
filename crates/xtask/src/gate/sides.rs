@@ -1,6 +1,6 @@
-//! Both sides of a run at once, and within a side three groups side by
-//! side: the checks, the built app with its block of verbs, and the steps
-//! beside both.
+//! The always-steps beside each other, then both sides of a run at once,
+//! and within a side three groups side by side: the checks, the built app
+//! with its block of verbs, and the steps beside both.
 
 use std::path::Path;
 use std::time::Duration;
@@ -16,9 +16,9 @@ use super::step::{Ran, log_of, run_one};
 /// Both sides at once, each on a thread of its own ([`side`]) and every
 /// unit of both out of the machine's one budget: what came back red.
 ///
-/// The always-steps go first, ahead of both sides: a red among them is
-/// what a person fixes first, and the fix would take away the greens a
-/// side started beside them had spent minutes on.
+/// The always-steps go first, ahead of both sides ([`always_steps`]): a
+/// red among them is what a person fixes first, and the fix would take away
+/// the greens a side started beside them had spent minutes on.
 #[expect(
     clippy::too_many_arguments,
     reason = "the run's own pieces, each read by both sides"
@@ -95,16 +95,8 @@ pub(super) fn run_sides(
         waited: &linux_waited,
         ..host_ground
     };
-    // A red among them raises the halt whatever was asked, so the ones
-    // after it, and every step of both sides, are filed at their own
-    // door ([`run_one`]).
     let always = host.iter().take_while(|r| r.step.always).count();
-    let mut failures: Vec<String> = Vec::new();
-    for (index, required) in host.iter().enumerate().take(always) {
-        if let Err(why) = run_one(&host_ground, index, required, false) {
-            failures.push(why);
-        }
-    }
+    let mut failures = always_steps(&host_ground, &host[..always]);
     failures.extend(std::thread::scope(|scope| {
         let host = scope.spawn(|| side(&host_ground, &host, always, jobs));
         // The container's preparation is on this side, not ahead of both,
@@ -140,6 +132,28 @@ pub(super) fn run_sides(
         }
     }
     Ok(failures)
+}
+
+/// The always-steps, all at once: each reads the tree and builds nothing,
+/// so they take as long as the longest. A red among them raises the halt
+/// whatever was asked: the ones still running are ended, and every step of
+/// both sides is filed at its own door ([`run_one`]). What came back red is
+/// in the plan's order.
+fn always_steps(ground: &Ground<'_>, steps: &[&Required]) -> Vec<String> {
+    std::thread::scope(|scope| {
+        let running: Vec<_> = steps
+            .iter()
+            .enumerate()
+            .map(|(index, required)| scope.spawn(move || run_one(ground, index, required, false)))
+            .collect();
+        running
+            .into_iter()
+            .filter_map(|step| match step.join() {
+                Ok(ran) => ran.err(),
+                Err(_) => Some("an always-step panicked".to_string()),
+            })
+            .collect()
+    })
 }
 
 /// The Linux side: its container and the task runner copy in it made

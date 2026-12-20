@@ -125,9 +125,9 @@ fn faked(
     fake: &str,
 ) -> Result<Finished, String> {
     use std::io::Write;
-    // Both sides append from their own thread: one write per line,
-    // under one lock, or the ids interleave mid-word. Let go before
-    // a held step waits, which is for the other side's red.
+    // Steps beside each other append from their own threads: one write
+    // per line, under one lock, or the ids interleave mid-word. Let go
+    // before a held step waits, which is for another step's red.
     static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
     {
         let _turn = ONE_AT_A_TIME.lock().map_err(|e| e.to_string())?;
