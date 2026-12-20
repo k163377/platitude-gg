@@ -1,6 +1,6 @@
 //! Which of the app's files may look a harness knob (`_PGG_*`) up,
-//! counted by machine (.claude/rules/app-ui.md「Rust 側で `_PGG_*` を読む
-//! のは `harness::knobs` だけ」). `harness::knobs` is behind the harness
+//! counted by machine (.claude/rules/app-ui.md「Rust 側で knob(`_PGG_*`)
+//! を読むのは `harness::knobs` だけ」). `harness::knobs` is behind the harness
 //! feature, so a shipped window reads no knob; a stray lookup shows
 //! nothing at run time, where the variable is simply not set.
 //!

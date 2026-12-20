@@ -191,9 +191,9 @@ QtObject {
         return drawn === undefined ? { over: over, under: under }
                                    : { over: Math.max(over, drawn.over), under: Math.max(under, drawn.under) }
     }
-    /// How much closer a command's words stand than the code face sets them (デザイン規約 §git 用語のコード表記「チップ
-    /// の中の語間は詰める」): a gap. A mono space is far wider than the air at a ground's ends, and `push -f`'s flag
-    /// would stand off `push` as a second word on one ground. Wherever a command's words are drawn or measured — a
+    /// How much closer a command's words stand than the code face sets them (デザイン規約 §git 用語のコード表記「コマンドの
+    /// 語間は詰める」): a gap. A mono space is far wider than the air at a ground's ends, and `push -f`'s flag would
+    /// stand off `push` as a second word on one ground. Wherever a command's words are drawn or measured — a
     /// ruler that sizes a box for one too, or the box comes out wider than the word (`ActionButtonLabel.widest`).
     readonly property real commandSpacing: -Theme.spaceXs
     /// The font a command's words are drawn and measured in: the code face at `size` and `weight`, its words closed up
