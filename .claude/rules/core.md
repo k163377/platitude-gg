@@ -18,7 +18,8 @@ paths:
 - git の実行も完了待ちも常に UI(Qt)スレッドの外
 - **複合操作は 1 手目が失敗したら止める**(`?`)。**失敗が `Ok` に化ける経路**(`switch` の
   `CheckoutOutcome::Blocked`・`stash pop` の非ゼロ終了)だけは明示的に判定し、戻せるものは戻
-  す(`session::build::carry_across`)。失敗後に走ってよいのは読み取りだけ
+  す(`session::build::carry_across`)。失敗後に走ってよいのは読み取りと、着地した手が負う手順だ
+  け(`session::build::Landed`)
 - **`&str` をバイト長で切らない**(罠と書き方は rules-refs の同項)
 - **実行の監督はレーンで分ける**(ユーザー決定): **読み取りとネットワーク(fetch / push / ls-remote / clone)はタイムアウ
   ト + キャンセル、ローカル書き込みは完走まで待つ**(close も)。**頼まれたネットワークの書き込みはタイムアウトだけ

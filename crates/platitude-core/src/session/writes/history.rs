@@ -9,7 +9,7 @@
 //! while one runs (`replays_history`).
 
 use super::super::build::{
-    Integrate, Replay, Rewrite, integrate_carrying, rewrite_carrying, standing_name,
+    Integrate, Landed, Replay, Rewrite, integrate_carrying, rewrite_carrying, standing_name,
 };
 use super::super::discard_record::{rebase_began_on, stopped_rebase_tips};
 use super::super::ops_integrate::head;
@@ -284,10 +284,10 @@ fn merge(
                 on: &on,
                 options: &options,
             };
-            let landing = integrate_carrying(&exec, &repo, &what, &cancel).await?;
+            let Landed { landing, rest } = integrate_carrying(&exec, &repo, &what, &cancel).await?;
             session.note_landing(landing);
             session.owe_page(PageRead::MergedRow { on, landing });
-            Ok(())
+            rest
         }),
     )
 }
@@ -312,14 +312,15 @@ fn rebase(
                 upstream: &upstream,
                 options: &options,
             };
-            let landing = rewrite_carrying(&exec, &repo, &rewrite, &cancel).await?;
+            let Landed { landing, rest } =
+                rewrite_carrying(&exec, &repo, &rewrite, &cancel).await?;
             session.note_landing(landing);
             session
                 .record_rebase_group(&exec, &repo, before, &cancel)
                 .await;
             session.owe_page(PageRead::LeftBehind(head));
             session.owe_page(PageRead::RebasedRow { onto });
-            Ok(())
+            rest
         }),
     )
 }
@@ -341,14 +342,14 @@ fn rebase_interactive(
             let before = session.tips_before(&exec, &repo, &cancel).await?;
             let head = session.moving_off(&exec, &repo, &head()).await?;
             let replay = Replay::of(&upstream, &steps, options, expect_head)?;
-            let landing =
+            let Landed { landing, rest } =
                 rewrite_carrying(&exec, &repo, &Rewrite::Replay(&replay), &cancel).await?;
             session.note_landing(landing);
             session
                 .record_rebase_group(&exec, &repo, before, &cancel)
                 .await;
             session.owe_page(PageRead::LeftBehind(head));
-            Ok(())
+            rest
         }),
     )
 }
@@ -382,6 +383,8 @@ fn reword(session: Arc<RepoSession>, oid: Oid, message: String, seen: HeadSeen) 
             }
             let edit = sequencer::Edit::Reword(message);
             let plan = sequencer::plan_edit(&exec, &repo.workdir, oid, edit, &cancel).await?;
+            // A reword that answers a failure has its box stay open and lands
+            // the page nowhere, so the commit is not looked for.
             session.run_plan_told(&exec, &repo, &plan, &cancel).await?;
             session.owe_page(PageRead::Reworded { from: oid, on });
             Ok(())

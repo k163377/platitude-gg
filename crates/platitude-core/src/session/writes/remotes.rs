@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use super::super::build::{Integrate, integrate_carrying};
+use super::super::build::{Integrate, Landed, integrate_carrying};
 use super::super::discard_record::{record_token, remote_tip};
 use super::super::leaving::LeavingRef;
 use super::super::page_reads::PageRead;
@@ -311,15 +311,17 @@ fn pull(s: Arc<RepoSession>, timeout: Duration, seen: HeadSeen) -> Planned {
             match branch_found(&exec, &repo, &seen, Asked::Pull, &cancel).await? {
                 Found::Here => {
                     let what = Integrate::Pull { timeout };
-                    let landing = integrate_carrying(&exec, &repo, &what, &cancel).await?;
+                    let Landed { landing, rest } =
+                        integrate_carrying(&exec, &repo, &what, &cancel).await?;
                     s.note_landing(landing);
+                    rest
                 }
                 Found::Aside(branch) => {
                     remote::fast_forward(&exec, &repo.workdir, branch, timeout, &cancel).await?;
                     s.note_aside();
+                    Ok(())
                 }
             }
-            Ok(())
         }),
     )
 }

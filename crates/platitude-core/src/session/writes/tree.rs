@@ -2,13 +2,14 @@
 //! unstage / discard, commit, the moves — checkout and reset — and the
 //! worktrees.
 
-use super::super::build::{leave_operation, move_carrying, move_held};
+use super::super::build::{Landed, leave_operation, move_carrying, move_held};
 use super::super::discard_record::{copy_for_reset, copy_of_choices, copy_of_partial};
 use super::super::leaving::LeavingRef;
 use super::super::ops_tree::moved_by;
 use super::super::page_reads::PageRead;
 use super::*;
 use crate::discards;
+use crate::report::ReportKind;
 use crate::worktrees::WorktreeOn;
 
 /// A write to the index, the files, HEAD, or the worktrees.
@@ -449,21 +450,22 @@ fn checkout(s: Arc<RepoSession>, target: CheckoutTarget, leaving: bool) -> Plann
             // Read after the operation is put down: what it had made so far
             // is no part of the log (`discards`).
             let before = s.moving_off_by(&exec, &repo, &target, &cancel).await?;
-            move_carrying(&exec, &repo, &target, &cancel).await?;
+            let Landed { rest, .. } = move_carrying(&exec, &repo, &target, &cancel).await?;
             s.owe_page(PageRead::LeftBehind(before));
-            if let CheckoutTarget::Create { local, reading, .. } = &target {
-                s.track_landed(&exec, &repo, local, reading, &cancel)
-                    .await?;
-            }
-            Ok(())
+            let CheckoutTarget::Create { local, reading, .. } = &target else {
+                return rest;
+            };
+            let tracked = s.track_landed(&exec, &repo, local, reading, &cancel).await;
+            rest.and(tracked)
         }),
     )
 }
 
 impl RepoSession {
     /// Sets a branch made and landed on off a reading to track it, after the
-    /// move ([`CheckoutTarget::Create`]): the one step the remotes'
-    /// configuration decides, taken once nothing is left for it to undo.
+    /// move ([`CheckoutTarget::Create`]), whatever failed behind that
+    /// (`build::Landed`): the one step the remotes' configuration decides,
+    /// taken once nothing is left for it to undo.
     /// Turned down — no one remote fetches the reading —, the branch stays
     /// as it landed, with no upstream, and the page is told whose the
     /// reading is ([`PageRead::NotTracked`]).
@@ -549,18 +551,19 @@ fn checkout_moving_branch(
                 let moved = moved_by(&exec, &repo, &target, &cancel).await?;
                 let before = session.moving_off(&exec, &repo, &moved.revs).await?;
                 let on_head = moved.on.as_deref() == Some(own.as_str());
-                if on_head {
+                let landed = if on_head {
                     // The branch HEAD stands on: one switch moves the files
                     // and the branch, holding to no tip. What moves it from
                     // outside is a write in this same worktree within the
                     // same few processes.
-                    move_carrying(&exec, &repo, &target, &cancel).await?;
-                } else if let branch::HeldMove::MovedUnder =
+                    Some(move_carrying(&exec, &repo, &target, &cancel).await?)
+                } else {
                     move_held(&exec, &repo, &local, tip, onto, &cancel).await?
-                {
+                };
+                let Some(Landed { rest, .. }) = landed else {
                     under += 1;
                     continue;
-                }
+                };
                 session.owe_page(PageRead::LeftBehind(before));
                 // Beyond the tip the answer was shown, or the one read where
                 // none was asked for.
@@ -577,7 +580,7 @@ fn checkout_moving_branch(
                     start,
                     landed: onto,
                 });
-                return Ok(());
+                return rest;
             }
         }),
     )
@@ -630,12 +633,23 @@ fn add_worktree(s: Arc<RepoSession>, path: String, on: WorktreeOn, name: String)
             Scope::BranchConfig(branch),
         ]),
         task(move |exec, repo, cancel| async move {
-            crate::worktrees::add(&exec, &repo.workdir, &path, &on, &name, &cancel).await?;
-            if let WorktreeOn::Tracking { local, reading, .. } = &on {
-                s.track_landed(&exec, &repo, local, reading, &cancel)
-                    .await?;
+            let made =
+                crate::worktrees::add(&exec, &repo.workdir, &path, &on, &name, &cancel).await;
+            let WorktreeOn::Tracking { local, reading, .. } = &on else {
+                return made;
+            };
+            // git keeps the worktree over its hook's no, and the branch made
+            // for it (`worktrees::add`).
+            let kept = |failed: &GitError| {
+                failed
+                    .report()
+                    .is_some_and(|report| report.kind == ReportKind::WorktreeHookFailed)
+            };
+            if made.as_ref().is_err_and(|failed| !kept(failed)) {
+                return made;
             }
-            Ok(())
+            let tracked = s.track_landed(&exec, &repo, local, reading, &cancel).await;
+            made.and(tracked)
         }),
     )
 }

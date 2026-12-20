@@ -2,7 +2,7 @@
 //! sequencer plan run and told to the discard log — and the reads beside
 //! them: an interactive rebase's plan, the merge tools to offer.
 
-use super::build::run_plan;
+use super::build::{Landed, run_plan};
 use super::page_reads::PageRead;
 use super::*;
 
@@ -131,11 +131,11 @@ impl RepoSession {
     ) -> Result<(), GitError> {
         let before = self.tips_before(exec, repo, cancel).await?;
         let head = self.moving_off(exec, repo, &head()).await?;
-        let landing = run_plan(exec, repo, plan, cancel).await?;
+        let Landed { landing, rest } = run_plan(exec, repo, plan, cancel).await?;
         self.note_landing(landing);
         self.record_rebase_group(exec, repo, before, cancel).await;
         self.owe_page(PageRead::LeftBehind(head));
-        Ok(())
+        rest
     }
 
     /// Reads what the settings field can offer: tools named in config

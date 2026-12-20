@@ -122,7 +122,7 @@ pub(super) async fn run_plan(
     repo: &RepoInfo,
     plan: &sequencer::EditPlan,
     cancel: &CancellationToken,
-) -> Result<integrate::Landing, GitError> {
+) -> Result<Landed, GitError> {
     let replay = Replay::of(&plan.upstream, &plan.steps, plan.options(), plan.tip)?;
     rewrite_carrying(executor, repo, &Rewrite::Replay(&replay), cancel).await
 }
@@ -130,12 +130,11 @@ pub(super) async fn run_plan(
 /// Runs `rewrite`, going round through a stash when the working tree is
 /// in the way (デザイン規約 §未コミット変更がある状態で履歴を書き換える).
 ///
-/// Answers a [`Landing`](integrate::Landing): the dirty-tree refusal is
-/// what the carry handles, so it never reaches a caller. Squash, drop
-/// and rebase onto all come through this one carry; refused or stopped,
-/// the screen says the landing and the count only, the log stays closed
-/// (user decision — ask before changing): the refusal is this carry's cue
-/// to go round, the stop is git's own landing. Headless:
+/// The dirty-tree refusal is what the carry handles, so it never reaches a
+/// caller. Squash, drop and rebase onto all come through this one carry;
+/// refused or stopped, the screen says the landing and the count only, the
+/// log stays closed (user decision — ask before changing): the refusal is
+/// this carry's cue to go round, the stop is git's own landing. Headless:
 /// `drop-commit-go --preset drop-collides`, `drop-stops --preset
 /// drop-stops`.
 ///
@@ -148,22 +147,40 @@ pub(super) async fn rewrite_carrying(
     repo: &RepoInfo,
     rewrite: &Rewrite<'_>,
     cancel: &CancellationToken,
-) -> Result<integrate::Landing, GitError> {
-    match rewrite.run(executor, repo, cancel).await? {
-        integrate::RebaseOutcome::Done => Ok(integrate::Landing::Done),
-        integrate::RebaseOutcome::Stopped => Ok(integrate::Landing::Stopped),
-        integrate::RebaseOutcome::Blocked(refusal) => {
-            tracing::info!(%refusal, "rebase refused: going round through a stash");
-            carry_across(executor, repo, &Carried::Rewrite(rewrite), refusal, cancel).await
+) -> Result<Landed, GitError> {
+    carrying(executor, repo, &Carried::Rewrite(rewrite), cancel).await
+}
+
+/// A carried command that landed, and how the rest of it went. `Err` from a
+/// carry is a command that did not land.
+///
+/// **What a landing owes is owed however the rest went** — the upstream of
+/// the branch a move made, the discard record, the page's reads: a write
+/// does all of it and answers [`Self::rest`] last. Held by
+/// `session_integration::carry_landed`.
+#[must_use]
+pub(super) struct Landed {
+    pub(super) landing: integrate::Landing,
+    /// What failed behind the landing: the hook git ran over a move it had
+    /// made ([`landed_over`]), or the carried work not all back, what is
+    /// missing still in its stash entry ([`pop_back_split_first`]). Where
+    /// both did, the failure said is the work's.
+    pub(super) rest: Result<(), GitError>,
+}
+
+impl From<integrate::Landing> for Landed {
+    /// A landing nothing failed behind.
+    fn from(landing: integrate::Landing) -> Self {
+        Self {
+            landing,
+            rest: Ok(()),
         }
     }
 }
 
 /// What one attempt at a carried command came to ([`Carried::attempt`]).
 enum Attempt {
-    Done,
-    /// Stopped on a conflict, git holding the tree.
-    Stopped,
+    Landed(Landed),
     /// Refused over uncommitted work in the way — the one refusal a stash
     /// gets past ([`carry_across`]).
     Blocked(GitError),
@@ -188,19 +205,31 @@ impl Carried<'_> {
     ) -> Result<Attempt, GitError> {
         match self {
             Carried::Move(target) => {
-                match branch::checkout(executor, &repo.workdir, target, cancel).await? {
-                    branch::CheckoutOutcome::Moved => Ok(Attempt::Done),
-                    branch::CheckoutOutcome::Blocked(refusal) => Ok(Attempt::Blocked(refusal)),
+                match branch::checkout(executor, &repo.workdir, target, cancel).await {
+                    Ok(branch::CheckoutOutcome::Moved) => {
+                        Ok(Attempt::Landed(integrate::Landing::Done.into()))
+                    }
+                    Ok(branch::CheckoutOutcome::Blocked(refusal)) => Ok(Attempt::Blocked(refusal)),
+                    Err(failed) if landed_over(executor, repo, target, &failed, cancel).await => {
+                        Ok(Attempt::Landed(Landed {
+                            landing: integrate::Landing::Done,
+                            rest: Err(failed),
+                        }))
+                    }
+                    Err(failed) => Err(failed),
                 }
             }
             Carried::Rewrite(rewrite) => match rewrite.run(executor, repo, cancel).await? {
-                integrate::RebaseOutcome::Done => Ok(Attempt::Done),
-                integrate::RebaseOutcome::Stopped => Ok(Attempt::Stopped),
+                integrate::RebaseOutcome::Done => {
+                    Ok(Attempt::Landed(integrate::Landing::Done.into()))
+                }
+                integrate::RebaseOutcome::Stopped => {
+                    Ok(Attempt::Landed(integrate::Landing::Stopped.into()))
+                }
                 integrate::RebaseOutcome::Blocked(refusal) => Ok(Attempt::Blocked(refusal)),
             },
             Carried::Integrate(what) => match what.run(executor, repo, cancel).await {
-                Ok(integrate::Landing::Done) => Ok(Attempt::Done),
-                Ok(integrate::Landing::Stopped) => Ok(Attempt::Stopped),
+                Ok(landing) => Ok(Attempt::Landed(landing.into())),
                 Err(error) if integrate::refused_over_work(&error) => Ok(Attempt::Blocked(error)),
                 Err(error) => Err(error),
             },
@@ -289,14 +318,8 @@ pub(super) async fn integrate_carrying(
     repo: &RepoInfo,
     what: &Integrate<'_>,
     cancel: &CancellationToken,
-) -> Result<integrate::Landing, GitError> {
-    match what.run(executor, repo, cancel).await {
-        Err(refusal) if integrate::refused_over_work(&refusal) => {
-            tracing::info!(%refusal, "refused over work in the way: going round through a stash");
-            carry_across(executor, repo, &Carried::Integrate(what), refusal, cancel).await
-        }
-        other => other,
-    }
+) -> Result<Landed, GitError> {
+    carrying(executor, repo, &Carried::Integrate(what), cancel).await
 }
 
 /// The standing operation's name for a refusal: git's verb where
@@ -368,28 +391,57 @@ pub(super) async fn move_carrying(
     repo: &RepoInfo,
     target: &CheckoutTarget,
     cancel: &CancellationToken,
-) -> Result<(), GitError> {
-    match branch::checkout(executor, &repo.workdir, target, cancel).await? {
-        branch::CheckoutOutcome::Moved => Ok(()),
-        branch::CheckoutOutcome::Blocked(refusal) => {
-            tracing::info!(%refusal, "move refused: going round through a stash");
-            carry_across(executor, repo, &Carried::Move(target), refusal, cancel)
-                .await
-                .map(drop)
+) -> Result<Landed, GitError> {
+    carrying(executor, repo, &Carried::Move(target), cancel).await
+}
+
+/// Whether the `switch` to `target` that answered `failed` moved HEAD all
+/// the same. git runs the `post-checkout` hook once HEAD, the index and the
+/// files stand where they were to go, and ends in 1 over the hook's no,
+/// whatever the hook ended in (builtin/checkout.c `switch_branches`, the
+/// minimum to 2.55).
+///
+/// Read off where HEAD stands, whatever git ended in, and held to more where
+/// HEAD can be on that branch without the move: a branch to make whose name
+/// is taken — git dies of it (128), and the upstream set behind a landing
+/// would be that branch's —, and the branch moved from under HEAD, on the
+/// commit it was to go to only once it has.
+async fn landed_over(
+    executor: &GitExecutor,
+    repo: &RepoInfo,
+    target: &CheckoutTarget,
+    failed: &GitError,
+    cancel: &CancellationToken,
+) -> bool {
+    let (local, at) = match target {
+        CheckoutTarget::Branch { name } => (name, None),
+        CheckoutTarget::Create { local, .. } => {
+            if !matches!(failed, GitError::Failed { code: 1, .. }) {
+                return false;
+            }
+            (local, None)
         }
-    }
+        CheckoutTarget::ForceCreate { local, start } => (local, Some(start)),
+    };
+    refs::head_state(executor, &repo.workdir, cancel)
+        .await
+        .is_ok_and(|head| {
+            head.branch.as_ref() == Some(local)
+                && at.is_none_or(|at| head.oid.is_some_and(|oid| oid.to_hex() == *at))
+        })
 }
 
 /// Moves `local` — a branch HEAD does not stand on — from `tip` onto
 /// `onto` and lands on it, as `switch --force-create` would, but held to
 /// the tip it was weighed at: the branch first ([`branch::move_if_at`]),
-/// then a plain switch carrying the work ([`move_carrying`]). A landing git
-/// refuses puts the branch back on `tip`, held to `onto` in turn — moved
-/// again since, it stays where it was moved to. One git made and then
-/// failed on (a post-checkout hook's status, a carried stash that would
-/// not come back) has HEAD on the branch already: the branch stays under
-/// it, or HEAD's files and index would read as undoing the commits it was
-/// moved by.
+/// then a plain switch carrying the work ([`move_carrying`]). `None` where
+/// the branch had left `tip`, nothing written.
+///
+/// A switch that did not land puts the branch back on `tip`, held to
+/// `onto` in turn — moved again since, it stays where it was moved to. One
+/// that landed and then failed ([`Landed::rest`]) has HEAD on the branch:
+/// put back, HEAD's files and index would read as undoing the commits it
+/// was moved by.
 pub(super) async fn move_held(
     executor: &GitExecutor,
     repo: &RepoInfo,
@@ -397,21 +449,19 @@ pub(super) async fn move_held(
     tip: Oid,
     onto: Oid,
     cancel: &CancellationToken,
-) -> Result<branch::HeldMove, GitError> {
-    let moved = branch::move_if_at(executor, &repo.workdir, local, tip, onto, cancel).await?;
-    if let branch::HeldMove::MovedUnder = moved {
-        return Ok(moved);
+) -> Result<Option<Landed>, GitError> {
+    if let branch::HeldMove::MovedUnder =
+        branch::move_if_at(executor, &repo.workdir, local, tip, onto, cancel).await?
+    {
+        return Ok(None);
     }
-    let landing = CheckoutTarget::Branch {
+    let target = CheckoutTarget::Branch {
         name: local.to_string(),
     };
-    let Err(refusal) = move_carrying(executor, repo, &landing, cancel).await else {
-        return Ok(moved);
+    let refusal = match move_carrying(executor, repo, &target, cancel).await {
+        Ok(landed) => return Ok(Some(landed)),
+        Err(refusal) => refusal,
     };
-    let head = crate::refs::head_state(executor, &repo.workdir, cancel).await;
-    if head.is_ok_and(|head| head.branch.as_deref() == Some(local)) {
-        return Err(refusal);
-    }
     match branch::move_if_at(executor, &repo.workdir, local, onto, tip, cancel).await {
         Ok(branch::HeldMove::Moved) => {}
         Ok(branch::HeldMove::MovedUnder) => {
@@ -420,6 +470,24 @@ pub(super) async fn move_held(
         Err(back) => tracing::warn!(%back, "a refused landing could not put the branch back"),
     }
     Err(refusal)
+}
+
+/// Runs `what`, going round through a stash where git refuses it over work
+/// in the way ([`carry_across`]); any other refusal comes back as git said
+/// it.
+async fn carrying(
+    executor: &GitExecutor,
+    repo: &RepoInfo,
+    what: &Carried<'_>,
+    cancel: &CancellationToken,
+) -> Result<Landed, GitError> {
+    match what.attempt(executor, repo, cancel).await? {
+        Attempt::Landed(landed) => Ok(landed),
+        Attempt::Blocked(refusal) => {
+            tracing::info!(%refusal, "refused over work in the way: going round through a stash");
+            carry_across(executor, repo, what, refusal, cancel).await
+        }
+    }
 }
 
 /// Stash, run `what`, put back — with the staged/unstaged split kept
@@ -448,7 +516,7 @@ async fn carry_across(
     what: &Carried<'_>,
     refusal: GitError,
     cancel: &CancellationToken,
-) -> Result<integrate::Landing, GitError> {
+) -> Result<Landed, GitError> {
     // Asked before the stash, whatever is carried: one `rev-parse` on a
     // path already four processes long (`Carried::under_standing`). git's
     // refusal cannot tell it: over a standing merge / cherry-pick / revert a
@@ -470,16 +538,12 @@ async fn carry_across(
     let Some(entry) = stash_everything(executor, repo, cancel).await? else {
         // Cleaned since the refusal: nothing to carry, so just rerun.
         return match what.attempt(executor, repo, cancel).await? {
-            Attempt::Done => Ok(integrate::Landing::Done),
-            Attempt::Stopped => Ok(integrate::Landing::Stopped),
+            Attempt::Landed(landed) => Ok(landed),
             Attempt::Blocked(again) => Err(again),
         };
     };
-    match what.attempt(executor, repo, cancel).await {
-        Ok(Attempt::Done) => {}
-        // No pop: the work stays in the stash (see above,
-        // デザイン規約 §未コミット変更がある状態で履歴を書き換える).
-        Ok(Attempt::Stopped) => return Ok(integrate::Landing::Stopped),
+    let landed = match what.attempt(executor, repo, cancel).await {
+        Ok(Attempt::Landed(landed)) => landed,
         Ok(Attempt::Blocked(_)) => {
             // Not something a stash gets past (a `--skip-worktree` file,
             // say): put the work back and report git's first refusal,
@@ -499,7 +563,15 @@ async fn carry_across(
             }
             return Err(error);
         }
+    };
+    // No pop: the work stays in the stash (see above,
+    // デザイン規約 §未コミット変更がある状態で履歴を書き換える).
+    if landed.landing == integrate::Landing::Stopped {
+        return Ok(landed);
     }
-    pop_back_split_first(executor, repo, entry, cancel).await?;
-    Ok(integrate::Landing::Done)
+    let back = pop_back_split_first(executor, repo, entry, cancel).await;
+    Ok(Landed {
+        landing: landed.landing,
+        rest: back.and(landed.rest),
+    })
 }
