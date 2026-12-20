@@ -588,7 +588,7 @@ Item {
                             + " head=" + (worktree.headOid !== pullPressTimer.witnessed("headBefore")) })
     }
     /// `pull-ahead`: git brings nothing (`Already up to date.`) and nothing on screen changes, so the command panel is
-    /// opened — its row is the only sign the press went anywhere.
+    /// opened — the pull's own rows in it (`logged=`) are the only sign the press went anywhere.
     PageStage {
         id: pullAheadTimer
         name: "pull_ahead"
@@ -613,7 +613,7 @@ Item {
                 "when": () => ({ "ready": op.ready(), "page": PageSettled.settled(page), "log": page.commandsShown,
                                  "idle": !page.pageCommands.running }),
                 "report": () => "pull_ahead refused=" + driver.wroteRefused()
-                                + " log=" + page.commandsShown
+                                + " logged=" + (page.pageCommands.rowsOf(repoTab.watchedWriteId()) > 0)
                                 + " moved=" + (worktree.headOid !== pullPressTimer.witnessed("headBefore")) })
         }
     }

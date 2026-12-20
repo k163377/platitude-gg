@@ -37,12 +37,13 @@ pub(super) const TABLE: &[Verb] = &[
         plain: "tip_landed follows=true onscreen=true op=pull",
     },
     // The same press on a branch that is ahead: the pull does nothing and
-    // the screen is the one from before it, so the command log is opened.
-    // `moved=false`: a graph redrawn identically frames like one untouched.
+    // the screen is the one from before it, so the command log is opened:
+    // `logged=` is the pull's own rows in it. `moved=false`: a graph
+    // redrawn identically frames like one untouched.
     Verb {
         name: "pull-ahead",
         when: &[],
-        plain: "pull_ahead refused=false log=true moved=false",
+        plain: "pull_ahead refused=false logged=true moved=false",
     },
     // The same row on a branch the worktree is not on: the press
     // fast-forwards it (`level=` / `behind=0`) and lands on no tip here —
