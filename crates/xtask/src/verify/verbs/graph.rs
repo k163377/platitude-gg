@@ -792,9 +792,18 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "read=true wip=false spare=0",
     },
+    // `:saved`, a range measured from the working tree's own row and a file
+    // saved outside under it: the right pane is on the choice
+    // (`wip=false`) and one of its commits is being read (`read=true`), so
+    // the status leaves the graph's current row on the one pressed
+    // (`current=true`); the next Shift press measures from the tree's row
+    // again, every commit down to it (`of=5`) held and lit.
     Verb {
         name: "graph-choose-range",
-        when: &[],
+        when: &[(
+            Arg::Ends(":saved"),
+            "chosen_saved wip=false read=true current=true chosen=5 lit=5 of=5",
+        )],
         plain: "read=true wip=false spare=0",
     },
     // The list's row cuts its summary to a line; the card its rest opens

@@ -58,11 +58,13 @@ AutoActPart {
         } else if (act === "graph-choose" || act === "graph-choose-range") {
             // The first press is plain; the held ones after it move only the choice (デザイン規約 §複数のコミットを選ぶ).
             // The argument is the rows, `:`-separated — Ctrl one at a time, or `-range`'s one Shift press from the
-            // first to the last, so that one wants exactly two. Where row 0 is the working tree's, a range starts at 1:
-            // `--preset basic` is such a preset, which the defaults fit. `compared=` is 2 for a choice of two (the
-            // two-point comparison) and more for the union of three or more.
+            // first to the last, so that one wants exactly two. `compared=` is 2 for a choice of two (the two-point
+            // comparison) and more for the union of three or more. `graph-choose-range 0:3:saved` goes on from a range
+            // measured from the working tree's own row, row 0 of `--preset basic` (`chosenRowTimer.savedUnder`).
             const sweeps = act === "graph-choose-range"
-            acts.choose(acts.rowsArg(arg, sweeps ? [1, 5] : [1, 3, 5]), sweeps, "")
+            const saved = sweeps && arg.endsWith(":saved")
+            acts.choose(acts.rowsArg(saved ? arg.slice(0, arg.lastIndexOf(":")) : arg, sweeps ? [1, 5] : [1, 3, 5]),
+                        sweeps, saved ? "saved" : "")
         } else {
             return false
         }
@@ -77,7 +79,7 @@ AutoActPart {
         /// Whether the presses after the first sweep a range (Shift) or take one row each (Ctrl).
         property bool sweeps: false
         /// What `chosenRowTimer` goes on to once the choice stands (`said` / `sweep` / `drop` / `show` / `showdiff` /
-        /// `diff` / `dbl`); `""` stops at the choice itself.
+        /// `diff` / `dbl` / `saved`); `""` stops at the choice itself.
         property string goesOn: ""
         /// The file `graph-choose-diff` and `graph-choose-show-diff` open: the argument, `src/topic.txt` by default.
         readonly property string diffPath: Harness.autoAct !== "graph-choose-diff"
@@ -96,11 +98,19 @@ AutoActPart {
             }
             return 0
         }
-        /// How many commits the presses should end up holding.
+        /// How many commits the presses should end up holding: a range's own, a row of uncommitted work being none.
         function wanted() {
             if (!chooseTimer.sweeps)
                 return chooseTimer.rows.length
-            return Math.abs(chooseTimer.rows[chooseTimer.rows.length - 1] - chooseTimer.rows[0]) + 1
+            return chooseTimer.commitsIn(Math.min(...chooseTimer.rows), Math.max(...chooseTimer.rows))
+        }
+        function commitsIn(first, last) {
+            let commits = 0
+            for (let i = first; i <= last; i++) {
+                if (graphModel.oidAt(i) !== "")
+                    commits++
+            }
+            return commits
         }
         function litRows() {
             return driver.litRowsTo(Math.max(0, ...chooseTimer.rows))
@@ -108,13 +118,13 @@ AutoActPart {
         /// Every press is in; five things have to land: the tally, the rows' highlight of it, the pane having
         /// answered for this choice — `selectionLoaded`, since a failed read also stops loading and leaves the empty
         /// list a no-change choice has — the commit list laid out, since an unlaid-out view measures 0, and the page
-        /// settled.
+        /// settled. A pane left on the uncommitted changes lays out no such list: the report says so (`wip=`).
         function landed() {
             return {
                 "chosen": page.chosenCount === chooseTimer.wanted(),
                 "lit": chooseTimer.litRows() === chooseTimer.wanted(),
                 "read": detailsModel.selectionLoaded,
-                "drawn": detailsPane.chosenListDrawn,
+                "drawn": page.wipShown || detailsPane.chosenListDrawn,
                 "page": PageSettled.settled(page) }
         }
         onTriggered: {
@@ -151,6 +161,7 @@ AutoActPart {
                                      : op.goesOn === "drop" ? ["plain_press", "held_press"]
                                      : op.goesOn === "show" ? ["scrolled", "air_click", "words_click"]
                                      : op.goesOn === "showdiff" ? ["diff_asked", "words_click"]
+                                     : op.goesOn === "saved" ? ["saved", "pressed_on"]
                                      : op.goesOn === "sweep" ? ["swept"] : []
                 chosenRowTimer.start()
                 return
@@ -177,8 +188,8 @@ AutoActPart {
         // Witnessed at the presses — the drop's: the commit they land on (`dropOid`), what the row said about a press
         // without the modifier (`dropTakes`), and the commits held after the plain press (`dropKept`) — unchanged
         // means the plain click dropped nothing; the double's own answer and the row's (`dblLed`,
-        // `dblMovable`), the report waiting for the reads the clicks set going; and what the sweep came away with
-        // (`swept`).
+        // `dblMovable`), the report waiting for the reads the clicks set going; what the sweep came away with
+        // (`swept`); and `savedUnder`'s own.
         /// The two clicks, then the double the second is also reported as.
         function doubled() {
             const op = chosenRowTimer
@@ -204,6 +215,53 @@ AutoActPart {
                                 + " movable=" + op.witnessed("dblMovable")
                                 + " naming=" + (graphPane.namingOid !== "")
                                 + " branch=" + worktree.branch })
+        }
+        /// A file saved outside under a range measured from an uncommitted row (`RepoPage.chooseRange`): the status it
+        /// brings leaves the pane on the choice (`wip=`), one of its commits being read (`read=`) and the current row on
+        /// the one pressed (`current=`) — all three witnessed at the next Shift press, two rows on, which measures from
+        /// the uncommitted row again: `chosen=` / `lit=` against every commit between (`of=`).
+        function savedUnder() {
+            const op = chosenRowTimer
+            if (op.at("start")) {
+                op.input("saved", () => {
+                    op.witness("untracked", worktree.untrackedCount)
+                    op.witness("pressed", graphModel.oidAt(chooseTimer.rows[1]))
+                    const why = Harness.writeFile(repoTab.repoPath + "/saved-outside.txt", "saved outside\n")
+                    repoTab.pollNow()
+                    return why === ""
+                })
+                return
+            }
+            if (op.at("saved")) {
+                if (!Awaited.all("chosen_saved_read", {
+                        "read": worktree.untrackedCount > op.witnessed("untracked"),
+                        "page": PageSettled.settled(page) }))
+                    return
+                op.input("pressed_on", () => {
+                    const item = graphPane.view.itemAtIndex(op.rowPressedOn())
+                    if (item === null)
+                        return false
+                    const pressed = op.witnessed("pressed")
+                    op.witness("wip", page.wipShown)
+                    op.witness("read", page.chosenOids[page.selectedOid] === true)
+                    op.witness("current", graphPane.view.currentIndex === graphModel.rowOf(pressed))
+                    item.leftClick(Qt.ShiftModifier)
+                })
+                return
+            }
+            op.complete({
+                "name": "chosen_saved_landed",
+                "when": () => ({ "read": detailsModel.selectionLoaded, "page": PageSettled.settled(page) }),
+                "report": () => "chosen_saved wip=" + op.witnessed("wip")
+                                + " read=" + op.witnessed("read")
+                                + " current=" + op.witnessed("current")
+                                + " chosen=" + page.chosenCount
+                                + " lit=" + driver.litRowsTo(op.rowPressedOn())
+                                + " of=" + chooseTimer.commitsIn(chooseTimer.rows[0], op.rowPressedOn()) })
+        }
+        /// The row `savedUnder`'s Shift press lands on, two under the range's end.
+        function rowPressedOn() {
+            return chooseTimer.rows[1] + 2
         }
         /// Through the page's own opener, the one a file row's press goes to; the stack is the shot, so its rows are
         /// waited for. `bands=` is the claim; the picture is read for the order band, heading, lines, band, heading, lines.
@@ -397,6 +455,10 @@ AutoActPart {
             }
             if (goesOn === "diff") {
                 op.stacked()
+                return
+            }
+            if (goesOn === "saved") {
+                op.savedUnder()
                 return
             }
             const row = detailsPane.chosenRowAt(0)

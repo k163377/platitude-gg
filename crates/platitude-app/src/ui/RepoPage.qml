@@ -314,7 +314,7 @@ FocusScope {
     /// The right pane is the uncommitted changes. The question bar stands over the graph, not here, so this going down
     /// by itself — the tree emptied, outside or by a commit or stash — leaves a standing question up, saying the tree
     /// as it now is (`LeaveFlow`); the presses that leave it put the question down themselves (`activateRow`,
-    /// `jumpToRef`). This window's or another worktree's (`readKey`).
+    /// `jumpToRef`, `chooseRange`). This window's or another worktree's (`readKey`).
     readonly property bool wipShown: page.readKey !== undefined && page.readKey.kind !== "commit"
     /// The stash entry the commit on show is, by its commit (`stashOf`); "" where it is none.
     property string selectedStashRef: ""
@@ -3897,7 +3897,8 @@ FocusScope {
         page.chosenRecords = []
     }
     /// A left click on a row, as this page answers one. **The choice and what is being read are two answers**: a plain
-    /// click makes one commit both, a modified one moves only the choice (デザイン規約 §複数のコミットを選ぶ).
+    /// click makes one commit both, a modified one moves only the choice (デザイン規約 §複数のコミットを選ぶ) — where a
+    /// commit is being read for it to leave alone (`chooseRange`).
     function pickRow(oidHex, atRow, modifiers) {
         const mods = modifiers === undefined ? Qt.NoModifier : modifiers
         // A row of uncommitted work is not a commit (its id is empty): a modifier on it is the plain click it would be
@@ -3962,17 +3963,31 @@ FocusScope {
     /// Every commit row between two places, ends included — what a Shift click reaches, **the rows scrolled past
     /// too**. Asked of the model in one crossing (`GraphModel.oidsBetween`): a call per row would put a walk of the
     /// history on a click (internal-docs/性能.md §設計規則).
+    ///
+    /// **The right pane follows the choice** (デザイン規約 §複数のコミットを選ぶ), so none of several is held with a tree
+    /// being read, nor with nothing (a landing just put down), which the next status would land on a commit of its own
+    /// (`trySelectDefault`). A range measured from an uncommitted row is read from its first commit on that side, as if
+    /// that one had been pressed; the current row stays on the press. Headless: `graph-choose-range 0:3:saved`.
     function chooseRange(from, to) {
         if (from < 0 || to < 0)
             return
-        const next = ({})
         // The commits alone: a row of uncommitted work between the two is none to hold.
-        for (const oidHex of graphModel.oidsBetween(from, to))
-            next[oidHex] = true
+        const swept = graphModel.oidsBetween(from, to)
         // A range that swept nothing but the worktree's row is not a choice; the anchor stays where it was.
-        if (Object.keys(next).length === 0)
+        if (swept.length === 0)
             return
+        const next = ({})
+        for (const oidHex of swept)
+            next[oidHex] = true
         page.settleChoice(next)
+        // A commit being read stays read, and one swept alone is read by now (`settleChoice`).
+        if (page.selectedOid !== "")
+            return
+        const near = from <= to ? swept[0] : swept[swept.length - 1]
+        if (page.wipShown)
+            page.stopRowAsk()
+        page.selectedRow = graphModel.rowOf(near)
+        page.readRow(GitFacts.commitKey(near))
     }
     /// The one place the set and its tally are written together, so a count and a highlight cannot disagree. **A
     /// choice back down to one commit is that commit being read** (`activateRow`, with `followsTree` as it is). One of
