@@ -537,15 +537,12 @@ impl GraphModel {
     }
 
     /// How many parents the drawn commit `oid_hex` has — the walk's `%P`,
-    /// whole even where a parent lies past the window —; -1 where it has
+    /// whole even where a parent lies past the window —; none where it has
     /// no row (`GitFacts.menuOn`).
     #[qslot]
-    fn parent_count(&self, oid_hex: String) -> i32 {
-        crate::encode::oid_arg(&oid_hex)
-            .and_then(|oid| self.row_at(&oid))
-            .map_or(-1, |row| {
-                i32::try_from(self.parents_of(row).len()).unwrap_or(i32::MAX)
-            })
+    pub(super) fn parent_count(&self, oid_hex: String) -> Optional<i32> {
+        let row = crate::encode::oid_arg(&oid_hex).and_then(|oid| self.row_at(&oid));
+        self.parents_counted(row)
     }
 
     /// Where a shallow clone's history stops against the commit `oid_hex`
@@ -562,15 +559,12 @@ impl GraphModel {
     }
 
     /// How many parents the first parent of the drawn commit `oid_hex` has
-    /// — what a squash of it folds into (`GitFacts.menuOn`); -1 where
+    /// — what a squash of it folds into (`GitFacts.menuOn`); none where
     /// either has no row.
     #[qslot]
-    fn first_parent_parents(&self, oid_hex: String) -> i32 {
-        crate::encode::oid_arg(&oid_hex)
-            .and_then(|oid| self.first_parent_row(&oid))
-            .map_or(-1, |row| {
-                i32::try_from(self.parents_of(row).len()).unwrap_or(i32::MAX)
-            })
+    pub(super) fn first_parent_parents(&self, oid_hex: String) -> Optional<i32> {
+        let row = crate::encode::oid_arg(&oid_hex).and_then(|oid| self.first_parent_row(&oid));
+        self.parents_counted(row)
     }
 
     /// Whether a merge or a rebase onto `oid_hex` only moves the branch on

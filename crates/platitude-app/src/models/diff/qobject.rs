@@ -394,11 +394,11 @@ impl DiffModel {
     }
 
     /// How many lines the gap over hunk `hunk` (after the last hunk for a
-    /// negative one) still hides, -1 where none stands there — what
+    /// negative one) still hides, none where no gap stands there — what
     /// `gap-up` / `gap-down` say is left after their press.
     #[qslot]
-    fn gap_hidden(&self, hunk: i32) -> i32 {
-        self.hidden_over(hunk)
+    fn gap_hidden(&self, hunk: i32) -> Optional<i32> {
+        Optional::new(self.hidden_over(hunk))
     }
 
     /// Whether a press of `hunk` (or of its `line`, read as

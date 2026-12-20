@@ -99,25 +99,43 @@ fn rows(model: &DiffModel) -> Vec<(String, i32, String)> {
 }
 
 /// `(opens, hidden)` of row `row`'s opener: the way it opens, and how many
-/// lines the gap it opens hides (`hidden_over`) — 0 where it opens nothing.
-fn opener(model: &DiffModel, row: usize) -> (&str, i32) {
+/// lines the gap it opens hides (`hidden_over`) — none where it opens
+/// nothing.
+fn opener(model: &DiffModel, row: usize) -> (&str, Option<i32>) {
     let own = &model.lines[row].marks.own;
     let hidden = if own.opens.is_empty() {
-        0
+        None
     } else {
         model.hidden_over(own.over)
     };
     (own.opens.as_str(), hidden)
 }
 
+/// A gap open whole hides no line; where no gap stands — past the hunks,
+/// with no hunk over it, before any side is held — there is no count.
+#[test]
+fn a_gap_open_whole_hides_none_and_one_that_is_not_there_has_no_count() {
+    let mut model = opened_model();
+    assert_eq!(model.hidden_over(0), Some(26));
+    assert_eq!(model.hidden_over(-1), Some(27), "after the last hunk");
+    assert_eq!(model.hidden_over(1), None, "the diff has one hunk");
+    assert!(model.open_gap_at(0, "up"));
+    assert!(model.open_gap_at(0, "up"));
+    assert_eq!(model.hidden_over(0), Some(0));
+
+    let unread = DiffModel::default();
+    assert_eq!(unread.hidden_over(0), None);
+    assert_eq!(unread.hidden_over(-1), None);
+}
+
 #[test]
 fn the_heading_opens_up_and_the_last_hunk_s_footer_opens_down() {
     let model = opened_model();
     assert_eq!(model.lines[0].kind, "hunk");
-    assert_eq!(opener(&model, 0), ("up", 26));
+    assert_eq!(opener(&model, 0), ("up", Some(26)));
     let last = model.lines.len() - 1;
     assert_eq!(model.lines[last].kind, "gap");
-    assert_eq!(opener(&model, last), ("down", 27));
+    assert_eq!(opener(&model, last), ("down", Some(27)));
     assert_eq!(
         model.lines.len(),
         1 + 8 + 1,
@@ -131,7 +149,7 @@ fn the_footer_between_hunks_holds_its_place_until_the_side_comes_and_goes_where_
     // place of its footer.
     let footer = 1 + 8;
     for (source, footer_then) in [
-        (Some(source_with(&[5, 50])), Some(("down", 38))),
+        (Some(source_with(&[5, 50])), Some(("down", Some(38)))),
         (None, None),
     ] {
         let mut model = DiffModel::default();
@@ -143,7 +161,7 @@ fn the_footer_between_hunks_holds_its_place_until_the_side_comes_and_goes_where_
         assert_eq!(before[footer].0, "gap");
         assert_eq!(
             opener(&model, footer),
-            ("", 0),
+            ("", None),
             "nothing to open until the side comes"
         );
         assert!(
@@ -224,7 +242,7 @@ fn a_hunk_opens_down_from_its_footer_and_up_from_its_heading_and_its_heading_sta
     let own = &model.lines[footer].marks.own;
     assert_eq!(
         (own.opens.as_str(), model.hidden_over(own.over), own.over),
-        ("down", 38, 1)
+        ("down", Some(38), 1)
     );
     assert!(
         own.ruled,
@@ -237,7 +255,7 @@ fn a_hunk_opens_down_from_its_footer_and_up_from_its_heading_and_its_heading_sta
     let own = &model.lines[footer + 1].marks.own;
     assert_eq!(
         (own.opens.as_str(), model.hidden_over(own.over), own.over),
-        ("up", 38, 1)
+        ("up", Some(38), 1)
     );
 
     assert!(model.open_gap_at(1, "down"));
@@ -252,7 +270,7 @@ fn a_hunk_opens_down_from_its_footer_and_up_from_its_heading_and_its_heading_sta
         footer + 20,
         "the eighteen left fit one press: the footer goes, the heading opens them"
     );
-    assert_eq!(opener(&model, heading), ("up", 18));
+    assert_eq!(opener(&model, heading), ("up", Some(18)));
 
     assert!(model.open_gap_at(1, "up"));
     let heading = heading_of(&model);
@@ -261,7 +279,7 @@ fn a_hunk_opens_down_from_its_footer_and_up_from_its_heading_and_its_heading_sta
         46,
         "the eighteen left fit one press: they lead into the heading"
     );
-    assert_eq!(opener(&model, heading), ("", 0));
+    assert_eq!(opener(&model, heading), ("", None));
     assert!(
         model.lines[..heading].iter().all(|row| row.kind != "gap"),
         "open whole: the lines alone between the two hunks, no footer left"
@@ -313,7 +331,7 @@ fn a_gap_between_hunks_that_fits_one_press_has_no_footer_only_the_heading_s_up()
         source: Some(source_with(&[5, 20])),
     });
     assert_eq!(model.lines[heading].kind, "hunk", "and none comes with it");
-    assert_eq!(opener(&model, heading), ("up", 8));
+    assert_eq!(opener(&model, heading), ("up", Some(8)));
     assert!(
         model.lines[..heading].iter().all(|row| row.kind != "gap"),
         "the hunk's lines run straight into the next heading"
@@ -331,13 +349,13 @@ fn opening_up_brings_twenty_lines_in_over_the_heading_under_an_empty_one_that_op
     assert_eq!(laid[0].0, "gap");
     assert_eq!(
         opener(&model, 0),
-        ("up", 6),
+        ("up", Some(6)),
         "the empty heading opens on up"
     );
     assert_eq!(laid[1], ("ctx".to_string(), 7, "l7".to_string()));
     assert_eq!(laid[20], ("ctx".to_string(), 26, "l26".to_string()));
     assert_eq!(laid[21].0, "hunk", "the heading stays on its hunk");
-    assert_eq!(opener(&model, 21), ("", 0), "and opens no more");
+    assert_eq!(opener(&model, 21), ("", None), "and opens no more");
     assert_eq!(laid[22].2, "l27", "the hunk's own lines follow it");
     assert!(
         model.lines[1].hunk >= 1,
@@ -377,7 +395,7 @@ fn opening_down_brings_twenty_lines_in_where_the_footer_stood_and_the_footer_goe
         "the footer under them is the last row"
     );
     assert_eq!(laid[footer].0, "gap");
-    assert_eq!(opener(&model, footer), ("down", 7));
+    assert_eq!(opener(&model, footer), ("down", Some(7)));
     assert!(
         !model.open_gap_at(-1, "up"),
         "the file's end opens down only"

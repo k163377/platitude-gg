@@ -199,11 +199,11 @@ impl GitFacts {
     /// `RepoTab.menuUnder` spells it (`Footprint::words`): a row it meets
     /// waits (`menu::Why::Running`). Every menu slot here takes it so.
     /// `parents` is how many the commit has, as `GraphModel.parentCount`
-    /// answered it (-1 where it cannot say), `parent_parents` how many its
-    /// first parent has, as `GraphModel.firstParentParents` answered it
-    /// (-1 likewise), `shallow` where a shallow clone's history stops
-    /// against it, as `GraphModel.shallowAt` answered it
-    /// (`menu::Shallow::word`); `fast_forward` whether a merge
+    /// answered it (`undefined` where it cannot say), `parent_parents` how
+    /// many its first parent has, as `GraphModel.firstParentParents`
+    /// answered it (`undefined` likewise), `shallow` where a shallow
+    /// clone's history stops against it, as `GraphModel.shallowAt` answered
+    /// it (`menu::Shallow::word`); `fast_forward` whether a merge
     /// or a rebase onto it only moves HEAD's branch forward, as
     /// `GraphModel.fastForwards` answered it (`yes` / `no`, empty where it
     /// cannot say or was not asked — `RefMenuFacts.stand` asks only where
@@ -234,8 +234,8 @@ impl GitFacts {
         reader_counts: Optional<platitude_core::AheadBehind>,
         push: Optional<PushRecord>,
         under: Vec<String>,
-        parents: i32,
-        parent_parents: i32,
+        parents: Optional<i32>,
+        parent_parents: Optional<i32>,
         shallow: String,
         fast_forward: String,
         author_missing: bool,
@@ -266,8 +266,8 @@ impl GitFacts {
                 held: lead.leads == platitude_core::offers::Leads::Holder,
             }),
             RowAnswers {
-                parents: u32::try_from(parents).ok(),
-                parent_parents: u32::try_from(parent_parents).ok(),
+                parents: parents.and_then(|count| u32::try_from(count).ok()),
+                parent_parents: parent_parents.and_then(|count| u32::try_from(count).ok()),
                 shallow: menu::Shallow::from_word(&shallow),
                 fast_forward: match fast_forward.as_str() {
                     "yes" => Some(true),

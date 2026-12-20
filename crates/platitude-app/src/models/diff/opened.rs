@@ -100,16 +100,14 @@ impl DiffModel {
     }
 
     /// How many lines the gap over hunk `hunk` (after the last hunk for a
-    /// negative one) still hides, -1 where none stands there.
-    pub(super) fn hidden_over(&self, hunk: i32) -> i32 {
-        let Some(layout) = self.opened.as_deref() else {
-            return -1;
-        };
+    /// negative one) still hides, none where no gap stands there.
+    pub(super) fn hidden_over(&self, hunk: i32) -> Option<i32> {
+        let plan = &self.opened.as_deref()?.plan;
         let gap = match usize::try_from(hunk) {
-            Ok(hunk) => layout.plan.over(hunk),
-            Err(_) => layout.plan.tail(),
+            Ok(hunk) => plan.over(hunk),
+            Err(_) => plan.tail(),
         };
-        gap.map_or(-1, |gap| i32::try_from(gap.hidden()).unwrap_or(i32::MAX))
+        gap.map(|gap| i32::try_from(gap.hidden()).unwrap_or(i32::MAX))
     }
 
     /// Opens the gap over hunk `hunk` — the one after the last for a negative

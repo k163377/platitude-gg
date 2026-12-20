@@ -98,8 +98,8 @@ fn menu_seen(
         Optional::none(),
         push,
         Vec::new(),
-        -1,
-        -1,
+        Optional::none(),
+        Optional::none(),
         String::new(),
         String::new(),
         false,
@@ -233,8 +233,8 @@ fn a_remote_rows_pull_reads_the_branch_its_line_names() {
             }),
             Optional::none(),
             Vec::new(),
-            -1,
-            -1,
+            Optional::none(),
+            Optional::none(),
             String::new(),
             String::new(),
             false,
@@ -302,8 +302,8 @@ fn a_graph_row_reads_how_heads_branch_has_it() {
             Optional::none(),
             Optional::none(),
             Vec::new(),
-            -1,
-            -1,
+            Optional::none(),
+            Optional::none(),
             String::new(),
             String::new(),
             false,
@@ -355,8 +355,8 @@ fn a_graph_rows_drop_and_hard_reset_say_what_the_reading_has_them_take() {
             Optional::none(),
             Optional::none(),
             Vec::new(),
-            -1,
-            -1,
+            Optional::none(),
+            Optional::none(),
             String::new(),
             String::new(),
             false,
@@ -408,8 +408,8 @@ fn a_branch_row_greys_its_rebase_while_heads_branch_has_no_commit() {
             Optional::none(),
             Optional::none(),
             Vec::new(),
-            -1,
-            -1,
+            Optional::none(),
+            Optional::none(),
             String::new(),
             String::new(),
             false,
@@ -445,8 +445,8 @@ fn a_ref_menu_reads_its_commit_as_an_object_name() {
             Optional::none(),
             Optional::none(),
             Vec::new(),
-            -1,
-            -1,
+            Optional::none(),
+            Optional::none(),
             String::new(),
             String::new(),
             false,
@@ -704,8 +704,8 @@ fn a_ref_menu_reads_a_tag_card_a_closed_tab_and_a_stopped_tree() {
             Optional::none(),
             Optional::none(),
             Vec::new(),
-            -1,
-            -1,
+            Optional::none(),
+            Optional::none(),
             String::new(),
             String::new(),
             false,
@@ -983,70 +983,77 @@ fn a_remote_name_in_other_letter_case_finds_its_twin() {
 /// (`menu::State::shallow`).
 #[test]
 fn a_menu_reads_the_trees_conflicts_and_the_commits_first_parent() {
-    let why_in = |kind: &str, conflicts: i32, parent_parents: i32, shallow: &str, row: &str| {
-        let merging = TreeStanding {
-            op_text: "MERGING".into(),
-            moves_blocked: true,
-            ..(*tree()).clone()
+    let why_in =
+        |kind: &str, conflicts: i32, parent_parents: Option<i32>, shallow: &str, row: &str| {
+            let merging = TreeStanding {
+                op_text: "MERGING".into(),
+                moves_blocked: true,
+                ..(*tree()).clone()
+            };
+            let lead = RowLead {
+                kind: kind.into(),
+                full: if kind.is_empty() { "" } else { "stash@{0}" }.into(),
+                ..RowLead::default()
+            };
+            let tree = if kind.is_empty() {
+                (*tree()).clone()
+            } else {
+                merging
+            };
+            let menu = GitFacts.menu_on(
+                "graph".to_string(),
+                "ab".repeat(20),
+                "straight".to_string(),
+                true,
+                One::new(crate::encode::TreeReading {
+                    standing: tree,
+                    conflict_count: conflicts,
+                    ..crate::encode::TreeReading::default()
+                }),
+                One::new(lead),
+                Optional::none(),
+                false,
+                Optional::none(),
+                Optional::none(),
+                Optional::none(),
+                Vec::new(),
+                Optional::some(1),
+                Optional::new(parent_parents),
+                shallow.to_string(),
+                String::new(),
+                false,
+                false,
+                false,
+                false,
+            );
+            why_of(&menu, row).map(str::to_string)
         };
-        let lead = RowLead {
-            kind: kind.into(),
-            full: if kind.is_empty() { "" } else { "stash@{0}" }.into(),
-            ..RowLead::default()
-        };
-        let tree = if kind.is_empty() {
-            (*tree()).clone()
-        } else {
-            merging
-        };
-        let menu = GitFacts.menu_on(
-            "graph".to_string(),
-            "ab".repeat(20),
-            "straight".to_string(),
-            true,
-            One::new(crate::encode::TreeReading {
-                standing: tree,
-                conflict_count: conflicts,
-                ..crate::encode::TreeReading::default()
-            }),
-            One::new(lead),
-            Optional::none(),
-            false,
-            Optional::none(),
-            Optional::none(),
-            Optional::none(),
-            Vec::new(),
-            1,
-            parent_parents,
-            shallow.to_string(),
-            String::new(),
-            false,
-            false,
-            false,
-            false,
-        );
-        why_of(&menu, row).map(str::to_string)
-    };
-    let why = |kind: &str, conflicts: i32, parent_parents: i32, row: &str| {
+    let why = |kind: &str, conflicts: i32, parent_parents: Option<i32>, row: &str| {
         why_in(kind, conflicts, parent_parents, "", row)
     };
     assert_eq!(
-        why("stash", 1, -1, "apply-stash"),
+        why("stash", 1, None, "apply-stash"),
         Some("conflicts-here".to_string())
     );
-    assert_eq!(why("stash", 0, -1, "apply-stash"), Some(String::new()));
-    assert_eq!(why("", 0, 2, "squash"), Some("into-merge".to_string()));
-    assert_eq!(why("", 0, 1, "squash"), Some(String::new()));
-    assert_eq!(why("", 0, -1, "squash"), Some(String::new()));
+    assert_eq!(why("stash", 0, None, "apply-stash"), Some(String::new()));
     assert_eq!(
-        why_in("", 0, 1, "edge", "drop"),
+        why("", 0, Some(2), "squash"),
+        Some("into-merge".to_string())
+    );
+    assert_eq!(why("", 0, Some(1), "squash"), Some(String::new()));
+    assert_eq!(why("", 0, None, "squash"), Some(String::new()));
+    assert_eq!(
+        why_in("", 0, Some(1), "edge", "drop"),
         Some("unfetched-base".to_string())
     );
     assert_eq!(
-        why_in("", 0, 1, "on-edge", "squash"),
+        why_in("", 0, Some(1), "on-edge", "squash"),
         Some("unfetched-base".to_string())
     );
-    assert_eq!(why_in("", 0, 1, "on-edge", "drop"), Some(String::new()));
+    assert_eq!(
+        why_in("", 0, Some(1), "on-edge", "drop"),
+        Some(String::new())
+    );
 }
 
 /// The commit box's commit records the committer alone where it keeps

@@ -161,6 +161,13 @@ impl GraphModel {
             .unwrap_or_default()
     }
 
+    /// How many parents the commit of drawn row `row` has, as QML is handed
+    /// it: nothing for no row.
+    pub(super) fn parents_counted(&self, row: Option<usize>) -> Optional<i32> {
+        let counted = |row| i32::try_from(self.parents_of(row).len()).unwrap_or(i32::MAX);
+        Optional::new(row.map(counted))
+    }
+
     /// The drawn row of drawn commit `oid`'s first parent; `None` where
     /// either has no row.
     pub(super) fn first_parent_row(&self, oid: &Oid) -> Option<usize> {
@@ -414,25 +421,23 @@ mod tests {
     }
 
     /// 5 on the merge 3 of 2 and 4: a squash of 5 folds into the merge, one
-    /// of 3 into 2 — and the first parent past the window says nothing.
+    /// of 3 into 2 — and a commit or a parent past the window has no count.
     #[test]
-    fn a_commits_first_parent_is_counted_off_its_own_row() {
+    fn a_commits_parents_and_its_first_parents_are_counted_off_the_rows() {
         let mut model = GraphModel::default();
         model.push_mark(commit(oid(5), &[oid(3)]));
         model.push_mark(commit(oid(3), &[oid(2), oid(4)]));
         model.push_mark(commit(oid(4), &[oid(1)]));
         model.push_mark(commit(oid(2), &[oid(1)]));
         model.index.sort();
-        let counted = |n: u8| {
-            model
-                .first_parent_row(&oid(n))
-                .map(|row| model.parents_of(row).len())
-        };
+        let own = |n: u8| *model.parent_count(oid(n).to_hex());
+        let first = |n: u8| *model.first_parent_parents(oid(n).to_hex());
 
-        assert_eq!(counted(5), Some(2));
-        assert_eq!(counted(3), Some(1));
-        assert_eq!(counted(2), None, "1 is not drawn");
-        assert_eq!(counted(9), None, "9 is not drawn");
+        assert_eq!((own(5), first(5)), (Some(1), Some(2)));
+        assert_eq!((own(3), first(3)), (Some(2), Some(1)));
+        assert_eq!((own(2), first(2)), (Some(1), None), "1 is not drawn");
+        assert_eq!((own(9), first(9)), (None, None), "9 is not drawn");
+        assert_eq!(*model.parent_count(String::new()), None, "no object name");
     }
 
     /// A clone cut under 2: 2 is the edge, 3 stands on it, 4 two above —
