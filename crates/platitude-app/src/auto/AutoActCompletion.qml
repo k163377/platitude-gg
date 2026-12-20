@@ -232,7 +232,9 @@ QtObject {
                 // upstream's write has been read back.
                 "publish-upstream",
                 "move-ask", "ask-sweep", "switch-conflicted", "switch-held", "switch-mark",
-                // Nothing written: a report and a question over it, complete once both bars stop moving.
+                // A report and a question, complete on the sampler's own reading: the question raised behind the
+                // report writes nothing and ends once both bars stop moving; `:answered` presses it through, the write
+                // barrier armed by the press, and ends past the move's write and its landing.
                 "ask-over-notice",
                 // Nothing written: the move's question waits behind a box or a question, complete once it stands.
                 "question-waits",

@@ -951,8 +951,9 @@ Item {
         }
     }
 
-    // _PGG_AUTO_ACT=avatar-refused: a file that is no picture, filed as the picker's answer is (`AutoActFindVerbs`): the
-    // sentence under the candidate box, the chapter's last line (`said=`, read while it shows), and no row in the list.
+    // _PGG_AUTO_ACT=avatar-refused: a file that is no picture, filed as the picker's answer is (`AutoActFindVerbs`):
+    // the sentence under the candidate box, the chapter's last line (`said=`, read while it shows), and no row in the
+    // list.
     WindowStage {
         id: avatarRefusedTimer
         name: "avatar_refused"

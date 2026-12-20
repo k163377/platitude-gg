@@ -684,7 +684,8 @@ Item {
         }
         /// The listing read again with no commit for that worktree, and the row it had let go of.
         function gone() {
-            return page.carriedPath === "" && driver.worktreesModel.headOfWorktree(carriedGoneTimer.witnessed("at")) === ""
+            return page.carriedPath === ""
+                   && driver.worktreesModel.headOfWorktree(carriedGoneTimer.witnessed("at")) === ""
         }
         onTriggered: {
             const op = carriedGoneTimer
