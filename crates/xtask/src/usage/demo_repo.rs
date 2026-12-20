@@ -235,7 +235,7 @@ pub(super) const PRESETS: &str = "  demo-repo <preset> [--at <dir>]
         slowhook-beside  slowhook with a linked worktree beside, and an origin
                   with feature/far and feature/kept, each a commit past
                   main: pushes are held the same way, and origin turns the
-                  second branch's delete down (write-left)
+                  second branch's delete down (write-left, switch-held)
         slowmerge  main and side each a commit ahead, and a
                   prepare-commit-msg hook that holds the merge commit with
                   MERGE_HEAD standing (menu-wait merge)

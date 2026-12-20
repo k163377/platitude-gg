@@ -240,11 +240,19 @@ pub(super) const TABLE: &[Verb] = &[
     // The one nothing here can clear, so not a question: the press stands
     // the tab in the worktree that has the branch. `bar=false` catches a
     // question bar raised instead — a run that only waited for the worktree
-    // would sit out its ceiling saying nothing about why.
+    // would sit out its ceiling saying nothing about why. `:busy` is the
+    // same press while this window's commit is out (`out=true`, held by the
+    // preset's hook to the run's end): nothing is written here, so the left
+    // menu's `Open` row stays pressable (`live=true`) and the press goes. A
+    // build whose doors hold it ends where it stood (`stood=false`), the
+    // press turned away (`went=false`).
     Verb {
         name: "switch-held",
-        when: &[],
-        plain: "switch_held stood=true bar=false",
+        when: &[(
+            Arg::Ends(":busy"),
+            "switch_held stood=true bar=false went=true live=true out=true",
+        )],
+        plain: "switch_held stood=true bar=false went=true",
     },
     // The mark ahead of the row saying the press raises a question — read
     // from the report, since it is 16px in a full window. The argument

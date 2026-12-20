@@ -90,8 +90,15 @@ Item {
             // in no bar. Needs `--preset worktrees`: on a tree where no worktree holds the branch it simply moves. No
             // `-go` — nothing moves; the row's words (`Open <mark><worktree>`) are `switch-mark`'s
             // (`<branch>:plain --preset worktrees`).
-            switchHeldTimer.wanted = sidebarPane.worktreesModel.worktreeHolding(arg)
-            page.switchToRef("branch", arg)
+            // `side/here:busy --preset slowhook-beside`: the same press while this window's commit is out, held by the
+            // preset's hook until the app is on its way out. Nothing is written here, so neither road there waits for
+            // it (`doors::Door::OpenHolder`, `menu::decide`'s `Reach`): the left menu's row is raised under the commit
+            // and its `Open` read (`live=`), then the press made. Turned away, the run ends where the tab stood.
+            const want = arg.split(":")
+            switchHeldTimer.branch = want[0]
+            switchHeldTimer.busy = want.length > 1 && want[1] === "busy"
+            switchHeldTimer.order = switchHeldTimer.busy ? ["sent", "raised", "pressed"] : ["pressed"]
+            switchHeldTimer.wanted = sidebarPane.worktreesModel.worktreeHolding(want[0])
             switchHeldTimer.start()
         } else if (act === "switch-stopped" || act === "switch-stopped-go"
                    || act === "switch-conflicted" || act === "switch-conflicted-go") {
@@ -680,24 +687,67 @@ Item {
                             + " branch=" + worktree.branch
                             + " log=" + page.commandsOpen })
     }
-    // The page stays through the restand (`Hub::restand_tab`), so this driver reads the answer. Either end ends the
-    // run: a build that raised a bar instead never moves the tab, and `bar=` is what it fails on.
+    // The page stays through the restand (`Hub::restand_tab`), so this driver reads the answer. Any end ends the run: a
+    // build that raised a bar instead never moves the tab, and `bar=` is what it fails on; a press turned away
+    // (`went=false`) moves nothing either.
     PageStage {
         id: switchHeldTimer
         name: "switch_held"
+        property string branch: ""
         property string wanted: ""
+        /// The press made under this window's held commit.
+        property bool busy: false
         function stood() {
             return switchHeldTimer.wanted !== ""
                 && GitFacts.samePath(repoTab.repoPath, switchHeldTimer.wanted)
         }
-        onTriggered: switchHeldTimer.complete({
-            "name": "switch_held_ended",
-            "when": () => ({
-                "ended": graphPane.askCard.settled || (switchHeldTimer.stood() && PageSettled.settled(page)) }),
-            "report": () => "switch_held stood=" + switchHeldTimer.stood()
-                            + " bar=" + graphPane.askCard.settled
-                            + " wanted=" + switchHeldTimer.wanted
-                            + " where=" + repoTab.repoPath })
+        /// The commit put out, and the left menu's row raised under it: answers whether that menu is up to be read.
+        function raisedUnderCommit() {
+            const op = switchHeldTimer
+            if (op.at("start")) {
+                if (Awaited.all("switch_held_idle", { "live": driver.menusLive(), "page": PageSettled.settled(page) }))
+                    op.input("sent", () => {
+                        page.showWip()
+                        wipPane.setMessage("chore: held by a hook", "")
+                        return driver.pressCommitNow("commit")
+                    })
+                return false
+            }
+            if (op.at("sent")) {
+                if (Awaited.all("switch_held_out", { "out": repoTab.busyCount !== 0 }))
+                    op.input("raised", () => page.openRefMenu("branch", op.branch, op.branch,
+                                                              branchesModel.oidOfName(op.branch)))
+                return false
+            }
+            return Awaited.all("switch_held_menu", { "menu": refMenu.opened })
+        }
+        onTriggered: {
+            const op = switchHeldTimer
+            if (!op.at("pressed")) {
+                if (op.busy && !op.raisedUnderCommit())
+                    return
+                op.input("pressed", () => {
+                    if (op.busy) {
+                        op.witness("live", !refSwitchItem.blocked)
+                        refMenu.dismiss()
+                    }
+                    op.witness("went", page.switchToRef("branch", op.branch) === true)
+                })
+                return
+            }
+            op.complete({
+                "name": "switch_held_ended",
+                "when": () => ({
+                    "ended": !op.witnessed("went") || graphPane.askCard.settled
+                             || (op.stood() && PageSettled.settled(page)) }),
+                "report": () => "switch_held stood=" + op.stood()
+                                + " bar=" + graphPane.askCard.settled
+                                + " went=" + op.witnessed("went")
+                                + (op.busy ? " live=" + op.witnessed("live")
+                                             + " out=" + (repoTab.writesOutIds().length > 0) : "")
+                                + " wanted=" + op.wanted
+                                + " where=" + repoTab.repoPath })
+        }
     }
     // Waited on all the way down (`AskBar.settled`): while it opens, the bar is a red line with no words in it.
     PageStage {

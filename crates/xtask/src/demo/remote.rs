@@ -429,7 +429,7 @@ pub(super) fn slowhook(repo: &mut DemoRepo) -> Result<(), String> {
 /// branches more, each on a commit nothing else holds. The pushes are held
 /// the same way and go through, but that `origin` keeps `feature/kept` — a
 /// commit, or the delete of either branch, the tab walks away from before
-/// git answers it (`write-left`).
+/// git answers it (`write-left`, `switch-held <branch>:busy`).
 fn slowhook_beside(repo: &mut DemoRepo) -> Result<(), String> {
     slowhook(repo)?;
     repo.add_origin()?;
