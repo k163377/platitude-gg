@@ -316,10 +316,7 @@ ApplicationWindow {
         if (near !== "")
             folderDialog.currentFolder = near
         folderDialog.open()
-        root.pickerOpened()
     }
-    /// Automation only: the platform's folder chooser was put up — nothing on this side can say so afterwards.
-    signal pickerOpened()
     // ---- the harness -----------------------------------------------
     // Absent from a shipped build. Everything the verbs act on is handed over here — a module of its own cannot see
     // this one's ids — and the `z` puts the headless shot's stand-ins behind everything the window draws.

@@ -41,8 +41,8 @@ Item {
     /// `folder=` names this machine, so `beside_worktree=` is what is judged: whether the picker came up in the folder
     /// holding the worktree the tab stands in (`RepoTab.picker_folder_url`; the cases are the `open-picker` row of
     /// `verify::verbs::window`).
-    /// Compared as paths, not as text — a space arrives percent-encoded — and the worktree's folder is the product's
-    /// own conversion's to find (`GitFacts.folderUrlOf`), not split here. No page, no worktree: `false`.
+    /// The worktree's folder is the product's own conversion's to find (`GitFacts.folderUrlOf`), not split here. No
+    /// page, no worktree: `false`.
     function pickerLine() {
         return "picker beside_worktree=" + acts.pickerIsBesideWorktree()
                 + " folder=" + folderDialog.currentFolder
@@ -51,17 +51,12 @@ Item {
         const page = window.curPage
         if (page === null || page.pageTab.repoPath === "")
             return false
-        return GitFacts.pickedPath(folderDialog.currentFolder.toString())
-                === GitFacts.pickedPath(GitFacts.folderUrlOf(page.pageTab.repoPath))
+        return acts.pickerIsAt(GitFacts.folderUrlOf(page.pageTab.repoPath))
     }
-    // Every other verb that puts the picker up notes where it was pointed (judged by none); nothing else says so
-    // afterwards.
-    Connections {
-        target: acts.window
-        enabled: Harness.autoAct !== "open-picker"
-        function onPickerOpened() {
-            Awaited.note(acts.pickerLine())
-        }
+    /// Whether the picker points at the folder `url` names — compared as paths, not as text: a space arrives
+    /// percent-encoded.
+    function pickerIsAt(url) {
+        return GitFacts.pickedPath(folderDialog.currentFolder.toString()) === GitFacts.pickedPath(url)
     }
 
     // _PGG_AUTO_ACT=clone-dialog / clone-go / clone-refused: entered through the ☰'s row (`TabStrip.clickCloneRow`) so
@@ -152,8 +147,8 @@ Item {
 
     // _PGG_AUTO_ACT=open-not-a-repo / open-bare / open-unreadable and the two ways back out. The picker is the
     // platform's own window, so the run enters where its answer lands — the path it accepted. With no argument xtask
-    // makes the folder (`verify::repos::folder_for`; no preset can be one). `-retry` is judged on the `picker …
-    // folder=` line naming the refused folder's parent, `-cancel` on `tabs=` / `active=` being what they were before.
+    // makes the folder (`verify::repos::folder_for`; no preset can be one). `-retry` ends on the picker up again beside
+    // the refused folder (`picker=near`), `-cancel` on the strip as it was and no picker (`picker=none`).
     readonly property bool pickAct: Harness.autoAct === "open-not-a-repo"
                                     || Harness.autoAct === "open-bare"
                                     || Harness.autoAct === "open-unreadable"
@@ -219,7 +214,9 @@ Item {
             }
             op.complete({
                 "name": "pick_settle_ready",
-                "when": () => ({ "ready": !(openFailedDialog.opened), "page": PageSettled.windowSettled(window) }),
+                "when": () => ({ "ready": !(openFailedDialog.opened),
+                                 "picker": Harness.autoAct !== "open-not-a-repo-retry" || folderDialog.visible,
+                                 "page": PageSettled.windowSettled(window) }),
                 "report": () => acts.pickLine() })
         }
     }
@@ -307,12 +304,15 @@ Item {
         }
     }
     /// `dialog=` is the dialog's own `opened` — what was asked of it would pass with the binding cut. `tabs=` says the
-    /// refused folder never became a tab.
+    /// refused folder never became a tab. `picker=`: the picker is not up, up at the folder beside the refused one
+    /// (`OpenFailedDialog.near`, spelled after it), or up somewhere else.
     function pickLine() {
         return "open_failed kind=" + openFailedDialog.kind
             + " dialog=" + openFailedDialog.opened
             + " tabs=" + pageRepeater.count
             + " active=" + tabsModel.currentIndex
+            + " picker=" + (!folderDialog.visible ? "none"
+                            : acts.pickerIsAt(openFailedDialog.near) ? "near" : "elsewhere")
             + " near=" + openFailedDialog.near
     }
     // _PGG_AUTO_ACT=identity / identity-half: which half landed is a pair of booleans — a dialog left open because the

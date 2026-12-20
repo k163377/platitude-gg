@@ -840,9 +840,52 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[(Arg::Is("worktree"), "picker beside_worktree=false")],
         plain: "picker beside_worktree=true",
     },
+    // A folder the picker handed over that git refuses, by what git made of
+    // it (`kind=`): the dialog says so and the folder never becomes a tab
+    // (`tabs=1` is the run's own). `Choose again…` puts the picker up in the
+    // folder beside the refused one (`near` — the run makes it in a folder
+    // of its own, so beside the open repository is somewhere else), `Cancel`
+    // puts up nothing.
+    Verb {
+        name: "open-not-a-repo",
+        when: &[],
+        plain: "open_failed kind=plain dialog=true tabs=1",
+    },
+    Verb {
+        name: "open-bare",
+        when: &[],
+        plain: "open_failed kind=bare dialog=true tabs=1",
+    },
+    Verb {
+        name: "open-not-a-repo-retry",
+        when: &[],
+        plain: "open_failed kind=plain dialog=false tabs=1 active=0 picker=near",
+    },
+    Verb {
+        name: "open-not-a-repo-cancel",
+        when: &[],
+        plain: "open_failed kind=plain dialog=false tabs=1 active=0 picker=none",
+    },
+    // The road that keeps its tab: the tab's screen says what failed, and
+    // the `>_` there opens the command log over it.
+    Verb {
+        name: "open-fail-tab",
+        when: &[],
+        plain: "state=error kind=plain",
+    },
+    Verb {
+        name: "open-fail-tab-bare",
+        when: &[],
+        plain: "state=error kind=bare",
+    },
+    Verb {
+        name: "open-fail-tab-log",
+        when: &[],
+        plain: "state=error kind=plain commands=true",
+    },
     // A configuration file git cannot open, by both roads in: the folder is a
     // repository, so a wrong kind here would put "Not a git repository" over
-    // it. The picker's never becomes a tab (`tabs=1` is the run's own).
+    // it.
     Verb {
         name: "open-unreadable",
         when: &[],

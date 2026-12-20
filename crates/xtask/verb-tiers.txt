@@ -239,11 +239,11 @@ whole	nav-tip branch:0	nav-tip branch:2 --preset nested	picture: Judged subset o
 whole	nav-unfold --preset manytags	diff-fold-by-hand b.txt --preset dirty	picture: Completion non-causal and nothing judges the restored list; value is the picture over 2000 tags.
 whole	old-git-card	old-git-fold ; badges-hover-early --preset conflict	other: Each judged half is asserted before a merge elsewhere; the old-git row of the card (rows=) is not judged. Value is the card picture.
 whole	open-again	-	held: With one tab (default preset) it cannot tell 'went to the tab it had' from 'did nothing'; it only shows no new tab, which strip.rs asserts.
-whole	open-bare	open-dialog-sweep	git: Same dialog path; distinct only by git's bare answer, pinned in core it. Picture-only.
-whole	open-fail-tab	open-fail-sweep	picture: Flow driven before a merge by open-fail-sweep; tabs=/state=/kind= are only reported.
-whole	open-fail-tab-bare	open-fail-sweep	git: Same page path; distinct only by git's bare answer.
-whole	open-not-a-repo	open-dialog-sweep	picture: Flow driven before a merge by open-dialog-sweep; tabs= (no tab made) is only reported.
-whole	open-not-a-repo-cancel	open-dialog-sweep	picture: The driver closes the dialog itself; tabs=/active= unchanged are only reported. The gate check is near-vacuous.
+whole	open-bare	open-unreadable ; open-dialog-sweep	git: The same dialog on the same line, judged before a merge on another kind (open-unreadable: up, no tab made; open-dialog-sweep: kind=plain); what differs is git's answer that the folder is bare, core's exec::open_rejects_a_bare_repository_as_bare.
+whole	open-fail-tab	open-fail-sweep	picture: The same screen on the same folder, its kind judged before a merge by open-fail-sweep; what is left is its picture at rest.
+whole	open-fail-tab-bare	open-fail-tab-unreadable ; open-fail-sweep	git: The same screen, its kind judged before a merge on two others; what differs is git's answer that the folder is bare, core's exec::open_rejects_a_bare_repository_as_bare.
+whole	open-not-a-repo	open-dialog-sweep ; open-unreadable	picture: The same dialog on the same folder, its kind judged before a merge by open-dialog-sweep and no tab made by open-unreadable; what is left is its picture at rest.
+whole	open-not-a-repo-cancel	open-not-a-repo-retry	other: The same road up to the dialog and down with it; what is left is that closing it puts up no picker and moves no tab, on a close the driver calls itself.
 whole	open-picker	open-picker worktree	git: In the repository's own worktree home_worktree equals the path, so any sane folder rule passes; the discriminating case is worktree. The folder arithmetic is unit-tested.
 whole	ops-branch --preset panel	ops-branch-pick rig --preset panel ; ops-branch-folder feature --preset panel	picture: Every judged field but the tier label is asserted before a merge by ops-branch-folder feature; tier=branch only says no folder stood by itself (TopBar.qml).
 whole	ops-branch-folder topic --preset panel	ops-branch-folder feature --preset panel	picture: Same code path as the feature line; folder= only echoes which folder was asked. Picture differs (two plain rows vs the counts/cloud row).
