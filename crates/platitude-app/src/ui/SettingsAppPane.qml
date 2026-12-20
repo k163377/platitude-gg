@@ -35,7 +35,7 @@ ColumnLayout {
     /// Stands in for the pointer on one row's Remove, which headless cannot inject.
     property int pointedAtRow: -1
 
-    /// What the avatar verbs (finished by `WindowAutoActDriver`) wait on — the list's output side.
+    /// What the avatar verbs (finished by `WindowSettingsActs`) wait on — the list's output side.
     readonly property int autoAvatarRows: avatarRepeater.count
     readonly property bool autoAvatarComboOpen: avatarWho.popup.opened
     /// Whether this category is showing, for the verb that presses the rail — reading back the screen's `category`
