@@ -94,6 +94,10 @@ Item {
             driver.reportAtCompletion(() => "plan_off_branch row=" + driver.commitRowMenu.rebaseInteractiveItem.why
                                              + " " + driver.noticeLine(true))
             driver.barrierNotice.start()
+        } else if (act === "plan-reword-face") {
+            // A plan opened from the row the argument names, that row its oldest (`planFaceTimer`).
+            planFaceTimer.from = driver.autoActOid(arg)
+            planFaceTimer.start()
         } else if (act === "plan-amend-kept") {
             // A half-written amend, then a plan opened from HEAD's own row (`planAmendTimer`). `--preset plan`.
             const tip = worktree.headOid
@@ -491,6 +495,59 @@ Item {
                           "report": () => "plan_reword_ask dirty=" + detailsPane.messageDirty
                                           + " onhead=" + (page.selectedOid === worktree.headOid)
                                           + " published=" + page.selectedPublished })
+        }
+    }
+    // Whose face the save stacks over the committer's on a plan's `reword` row (`DetailsPane.saveKeptFace`): the author
+    // of the commit that row rewrites, where that is someone else. `--preset authorship`, whose HEAD is another's: that
+    // author is read before the plan opens, since the tab holds it whatever row is reworded (`RepoTab.headAuthorAvatar`)
+    // and a face taken from there would be HEAD's. `row:2` is the reader's own commit, `row:1` a third person's.
+    PageStage {
+        id: planFaceTimer
+        name: "plan_face"
+        order: ["opened", "dressed", "typed"]
+        property string from: ""
+        /// The face stacked: `none`, the shown commit's author's (`author`), or another's (`other`).
+        function kept() {
+            const face = detailsPane.saveKeptFace
+            return face < 0 ? "none" : face === detailsModel.avatar ? "author" : "other"
+        }
+        onTriggered: {
+            const op = planFaceTimer
+            const plan = page.rebasePlan
+            if (op.at("start")) {
+                if (!Awaited.all("plan_face_head", { "author": repoTab.headAuthorName !== "",
+                                                     "identity": repoTab.identityRead }))
+                    return
+                op.input("opened", () => {
+                    page.openRowMenu(op.from)
+                    page.startRebasePlan(op.from)
+                    commitMenu.close()
+                })
+                return
+            }
+            if (op.at("opened")) {
+                if (!Awaited.all("plan_face_stood", { "standing": page.planActive, "steps": plan.stepCount > 0 }))
+                    return
+                op.input("dressed", () => {
+                    plan.setAction(plan.stepCount - 1, "reword")
+                    planPane.view.rowPicked(plan.stepCount - 1, op.from)
+                })
+                return
+            }
+            if (op.at("dressed")) {
+                // The boxes are the row's once its own details are on the pane (`RepoPage.planReword`).
+                if (!Awaited.all("plan_face_routed", { "reword": page.planReword, "editable": detailsPane.editable }))
+                    return
+                op.input("typed", () => {
+                    detailsPane.setMessageText("planned", "")
+                })
+                return
+            }
+            op.complete({
+                "name": "plan_face_typed",
+                "when": () => ({ "row": detailsPane.saveRowShown, "page": PageSettled.settled(page) }),
+                "report": () => "plan_reword_face kept=" + op.kept() + " author=" + detailsModel.authorName
+                                + " head=" + repoTab.headAuthorName })
         }
     }
     // A plain amend half written before any plan: typed, then a plan opened from HEAD's own row and cancelled — the one

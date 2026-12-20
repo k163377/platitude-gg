@@ -96,6 +96,7 @@ Flickable {
     readonly property alias saveRowShown: saveRow.visible
     readonly property alias saveEnabled: saveRow.saveEnabled
     readonly property alias saveTip: saveRow.saveTip
+    readonly property alias saveKeptFace: saveRow.saveKeptFace
     readonly property alias descriptionBarInk: msgEditor.descriptionBarInk
     readonly property alias descriptionAt: msgEditor.descriptionAt
     readonly property alias summaryAt: msgEditor.summaryAt

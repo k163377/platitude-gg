@@ -4833,13 +4833,14 @@ FocusScope {
                         // Whom a rewrite would be attributed to: git keeps the author and puts the reader in as
                         // committer, so the save button wears the face of the committer git records
                         // (`RepoTab.committerAvatar`) — and, where the author is someone else, that author's stacked
-                        // over it: the commit then records both. The save is HEAD's amend (`messageEdit`), so the
-                        // author is HEAD's, read while the amend is in view and told apart by the commit button's rule
-                        // (`RepoTab.headAuthorAnother`).
+                        // over it: the commit then records both. The author is the commit's on show, which is the one
+                        // rewritten — HEAD, or the row a plan's `reword` is for —, told apart by the rule the commit
+                        // button asks of HEAD's (`RepoTab.authorIsAnother`). Headless: `plan-reword-face`.
                         committerFace: repoTab.committerAvatar
                         committerFaceUrl: repoTab.committerAvatarUrl
-                        keptFace: repoTab.headAuthorAnother ? repoTab.headAuthorAvatar : -1
-                        keptFaceUrl: repoTab.headAuthorAvatarUrl
+                        keptFace: repoTab.identityRead && repoTab.authorIsAnother(detailsModel.authorEmail)
+                                  ? detailsModel.avatar : -1
+                        keptFaceUrl: detailsModel.avatarUrl
                         signsCommits: repoTab.signsCommits
                         signingTip: repoTab.signingFormat === "ssh"
                                     ? qsTr("Signed with your ssh key")

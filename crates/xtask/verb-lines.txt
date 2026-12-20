@@ -742,6 +742,8 @@ plan-menu 0:dropped --preset plan	AppMenu AppMenuItem AppMenuSeparator ChangeIco
 plan-menu last --preset plan	AppMenu AppMenuItem AppMenuSeparator ChangeIcon FileRowDelegate NameCell OpsPicker RebasePlanPane RebasePlanRow RebasePlanRunBar RefRowMenu RemoteRowMenu TabItemDelegate
 plan-off-branch row:0 --preset one-commit	CappedLines ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 plan-reword-ask --preset plan	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RebasePlanRunBar RefRowMenu RemoteRowMenu TabItemDelegate
+plan-reword-face row:1 --preset authorship	ChangeIcon FileRowDelegate NameCell RebasePlanPane RebasePlanRow RebasePlanRunBar TabItemDelegate
+plan-reword-face row:2 --preset authorship	ChangeIcon FileRowDelegate NameCell RebasePlanPane RebasePlanRow RebasePlanRunBar TabItemDelegate
 plan-reword-out --preset plan	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RebasePlanRunBar RefRowMenu RemoteRowMenu TabItemDelegate
 plan-reword-verb --preset plan	ChangeIcon FileRowDelegate NameCell OpsPicker RebasePlanPane RebasePlanRow RebasePlanRunBar RefRowMenu RemoteRowMenu TabItemDelegate
 plan-standing --preset clashing	CappedLines ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpExitCard OpExitRow OpsPicker RebasePlanRunBar RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow

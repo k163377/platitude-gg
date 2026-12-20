@@ -118,6 +118,33 @@ fn an_identity_under_an_address_mailmap_maps_away_is_one_face_with_its_commit() 
     assert!(!tab.head_author_another);
 }
 
+/// The commit a save rewrites need not be HEAD's: its own author is told
+/// from the committer, whoever HEAD is by — none before the identity is
+/// read, nor in another worktree whose own read has not landed.
+#[test]
+fn a_rewritten_commits_author_is_told_from_the_committer_whoever_heads_is() {
+    let mut tab = RepoTab::default();
+    tab.hear(yukis_head());
+    assert!(
+        !tab.author_is_another("bot@example.com".into()),
+        "no one read"
+    );
+    tab.hear(identity(
+        "Demo User",
+        "demo@old.example.com",
+        "Demo User",
+        "demo@example.com",
+    ));
+    assert!(tab.head_author_another);
+    assert!(
+        !tab.author_is_another("demo@example.com".into()),
+        "one's own"
+    );
+    assert!(tab.author_is_another("bot@example.com".into()));
+    tab.forget_the_worktree();
+    assert!(!tab.author_is_another("bot@example.com".into()));
+}
+
 /// Nothing offered and no second face before the identity HEAD's author
 /// would be told from is read.
 #[test]

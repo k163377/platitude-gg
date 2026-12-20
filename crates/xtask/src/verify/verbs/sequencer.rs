@@ -355,6 +355,17 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "plan_reword_out plan=false restored=true dirty=false editable=true",
     },
+    // Whose face the save of a `reword` row stacks over the committer's: the
+    // author of the commit that row rewrites, not HEAD's, who wrote neither
+    // of the two commits asked of.
+    Verb {
+        name: "plan-reword-face",
+        when: &[(
+            Arg::Is("row:1"),
+            "plan_reword_face kept=author author=deps-bot[bot] head=Yuki Tanaka",
+        )],
+        plain: "plan_reword_face kept=none author=Demo User head=Yuki Tanaka",
+    },
     // The closing plan finding an amend the reader half wrote before the
     // plan existed, on a row the plan never moved off. `restored=`: the
     // boxes rest on the commit's own message, so the text is unsaved;

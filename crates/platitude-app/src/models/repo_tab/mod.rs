@@ -344,7 +344,7 @@ pub struct RepoTab {
     head_author_differs: bool,
     /// Whether HEAD's author is another person than the committer an amend
     /// keeping them records, as faces go (`encode::two_people`): where it
-    /// is, the commit button and the details pane's save stack the two.
+    /// is, the commit button stacks the two.
     head_author_another: bool,
     /// Whether an amend pressed now would leave HEAD changing nothing —
     /// asked while an amend is in view (`watchAmend`), refused by the commit

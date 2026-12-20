@@ -340,7 +340,7 @@ QtObject {
                 "plan-loading", "replay-running",
                 // One sampler: the plan arrives through the feed and each step is entered off the state the one
                 // before asked for — the last waits out a rev-list only the retyping asks for.
-                "plan-reword-verb", "plan-reword-out", "plan-reword-ask",
+                "plan-reword-verb", "plan-reword-out", "plan-reword-ask", "plan-reword-face",
                 // The same shape, entered a step earlier: it types before there is a plan, so the plan arrives
                 // through the feed mid-walk.
                 "plan-amend-kept",

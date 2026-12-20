@@ -25,9 +25,11 @@ ColumnLayout {
     /// The save is pointed at without a pointer (automation, as `WipPane.pointAtCommit`): its refusal comes out as
     /// for a hand.
     property bool pointedAt: false
-    /// Automation: whether the save can be pressed, and the ask for the tip it raises (`TipAsk.shown` / `words`).
+    /// Automation: whether the save can be pressed, the ask for the tip it raises (`TipAsk.shown` / `words`), and
+    /// the kept author's face it stacks (-1 for none).
     readonly property alias saveEnabled: saveButton.enabled
     readonly property var saveTip: saveRefusal
+    readonly property alias saveKeptFace: saveButton.phraseKeptFace
     /// A caret is in one of the boxes.
     property bool editing: false
     /// The boxes are feeding a rebase plan's `reword` row: the press stores the words in the

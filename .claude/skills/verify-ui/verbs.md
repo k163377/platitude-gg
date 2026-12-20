@@ -250,6 +250,7 @@
 - `plan-reword-verb`(`--preset plan`。**プランが立ったまま**、行 0 の verb を `reword` → `pick` → `reword` と往復させる — 詳細は `AutoActPlanVerbs.qml` の `planRewordTimer`)
 - `plan-reword-out`(`--preset plan`。行 0 を `reword` にして打鍵したまま `Discard` した後の枠 — 詳細は同上)
 - `plan-reword-ask`(`--preset plan`。**`plan-reword-out` の続き** — 閉じた後にもう一度打鍵する。詳細は同上)
+- `plan-reword-face`(**`row:2` / `row:1` + `--preset authorship` 必須**。引数の行から開いたプランで、その行を `reword` にして打鍵した時の保存ボタンの顔 — HEAD は別人が書いていて、`row:2` は自分・`row:1` は第三者のコミット。詳細は `AutoActPlanVerbs.qml` の `planFaceTimer`)
 - `plan-details-held`(`--preset plan`、引数なし。**プラン中の右ペインに残った扉**(親ハッシュ・基準のハッシュ・ファイル行)と `Discard` を順に押す — 詳細は `AutoActPlanVerbs.qml` の `planHeldTimer`)
 - `publish-dismiss`(引数なし、`--preset unpublished`。**質問バーを `✕` で取り下げた後、上がり切るまでに何を着ているか** — 詳細は `AutoActPublishVerbs.qml` の `publishDismissTimer`)
 - `publish-upstream`(引数は向こうでの名前・既定 `brand-new`、preset は既定(`basic`)で足りる。**追跡 ref がまだ無い upstream を持つブランチで push を押した形**(規約 §はじめてリモートへ送る・質問が開く場所は `PublishFlow.startPublishAsk`)— 詳細は `AutoActPublishVerbs.qml` の `publishUpstreamTimer`)

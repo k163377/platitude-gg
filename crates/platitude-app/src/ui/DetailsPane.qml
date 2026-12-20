@@ -108,6 +108,7 @@ ColumnLayout {
     property bool savePointedAt: false
     readonly property bool saveEnabled: block.saveEnabled
     readonly property var saveTip: block.saveTip
+    readonly property int saveKeptFace: block.saveKeptFace
     property int pointedTipRow: -1
     /// A right-click menu of the page's stands over this pane (デザイン規約 §メニュー).
     property bool menuStanding: false

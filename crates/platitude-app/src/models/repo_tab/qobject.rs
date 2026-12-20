@@ -696,6 +696,16 @@ impl RepoTab {
         crate::encode::One::new(self.commits_made_on(&branch))
     }
 
+    /// Whether a rewrite of a commit by `email` — as `.mailmap` spells it,
+    /// the card's (`DetailsModel.authorEmail`) — records two people, as
+    /// faces go: its author, whom a rewrite keeps, and another as its
+    /// committer. False until the identity's read lands, and where git has
+    /// no committer.
+    #[qslot]
+    pub(super) fn author_is_another(&self, email: String) -> bool {
+        self.another_than_committer(&email)
+    }
+
     /// Refs, status, the listings, a pass over the other worktrees and the
     /// identity, with one walk (`RepoSession::refresh_quick`) — for the
     /// harness; a page on screen is read at its pace (`setPaced`).

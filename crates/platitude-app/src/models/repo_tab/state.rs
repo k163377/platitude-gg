@@ -416,7 +416,7 @@ impl RepoTab {
     /// Whether `--reset-author` would change who HEAD is by — its author as
     /// recorded is not the author git records now (`encode::author_replaced`)
     /// —, and whether, as faces go, HEAD's author is another person than the
-    /// committer an amend keeping them records (`encode::two_people`): asked
+    /// committer an amend keeping them records (`another_than_committer`): asked
     /// only of a HEAD read and of people read — an author named, a committer
     /// whole —, so until the identity's read lands in the worktree stood in
     /// (`forget_the_worktree`), or where it failed, neither is said. Two
@@ -427,13 +427,18 @@ impl RepoTab {
         let differs =
             self.author.named() && crate::encode::author_replaced(head, self.author.recorded());
         let another = crate::encode::author_replaced(head, self.committer.recorded())
-            && self.committer.whole()
-            && crate::encode::two_people(
-                &self.head_author.shown_email,
-                &self.committer.shown_email,
-            );
+            && self.another_than_committer(&self.head_author.shown_email);
         self.head_author_differs = differs;
         self.head_author_another = another;
+    }
+
+    /// Whether the author `.mailmap` spells `shown_email` is, as faces go,
+    /// another person than the committer a rewrite keeping them records
+    /// (`encode::two_people`) — false while that committer is not known
+    /// whole.
+    pub(super) fn another_than_committer(&self, shown_email: &str) -> bool {
+        self.committer.whole()
+            && crate::encode::two_people(shown_email, &self.committer.shown_email)
     }
 
     /// git can record a commit of the identity's own, both people
