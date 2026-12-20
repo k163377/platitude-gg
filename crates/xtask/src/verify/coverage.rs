@@ -18,7 +18,9 @@
 //! - a harness file nothing loads — a branch no verb reaches;
 //! - a verb the window answers that the page's completion ledger does not
 //!   defer (`AutoActCompletion.defersCompletion`) — the page completes it
-//!   ahead of the window as soon as a page family or `isWriteAct` takes it.
+//!   ahead of the window as soon as a page family or `isWriteAct` takes it;
+//! - a family of verbs the page's driver builds and never asks — its verbs
+//!   run nothing, and say `auto_act ran=` all the same.
 //!
 //! Both sides are read from the tree: the names the harness compares
 //! `_PGG_AUTO_ACT` against, and each line's first word — not the skill's
@@ -39,6 +41,10 @@ const HARNESS: &str = "crates/platitude-app/src/auto/";
 /// The file whose `defersCompletion` names the verbs the page leaves to
 /// someone else to complete.
 const LEDGER: &str = "crates/platitude-app/src/auto/AutoActCompletion.qml";
+
+/// The file that builds the page's families of verbs (`AutoAct*Verbs`) and
+/// asks each for the run's verb in turn.
+const DRIVER: &str = "crates/platitude-app/src/auto/AutoActDriver.qml";
 
 /// The stem every file of the window's half of the harness starts with:
 /// `WindowAutoActDriver`, the `Window*Acts` it builds, and the parts they
@@ -122,6 +128,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     );
     complaints.extend(unreached_harness_files(&harness));
     complaints.extend(undeferred_window_verbs(&harness));
+    complaints.extend(unasked_families(&harness));
     if complaints.is_empty() {
         return Ok(());
     }
@@ -415,6 +422,76 @@ fn undeferred_window_verbs(harness: &Harness) -> Vec<String> {
     out
 }
 
+/// Every family the driver builds has to be asked in its `runAutoAct`: one
+/// left out takes no verb, and a verb of it on the completion ledger still
+/// comes back as `auto_act ran=`, the run waiting out its ceiling.
+///
+/// Refused as well where the check would hold nothing: a driver it cannot
+/// read, or one that builds no family.
+fn unasked_families(harness: &Harness) -> Vec<String> {
+    let read = harness
+        .mentions
+        .iter()
+        .find(|(file, _)| file == DRIVER)
+        .ok_or_else(|| "is not among the app's files".to_string())
+        .and_then(|(_, text)| families_unasked_in(text));
+    match read {
+        Ok(unasked) => unasked
+            .into_iter()
+            .map(|family| {
+                format!(
+                    "{DRIVER} builds `{family}` and `runAutoAct` never asks it — its verbs \
+                     run nothing: add it to the chain"
+                )
+            })
+            .collect(),
+        Err(why) => vec![format!(
+            "{DRIVER} {why} — its families cannot be held against the chain that asks them"
+        )],
+    }
+}
+
+/// The families (`AutoAct*Verbs { id: … }`) built in `text` whose id
+/// `runAutoAct` never calls `run` on, read off the code.
+fn families_unasked_in(text: &str) -> Result<Vec<String>, String> {
+    let code = code_of(text).map_err(|why| format!("is {why}"))?;
+    let chain = code
+        .find("function runAutoAct(")
+        .map(|head| &code[head..])
+        .ok_or("holds no `runAutoAct`")?;
+    let mut built = 0;
+    let mut unasked = Vec::new();
+    for (at, _) in code.match_indices("AutoAct") {
+        let end = code[at..]
+            .find(|c: char| !c.is_ascii_alphanumeric())
+            .map_or(code.len(), |len| at + len);
+        let Some(body) = code[end..].trim_start().strip_prefix('{') else {
+            continue;
+        };
+        let family = &code[at..end];
+        if !family.ends_with("Verbs") {
+            continue;
+        }
+        built += 1;
+        let id = body
+            .trim_start()
+            .strip_prefix("id:")
+            .map(|rest| rest.trim_start())
+            .and_then(|rest| {
+                rest.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                    .next()
+            })
+            .ok_or_else(|| format!("builds `{family}` with no `id:` at its head"))?;
+        if !names_type(chain, &format!("{id}.run")) {
+            unasked.push(family.to_string());
+        }
+    }
+    if built == 0 {
+        return Err("builds no `AutoAct*Verbs` this can read".to_string());
+    }
+    Ok(unasked)
+}
+
 /// One QML text with its comments blanked, a comparison or a list entry in
 /// a comment answering nothing. `Err` names the line the reading stopped
 /// at: what stands past it is not known.
@@ -614,8 +691,8 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{
-        deferred_in, is_verb, is_window_file, stages_in, undeferred_window_verbs, verbs_in,
-        window_verbs_in, words_in,
+        deferred_in, families_unasked_in, is_verb, is_window_file, stages_in,
+        undeferred_window_verbs, verbs_in, window_verbs_in, words_in,
     };
 
     /// Read past the list's end, the next function's names would count as
@@ -725,6 +802,41 @@ mod tests {
         let mut no_ledger = holding(&[("band", "W.qml")], &[]);
         no_ledger.deferred = Err("holds no list".to_string());
         assert_eq!(undeferred_window_verbs(&no_ledger).len(), 1);
+    }
+
+    /// A family asked only in a comment, or under a longer name, is asked
+    /// nowhere; a driver nothing is read off is refused.
+    #[test]
+    fn a_family_built_and_never_asked_is_named() {
+        let driver = |chain: &str| {
+            format!(
+                "AutoActWipVerbs {{ id: wipVerbs; driver: driver }}\n\
+                 AutoActNavVerbs {{ id: navVerbs; driver: driver }}\n\
+                 readonly property AutoActCompletion done: AutoActCompletion {{ id: done }}\n\
+                 function runAutoAct() {{ return {chain} }}"
+            )
+        };
+        let unasked = |chain: &str| families_unasked_in(&driver(chain));
+        assert_eq!(
+            unasked("wipVerbs.run(act, arg) || navVerbs.run(act, arg)"),
+            Ok(Vec::new())
+        );
+        for short in [
+            "wipVerbs.run(act, arg)",
+            "wipVerbs.run(act, arg) // || navVerbs.run(act, arg)\n",
+            "wipVerbs.run(act, arg) || farnavVerbs.run(act, arg)",
+        ] {
+            assert_eq!(
+                unasked(short),
+                Ok(vec!["AutoActNavVerbs".to_string()]),
+                "{short}"
+            );
+        }
+        assert!(families_unasked_in("function runAutoAct() { return false }").is_err());
+        assert!(families_unasked_in("AutoActWipVerbs { id: wipVerbs }").is_err());
+        assert!(
+            families_unasked_in("AutoActWipVerbs { driver: d }\nfunction runAutoAct() {}").is_err()
+        );
     }
 
     /// Missed, a verb dispatched only this way would drop out of the count

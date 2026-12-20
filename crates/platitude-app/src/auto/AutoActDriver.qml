@@ -982,9 +982,9 @@ Item {
         if (act === "perf") return false // WindowPerfDriver owns this verb's causal completion.
         // First family to know the verb runs it; each verb is named by exactly one — a verb named twice would give
         // this order a meaning, which the split into families breaks. Every family built above is asked here, and
-        // only here (one road to a verb). A family left out comes back, for a verb on the completion ledger, as
-        // `auto_act ran=<verb>` below and the watchdog's silence a ceiling later — which reads as proof the verb ran.
-        // After adding a family, add it to this chain: nothing checks that it is asked.
+        // only here (one road to a verb). One left out (`cargo xtask verbs` names it) comes back, for a verb on the
+        // completion ledger, as `auto_act ran=<verb>` below and the watchdog's silence a ceiling later — which reads
+        // as proof the verb ran.
         const known =
             wipVerbs.run(act, arg)
             || eolVerbs.run(act, arg)
