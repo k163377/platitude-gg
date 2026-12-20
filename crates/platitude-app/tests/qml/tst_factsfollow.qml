@@ -17,6 +17,17 @@ Item {
     property int doubles: 0
     /// What each left press said of the row's double-click (`NavRowFacts.leadsAt`).
     property var leads: []
+    /// The table's shape (`NavFacts.lines`): a line naming a branch, the worktree holding it — the same commit, so the
+    /// one band (`withAbove`) — and one naming nothing.
+    readonly property var table: [
+        { "mark": "branch", "markTint": Theme.accent, "text": "main", "tone": Theme.textSecondary,
+          "note": "", "to": { "key": "branch:main", "oid": "abc" }, "withAbove": false },
+        { "mark": "tree", "markTint": Theme.success, "text": "a", "tone": Theme.textSecondary,
+          "note": "", "to": { "key": "worktree:C:/a", "oid": "abc" }, "withAbove": true },
+        { "mark": "", "markTint": Theme.warning, "text": "Folder is gone", "tone": Theme.warning,
+          "note": "", "to": null, "withAbove": false }]
+    /// How many of those the row puts out.
+    property int lineCount: root.table.length
 
     /// The calls the part makes of its row.
     Item {
@@ -45,16 +56,7 @@ Item {
         id: facts
         width: 300
         row: stubRow
-        // The table's shape (`NavFacts.lines`): a line naming a branch, the worktree holding it — the same commit, so
-        // the one band (`withAbove`) — and one naming nothing.
-        lines: [{ "mark": "branch", "markTint": Theme.accent, "text": "main", "tone": Theme.textSecondary,
-                  "note": "", "to": { "key": "branch:main", "oid": "abc" },
-                  "withAbove": false },
-                { "mark": "tree", "markTint": Theme.success, "text": "a", "tone": Theme.textSecondary,
-                  "note": "", "to": { "key": "worktree:C:/a", "oid": "abc" },
-                  "withAbove": true },
-                { "mark": "", "markTint": Theme.warning, "text": "Folder is gone", "tone": Theme.warning,
-                  "note": "", "to": null, "withAbove": false }]
+        lines: root.table.slice(0, root.lineCount)
     }
 
     TestCase {
@@ -66,8 +68,11 @@ Item {
             root.presses = 0
             root.doubles = 0
             root.leads = []
+            root.lineCount = root.table.length
             // The lines are laid out a pass after they are built; a point read earlier is the mark, not the words.
-            tryVerify(() => facts.lineWordsMiddle(0).x > Theme.iconXs, undefined, "the words have been laid out")
+            tryVerify(() => facts.lineWordsMiddle(0).x > Theme.iconXs
+                            && facts.lineWordsMiddle(2).y > facts.lineWordsMiddle(1).y, undefined,
+                      "the words have been laid out")
         }
 
         function test_a_press_on_the_name_goes_where_it_names() {
@@ -98,11 +103,19 @@ Item {
             compare(root.presses, 0, "and the row under the lines hears none of it")
         }
 
-        /// The band stops half a gap under the last line.
-        function test_the_foot_under_the_last_band_is_the_rows_own() {
+        /// The band stops half a gap under the last line, where that line goes somewhere too.
+        function test_the_foot_under_the_last_band_is_the_rows_own_data() {
+            return [{ "tag": "a line going nowhere", "lines": 3 }, { "tag": "a line going somewhere", "lines": 2 }]
+        }
+        function test_the_foot_under_the_last_band_is_the_rows_own(data) {
+            const whole = facts.height
+            root.lineCount = data.lines
+            tryVerify(() => data.lines === root.table.length || facts.height < whole, undefined,
+                      "the lines left are laid out")
             mouseClick(facts, facts.width / 2, facts.height - 1)
             compare(root.followed, [])
             compare(root.presses, 1)
+            compare(facts.sweptText(), "", "a press that never moved takes no words")
         }
 
         /// A line naming nothing (a state, a reading git cannot reach) is the row's all the way across.
@@ -133,6 +146,7 @@ Item {
             mouseMove(facts, facts.width - 2, at.y)
             mouseRelease(facts, facts.width - 2, at.y)
             verify(facts.sweptText() !== "", "the words came away")
+            verify(facts.caretLanded, "and the keyboard went to them, for the copy")
             compare(root.followed, [])
             compare(root.presses, 0)
         }
