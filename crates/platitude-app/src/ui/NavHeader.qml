@@ -64,8 +64,9 @@ Rectangle {
     /// Whether the rows are on show. The list reads this rather than `expanded`, so the fold a reader left survives a
     /// repository with none of that section.
     readonly property bool showsRows: header.expanded && !header.empty
-    /// Whether the band answers a click — for the pointer and the smoke hook alike (`tap`).
-    readonly property bool takesClick: header.foldable && !header.empty
+    /// Whether the band answers a press — the pointer's, a screen reader's and the smoke hook's alike (`tap`). The
+    /// reader's comes to a band turned off too (`SidebarPane.frozen`).
+    readonly property bool takesClick: header.enabled && header.foldable && !header.empty
     /// Whether the section is off the graph (`NavItemDelegate.offGraph`).
     readonly property bool offGraph: header.eye === "hidden" && !header.empty
     /// How strong the heading's marks and words are drawn: off the graph a step down whole, the chevron too, until the

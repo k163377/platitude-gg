@@ -192,7 +192,7 @@ Rectangle {
                 // What a press opens: the section by its name, or the remote an empty REMOTES writes down.
                 Accessible.role: Accessible.Button
                 Accessible.name: cell.addable ? Words.addRemote : cell.modelData.caption
-                Accessible.onPressAction: rail.tapAt(cell.modelData.kind)
+                Accessible.onPressAction: if (cell.enabled) rail.tapAt(cell.modelData.kind)
                 width: Theme.railWidth
                 height: rail.cellHeight + (cell.index === NavKinds.all.length - 1 ? rail.tailRoom : 0)
                 // The open section's cell keeps the wash, to say which cell opened it. An empty cell does not wash

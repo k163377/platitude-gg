@@ -47,6 +47,7 @@ Item {
     }
 
     Column {
+        id: parts
         WindowButton {
             id: closeButton
             height: 30
@@ -278,6 +279,8 @@ Item {
             lineMark.offWhy = ""
             root.remotes.total = 0
             rail.addHeld = false
+            rail.enabled = true
+            parts.enabled = true
             skipRow.enabled = true
             skipRow.holdPresses = 0
             tagsBand.expanded = true
@@ -407,6 +410,17 @@ Item {
                     compare(pressed(link), [hex])
                 })
             }
+        }
+
+        /// Qt hands a reader's press to a disabled item as to any, and the left menu is turned off whole while a plan
+        /// is composed (`SidebarPane.frozen`).
+        function test_the_left_menu_turned_off_answers_no_press() {
+            parts.enabled = false
+            rail.enabled = false
+            const said = [pressed(discardsSeat), pressed(tagsBand), toggled(tagsBand)]
+            for (let i = 0; i < NavKinds.all.length; i++)
+                said.push(pressed(rail.autoCells.itemAt(i)))
+            compare([].concat(...said), [])
         }
 
         function test_a_rails_cell_is_named_by_its_section() {

@@ -47,7 +47,7 @@ Rectangle {
     Accessible.name: Words.discardsTitle
     Accessible.description: toggle.open ? qsTr("Hide what was thrown away")
                                         : qsTr("Show what was thrown away, to bring it back")
-    Accessible.onPressAction: toggle.curPage.toggleRecover()
+    Accessible.onPressAction: if (toggle.enabled) toggle.curPage.toggleRecover()
     // One wash for both, layered over the ground as `bgHover` is everywhere: lit and under the hand reads the same.
     Rectangle {
         anchors.fill: parent
