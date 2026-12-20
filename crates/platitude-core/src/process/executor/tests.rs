@@ -435,9 +435,18 @@ fn executor_and_command_environment_are_both_in_the_full_form() {
     assert!(full.contains("GIT_EDITOR=pgg-todo-editor"), "{full}");
 }
 
+/// What the observer was told of one ask.
+struct Seen {
+    display: String,
+    end: CommandEnd,
+    waited_ms: u64,
+    elapsed_ms: u64,
+    message: String,
+}
+
 #[derive(Default)]
 struct Recorder {
-    seen: Mutex<Vec<(u64, String, CommandEnd, String)>>,
+    seen: Mutex<Vec<Seen>>,
 }
 
 impl CommandObserver for Recorder {
@@ -454,17 +463,34 @@ impl CommandObserver for Recorder {
     ) -> u64 {
         let mut seen = self.seen.lock().unwrap();
         let id = seen.len() as u64;
-        seen.push((id, display.to_string(), CommandEnd::Failed, String::new()));
+        seen.push(Seen {
+            display: display.to_string(),
+            end: CommandEnd::Failed,
+            waited_ms: 0,
+            elapsed_ms: 0,
+            message: String::new(),
+        });
         id
     }
 
-    fn finished(&self, id: u64, end: CommandEnd, _waited_ms: u64, _elapsed_ms: u64, message: &str) {
+    fn finished(&self, id: u64, end: CommandEnd, waited_ms: u64, elapsed_ms: u64, message: &str) {
         let mut seen = self.seen.lock().unwrap();
         if let Some(entry) = seen.get_mut(id as usize) {
-            entry.2 = end;
-            entry.3 = message.to_string();
+            entry.end = end;
+            entry.waited_ms = waited_ms;
+            entry.elapsed_ms = elapsed_ms;
+            entry.message = message.to_string();
         }
     }
+}
+
+/// How long a run is held before its spawn, for the row to say where.
+const HELD: Duration = Duration::from_millis(20);
+
+/// Holds the run that has just been polled to its wait for [`HELD`].
+fn hold() {
+    // waits(timed): the row's times are read off the product's own clock
+    std::thread::sleep(HELD);
 }
 
 #[tokio::test]
@@ -480,14 +506,15 @@ async fn the_observer_hears_about_a_command_that_never_started() {
     assert!(output.is_err());
     let seen = recorder.seen.lock().unwrap();
     assert_eq!(seen.len(), 1);
-    assert_eq!(seen[0].1, "git status");
-    assert_eq!(seen[0].2, CommandEnd::Failed);
-    assert!(!seen[0].3.is_empty(), "the reason is reported");
+    assert_eq!(seen[0].display, "git status");
+    assert_eq!(seen[0].end, CommandEnd::Failed);
+    assert!(!seen[0].message.is_empty(), "the reason is reported");
 }
 
 /// The folder git is to run in is asked after before anything of the run is
 /// taken: the worker goes on, and no slot waits on the answer. The folder is
-/// gone, so the answer ends the run in its row.
+/// gone, so the answer ends the run in its row, which stood in no queue:
+/// what the start took is the run's.
 #[test]
 fn the_folder_a_run_stands_in_is_asked_after_off_the_workers_and_the_slots() {
     let dir = crate::temp::dir();
@@ -506,6 +533,7 @@ fn the_folder_a_run_stands_in_is_asked_after_off_the_workers_and_the_slots() {
         let asked = crate::wait::poll_once(&mut run);
         let report = slots.report();
         assert_eq!((report.running, report.queued_interactive), (0, 0));
+        hold();
         match asked {
             Poll::Ready(answer) => answer,
             Poll::Pending => run.await,
@@ -514,8 +542,84 @@ fn the_folder_a_run_stands_in_is_asked_after_off_the_workers_and_the_slots() {
     assert!(matches!(ran, Err(GitError::Spawn { .. })), "{ran:?}");
     let seen = recorder.seen.lock().unwrap();
     assert_eq!(seen.len(), 1);
-    assert_eq!(seen[0].2, CommandEnd::Failed);
-    assert!(!seen[0].3.is_empty(), "the reason is reported");
+    assert_eq!(seen[0].end, CommandEnd::Failed);
+    assert!(!seen[0].message.is_empty(), "the reason is reported");
+    assert_eq!(seen[0].waited_ms, 0);
+    assert!(Duration::from_millis(seen[0].elapsed_ms) >= HELD);
+}
+
+/// The time a row says git queued is the slots' own count of it: none of a
+/// folder slow to answer.
+#[test]
+fn a_folder_slow_to_answer_is_no_wait_for_a_slot() {
+    let dir = crate::temp::dir();
+    let recorder = Arc::new(Recorder::default());
+    let slots = Arc::new(Slots::new(Limits::of(1)));
+    let executor = GitExecutor::new(crate::process::path_git())
+        .scheduled(Arc::clone(&slots))
+        .observed(
+            Arc::clone(&recorder) as Arc<dyn CommandObserver>,
+            Kept::Asked,
+        );
+    let cmd = GitCommand::new().cwd(dir.path()).arg("version");
+    let cancel = CancellationToken::new();
+    crate::wait::answered_off_the_workers("the run", async {
+        let mut run = Box::pin(executor.run(cmd, &cancel));
+        assert!(crate::wait::poll_once(&mut run).is_pending());
+        hold();
+        run.await
+    })
+    .expect("git said its version");
+    let seen = recorder.seen.lock().unwrap();
+    assert_eq!(
+        u128::from(seen[0].waited_ms),
+        slots.report().waited.as_millis()
+    );
+}
+
+/// A run the pool was full for says how long it stood in the queue, whether
+/// a slot or its token ended the wait. No folder is named, so the first poll
+/// reaches the queue.
+#[tokio::test]
+async fn a_run_that_queued_says_for_how_long() {
+    let recorder = Arc::new(Recorder::default());
+    let slots = Arc::new(Slots::new(Limits::of(1)));
+    let executor = GitExecutor::new(crate::process::path_git())
+        .scheduled(Arc::clone(&slots))
+        .observed(
+            Arc::clone(&recorder) as Arc<dyn CommandObserver>,
+            Kept::Asked,
+        );
+    let held = slots
+        .acquire(Priority::Interactive, Pace::Here)
+        .await
+        .expect("the pool is free");
+    let (kept, left) = (CancellationToken::new(), CancellationToken::new());
+    let version = || GitCommand::new().arg("version");
+    let mut stays = Box::pin(executor.run(version(), &kept));
+    let mut leaves = Box::pin(executor.run(version(), &left));
+    assert!(crate::wait::poll_once(&mut stays).is_pending());
+    assert!(crate::wait::poll_once(&mut leaves).is_pending());
+    assert_eq!(slots.report().queued_interactive, 2);
+    hold();
+    left.cancel();
+    let ended = crate::wait::bounded("the run that left", leaves)
+        .await
+        .expect_err("a token fired in the queue runs nothing");
+    assert!(ended.is_cancelled(), "{ended:?}");
+    drop(held);
+    crate::wait::bounded("the run that stayed", stays)
+        .await
+        .expect("git said its version");
+    let seen = recorder.seen.lock().unwrap();
+    for row in seen.iter() {
+        assert!(
+            Duration::from_millis(row.waited_ms) >= HELD,
+            "{}",
+            row.waited_ms
+        );
+    }
+    assert_eq!(seen[1].elapsed_ms, 0, "nothing of it ran");
 }
 
 /// A token fired while the folder is asked after ends the run there: the
@@ -559,7 +663,7 @@ async fn a_token_cancelled_before_the_ask_spawns_nothing() {
     let seen = recorder.seen.lock().unwrap();
     assert_eq!(seen.len(), 1, "the ask is still a row");
     assert_eq!(
-        seen[0].2,
+        seen[0].end,
         CommandEnd::Cancelled,
         "it ended before any spawn"
     );

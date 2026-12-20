@@ -769,11 +769,12 @@ pub enum SessionEvent {
     CommandFinished {
         id: u64,
         end: CommandEnd,
-        /// Time spent before the spawn, waiting for a slot
-        /// (`process::Slots`) or on a folder slow to answer — the
-        /// application's time, told apart from git's.
+        /// Time spent waiting for a slot before the spawn
+        /// (`process::Slots`) — the application's time, told apart from
+        /// git's.
         waited_ms: u64,
-        /// What the process took, from the spawn to the reap.
+        /// What the process took, from the spawn to the reap, or what it
+        /// took to find that git does not start there.
         elapsed_ms: u64,
         /// git's own output on the way out (stderr), or the reason it
         /// never ran. Empty when it said nothing.

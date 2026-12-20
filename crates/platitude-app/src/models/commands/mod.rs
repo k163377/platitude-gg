@@ -202,9 +202,9 @@ fn args_of(display: &str) -> &str {
     display.split_once(' ').map_or(display, |(_, rest)| rest)
 }
 
-/// What a row shows for time: the run, and beside it any time before the
-/// spawn (what that goes on: `SessionEvent::CommandFinished`) — kept apart
-/// because git answers for the run alone.
+/// What a row shows for time: the run, and any wait for a slot beside it —
+/// kept apart because they blame different things (a slow git, a busy
+/// application).
 fn spent(elapsed_ms: i64, waited_ms: i64) -> String {
     if waited_ms > 0 {
         format!("{} (queued {})", humanize(elapsed_ms), humanize(waited_ms))

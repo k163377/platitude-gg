@@ -167,10 +167,11 @@ pub trait CommandObserver: Send + Sync + 'static {
     fn started(&self, display: &str, full: &str, kept: Kept, operation: Option<OperationId>)
     -> u64;
 
-    /// `waited_ms` is the time from the ask to the spawn (its folder asked
-    /// after, then the queue for a slot — `super::slots`), `elapsed_ms`
-    /// spawn to reap — apart, so a slow answer reads as git's own or not. A
-    /// command cancelled while waiting ends `Cancelled` with nothing run.
+    /// `waited_ms` is the queue wait for a slot (`super::slots`),
+    /// `elapsed_ms` spawn to reap — apart, so a slow answer reads as a
+    /// slow git or a busy application. A command cancelled in the queue ends
+    /// `Cancelled` with nothing run; one that ends before it, on the folder
+    /// git was to start in, has what that took for its `elapsed_ms`.
     fn finished(&self, id: u64, end: CommandEnd, waited_ms: u64, elapsed_ms: u64, message: &str);
 
     /// git said no to an invocation this observer does not record

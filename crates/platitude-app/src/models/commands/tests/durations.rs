@@ -10,7 +10,7 @@ fn durations_read_in_the_unit_they_belong_to() {
 }
 
 #[test]
-fn the_time_before_the_spawn_is_shown_beside_the_run_and_only_when_there_was_any() {
+fn a_wait_for_a_slot_is_shown_beside_the_run_and_only_when_there_was_one() {
     assert_eq!(spent(84, 0), "84 ms");
     assert_eq!(spent(84, 120), "84 ms (queued 120 ms)");
     assert_eq!(spent(1425, 2000), "1.42 s (queued 2.00 s)");

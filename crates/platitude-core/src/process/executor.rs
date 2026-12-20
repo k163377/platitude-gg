@@ -603,11 +603,7 @@ impl GitExecutor {
             }
         };
 
-        let _slot = self
-            .place_for(cmd, &described, cancel, &|end, words| {
-                report(end, asked.elapsed(), Duration::ZERO, words);
-            })
-            .await?;
+        let slot = self.place_for(cmd, &described, cancel, &report).await?;
         let budget = match cmd.timeout {
             TimeBudget::Stock => self.stock_timeout,
             TimeBudget::At(timeout) => Some(timeout),
@@ -615,7 +611,8 @@ impl GitExecutor {
         };
         let row = Row {
             described: &described,
-            waited: asked.elapsed(),
+            asked,
+            waited: slot.waited(),
             budget,
             report: &report,
             stall: stalled,
@@ -668,32 +665,41 @@ impl GitExecutor {
     /// ([`folder_to_run_in`]): one slow to answer keeps no other
     /// repository's git waiting for a slot. The token ends the wait for
     /// either as it ends the run: nothing is spawned for a selection that
-    /// moved on. Both ways it ends without a slot are told to `report` here.
+    /// moved on. Both ways it ends without a slot are told to `report` here:
+    /// the time in the queue as its wait, and the time on the folder, for a
+    /// run that ends there, as its run's, as a spawn that fails is told.
     async fn place_for(
         &self,
         cmd: &GitCommand,
         described: &str,
         cancel: &CancellationToken,
-        report: &(dyn Fn(CommandEnd, &str) + Sync),
+        report: &(dyn Fn(CommandEnd, Duration, Duration, &str) + Sync),
     ) -> Result<Slot, GitError> {
+        let asked = Instant::now();
+        let mut queued: Option<Instant> = None;
         let place: std::io::Result<Option<Slot>> = tokio::select! {
             biased;
             () = cancel.cancelled() => Ok(None),
             place = async {
                 folder_to_run_in(cmd).await?;
+                queued = Some(Instant::now());
                 Ok(self.slots.acquire(self.priority, cmd.pace).await)
             } => place,
+        };
+        let (waited, ran) = match queued {
+            Some(queued) => (queued.elapsed(), Duration::ZERO),
+            None => (Duration::ZERO, asked.elapsed()),
         };
         let command = || described.to_string();
         match place {
             Ok(Some(slot)) => Ok(slot),
             Ok(None) => {
                 tracing::debug!(command = %described, "git cancelled while waiting for its folder or a slot");
-                report(CommandEnd::Cancelled, "");
+                report(CommandEnd::Cancelled, waited, ran, "");
                 Err(GitError::Cancelled { command: command() })
             }
             Err(source) => {
-                report(CommandEnd::Failed, &source.to_string());
+                report(CommandEnd::Failed, waited, ran, &source.to_string());
                 Err(GitError::Spawn {
                     command: command(),
                     source,
@@ -738,6 +744,7 @@ impl GitExecutor {
 
         tracing::debug!(
             command = %row.described,
+            since_ask_ms = row.asked.elapsed().as_millis() as u64,
             waited_ms = row.waited.as_millis() as u64,
             "spawning git"
         );
@@ -993,9 +1000,10 @@ async fn folder_to_run_in(cmd: &GitCommand) -> std::io::Result<()> {
 }
 
 /// The log row one ask reports to, once, whichever of its spawns ends it —
-/// with the wait before the first of them, and the budget each runs under.
+/// and the slot wait and budget every spawn of it runs under.
 struct Row<'r> {
     described: &'r str,
+    asked: Instant,
     waited: Duration,
     budget: Option<Duration>,
     report: &'r (dyn Fn(CommandEnd, Duration, Duration, &str) + Sync),

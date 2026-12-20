@@ -19,7 +19,7 @@
 //! Nothing is written there; `_PGG_DISCARDS_DUMP` names a file the entries
 //! read are written out to, for two builds' answers to be held against each
 //! other. One line per git of each round — when it was asked and when it
-//! ended, from the read's start, its wait to be started and its own run — so
+//! ended, from the read's start, its wait for a slot and its own run — so
 //! the time between one git's end and the next one's ask is what the
 //! process itself spent there; then the round's line: the whole read by
 //! the clock, the processor time it and its gits spent (`cpu_ms`: what a

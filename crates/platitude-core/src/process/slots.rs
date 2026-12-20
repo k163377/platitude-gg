@@ -428,12 +428,14 @@ impl Slots {
                     }
                 }
             }
+            let waited = waiting.since.elapsed();
             state.running.add(waiting.pace, waiting.priority);
-            state.note_admitted(waiting.priority, waiting.since.elapsed());
+            state.note_admitted(waiting.priority, waited);
             let slot = Slot {
                 slots: Some(Arc::clone(self)),
                 pace: waiting.pace,
                 priority: waiting.priority,
+                waited,
             };
             if let Err(mut slot) = waiting.grant.send(slot) {
                 // The asker left at the grant. Given back by hand and
@@ -546,6 +548,14 @@ pub struct Slot {
     slots: Option<Arc<Slots>>,
     pace: Pace,
     priority: Priority,
+    waited: Duration,
+}
+
+impl Slot {
+    /// What the command stood in the queue for it, as [`Report`] counts it.
+    pub(super) fn waited(&self) -> Duration {
+        self.waited
+    }
 }
 
 impl std::fmt::Debug for Slot {
