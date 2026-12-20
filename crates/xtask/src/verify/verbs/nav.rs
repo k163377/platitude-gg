@@ -1334,6 +1334,20 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "collapsed=true diff=true editing=branch:",
     },
+    // Who put the list back, with the diff gone either way: closing the
+    // diff gives back only the fold the diff made, so a list folded by hand
+    // before it stays folded; a list brought back by hand takes the diff
+    // with it.
+    Verb {
+        name: "diff-keep-folded",
+        when: &[],
+        plain: "nav_rail collapsed=true diff=false",
+    },
+    Verb {
+        name: "diff-fold-by-hand",
+        when: &[],
+        plain: "nav_rail collapsed=false diff=false",
+    },
     // The row the box lands on, scrolled back into view (a section's last
     // rows and its first frame alike).
     Verb {

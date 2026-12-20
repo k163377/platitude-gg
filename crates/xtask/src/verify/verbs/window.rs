@@ -330,6 +330,14 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "sessions=1 folded=true log=true empty=true back=true wip=true",
     },
+    // The `✕` stands on the one tab under the hand and on no other, the
+    // tab in front included: of the strip's eight (`verify::repos`), one
+    // mark.
+    Verb {
+        name: "tab-mark",
+        when: &[(Arg::Is("1"), "pointed=1 marks=0,1,0,0,0,0,0,0")],
+        plain: "tab_marks tabs=8",
+    },
     // A strip of namesakes and the path the hand asks for. `unique=`: no
     // two tabs read alike. `native=false`: a path on screen uses `/`
     // (規約 §パスの区切り), so a backslash in a name or its hover is

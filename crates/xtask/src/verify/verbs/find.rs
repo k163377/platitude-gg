@@ -14,6 +14,23 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[(Arg::Is("150"), "pin=dim")],
         plain: "find_settled shift=",
     },
+    // A step off the first match, where the typing lands: down to the
+    // second, and up around to the last. The count is the fixture's own:
+    // `basic`'s subjects holding `feat`, and the numbers holding `102`
+    // among `deep`'s (three digits are short of an id, so no id matches).
+    Verb {
+        name: "find-next",
+        when: &[(Arg::Is("feat"), "find open=true query=feat matches=7 at=2")],
+        plain: "find open=true",
+    },
+    Verb {
+        name: "find-prev",
+        when: &[
+            (Arg::Is("feat"), "find open=true query=feat matches=7 at=7"),
+            (Arg::Is("102"), "find open=true query=102 matches=12 at=12"),
+        ],
+        plain: "find open=true",
+    },
     // The search drawn, then scrolled: the scroll waits for the frame that
     // drew the search, or the run is `find` again. On `deep`, `5` scrolls
     // HEAD's row (no 5 in it) off the top.
