@@ -83,11 +83,8 @@ impl RepoSession {
         let Some(workdir) = self.workdir() else {
             return Reread::Failed;
         };
-        // Stamped before git is spawned: the stamp orders when the
-        // repository was looked at (`Standing`).
-        let looked = Standing::stamp();
         let cancel = self.root_cancel.clone();
-        let refs = refs::load(&self.executor, &workdir, &cancel).await;
+        let (looked, refs) = self.list_refs(&workdir, &cancel).await;
         // Only detached and unborn have no marked ref in the listing and
         // pay for asking again (`refs::head_in`).
         let head = match refs.as_ref().ok().and_then(|refs| refs::head_in(refs)) {
@@ -219,6 +216,48 @@ impl RepoSession {
                 Reread::Failed
             }
         }
+    }
+
+    /// The refs listing this pass goes by, and when it looked: the first, or
+    /// where that one may come from inside a rename the one taken behind it
+    /// (`session::renames`).
+    async fn list_refs(
+        &self,
+        workdir: &Path,
+        cancel: &CancellationToken,
+    ) -> (u64, Result<Vec<RefEntry>, GitError>) {
+        // Stamped before git is spawned: the stamp orders when the
+        // repository was looked at (`Standing`).
+        let mut looked = Standing::stamp();
+        let mut refs = refs::load(&self.executor, workdir, cancel).await;
+        for _ in 1..renames::LISTINGS {
+            if !refs.as_ref().is_ok_and(|refs| self.lost_a_branch(refs)) {
+                break;
+            }
+            // Asked ahead of the listing: that of a rename over by then has
+            // the new name, and what it still lacks is gone.
+            let underway = self
+                .config_path()
+                .is_some_and(|config| config.parent().is_some_and(renames::underway));
+            looked = Standing::stamp();
+            refs = refs::load(&self.executor, workdir, cancel).await;
+            if !underway {
+                break;
+            }
+        }
+        (looked, refs)
+    }
+
+    /// Whether `refs` lost a branch the held snapshot has, as a listing from
+    /// inside a rename does ([`renames::midway`]). Not asked behind a write
+    /// of the queue's (`RepoSession::unread_refs`): what went there the write
+    /// took, and a delete is read behind with one listing
+    /// (`session_integration::delete_reads`).
+    fn lost_a_branch(&self, refs: &[RefEntry]) -> bool {
+        !self.unread_refs.load(Ordering::SeqCst)
+            && self
+                .published_snapshot()
+                .is_some_and(|held| renames::midway(&held.locals, refs))
     }
 
     /// The local branches renamed outside since the held snapshot, by old

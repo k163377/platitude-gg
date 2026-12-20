@@ -10,6 +10,7 @@ use crate::support::TestRepo;
 use crate::support::graph::replay_screen;
 use crate::support::oid;
 use crate::support::remote::origin_and_clone;
+use crate::support::rename_held::renamed_past_listings;
 use crate::support::screen::{passes_ended, screen, screen_is, screen_now};
 use crate::support::session::{
     CaptureSink, TestSession, open_by, open_hiding, open_unawaited, open_with_doors_by,
@@ -432,6 +433,26 @@ async fn a_hidden_branch_renamed_outside_stays_hidden() {
     opening_over(&sink, &session).await;
 
     repo.git(&["branch", "-m", "old", "new"]);
+    poll_landed(&session).await;
+    passes_ended(&session).await;
+    assert_eq!(*rules.hiding(), Hiding::from_keys(["refs/heads/new"]));
+    assert_eq!(screen_now(&sink), screen(&[(&base, &["main"])]));
+    session.close_and_wait().await;
+}
+
+/// One read while git has it by neither name stays hidden too: the listing
+/// that lost it is not the one the rules go by.
+// `worker_threads = 2`: the hook parks a worker (`CaptureSink::hook_once`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_hidden_branch_read_midway_of_its_rename_stays_hidden() {
+    let mut repo = TestRepo::init();
+    let base = repo.commit_file_id("f.txt", "0\n", "base");
+    branch_on_main(&mut repo, "old");
+    let (sink, session, rules) = open_hiding(&repo, &["refs/heads/old"]);
+    sink.opened_graph(&session, 1).await;
+    opening_over(&sink, &session).await;
+
+    renamed_past_listings(&repo, &sink, ("old", "new"), 1).await;
     poll_landed(&session).await;
     passes_ended(&session).await;
     assert_eq!(*rules.hiding(), Hiding::from_keys(["refs/heads/new"]));
