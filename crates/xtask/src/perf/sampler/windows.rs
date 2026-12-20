@@ -7,12 +7,12 @@ use std::process::{Command, Stdio};
 use super::sample::{Sample, parse_sample};
 use crate::perf::SAMPLE_MS;
 
-pub(in crate::perf) type Lines = std::io::Lines<std::io::BufReader<std::process::ChildStdout>>;
+pub(crate) type Lines = std::io::Lines<std::io::BufReader<std::process::ChildStdout>>;
 
 /// The process creation flag that starts a process with its primary
 /// thread suspended: a pid with nothing executed yet, which the sampler
 /// resumes once the process is in its job object.
-pub(in crate::perf) const CREATE_SUSPENDED: u32 = 0x0000_0004;
+pub(crate) const CREATE_SUSPENDED: u32 = 0x0000_0004;
 
 /// How long the script is given to say `ready`, and later `resumed` — the
 /// compile takes a fraction of it. A wait with no ceiling would hold every
@@ -23,7 +23,7 @@ const SCRIPT_CEILING: std::time::Duration = std::time::Duration::from_secs(30);
 /// and hands the rest back; a `note:` on the way is printed. The read
 /// blocks, so it runs on a thread of its own; a script that never answers
 /// leaves that thread on the pipe until the script is ended.
-pub(in crate::perf) fn await_line(mut lines: Lines, wanted: &'static str) -> Result<Lines, String> {
+pub(crate) fn await_line(mut lines: Lines, wanted: &'static str) -> Result<Lines, String> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         loop {
@@ -59,7 +59,7 @@ pub(in crate::perf) fn await_line(mut lines: Lines, wanted: &'static str) -> Res
 
 /// Ends a script that will not be read any further, and says so when it
 /// would not end.
-pub(in crate::perf) fn end(child: &mut std::process::Child, what: &str) {
+pub(crate) fn end(child: &mut std::process::Child, what: &str) {
     if let Err(error) = child.kill() {
         println!("  note: could not end {what}: {error}");
     }
@@ -248,10 +248,10 @@ const DISPLAY_CLASS: &str = "public class PerfDisplay : System.Windows.Forms.Nat
 ///   would otherwise stand for ever with the application's stderr still
 ///   open — the end of the log the parent waits for (`reading::read_app`).
 ///   This way round only while the script outlasts the run it samples:
-///   its own window is the measured window and five seconds (`sampler::
-///   start`, `measure::command`), the parent's deadline the measured one,
-///   so a script that ends first — on its window, or on an error in the
-///   loop — takes the application it is measuring with it;
+///   its own window is the longest the parent may take (`measure::measure`)
+///   and five seconds (`sampler::arm`), so a script that ends first — on
+///   its window, or on an error in the loop — takes the application it is
+///   measuring with it;
 /// * says the most the process and its children have had committed at once
 ///   (`jobpeak=`, the job's `PeakJobMemoryUsed`): the git a read runs is the
 ///   application's memory too, and the process's own counters never show it.
