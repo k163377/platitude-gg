@@ -100,8 +100,9 @@ pub(super) const VERBS: &str = "  verify-ui <verb> [arg] [options]
                           or never — with a mark drawn into the content
                           while the injected read stands. It goes by
                           `fault`, or by the name given after before or
-                          during: one of the page's own (`records`) is
-                          waited out only as the page's read of that name.
+                          during: one of the page's own (`records`,
+                          `fetching`) is waited out only as the page's of
+                          that name.
                           What `shot-check` drives: the picture must be
                           taken again from its source, without the mark
         --fault-stall-look

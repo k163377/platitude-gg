@@ -17,9 +17,11 @@
   ど対象動詞の到達記録で決める(単発の再実行の緑・終了時の `lanes:` は足りない)。**天井の行の
   `awaited <観測名> waiting=<条件,…> for Nms` が、揃わなかった条件をそのまま名指す**(名乗らない動詞は
   `awaited unsaid`)。`frames swapped=N last=…ms ago` は窓が描き続けていたか —— 静止した scene は swap しないので、`last`
-  が古いだけでは描画の停止と言えない。`page missing=<項,…>` はページがまだ待っている物で、`page settled` なら止まったの
-  は動詞固有の条件の側。**`write state … watch=armed id=0` は押下の無い動詞ではどこで止まっても同じ
-  行**。`the stations it reached:` は watchdog 後の正常な後始末も含むため、`exiting` まで並んでも矛盾しない。
+  が古いだけでは描画の停止と言えない。`page missing=<項,…>` は絵がページに待つ物 (`WindowHarness.owedNow` —
+  `PageSettled.missing` と、完了は待たず絵だけが待つ `fetching`)で、`page settled` なら止まったのは動詞固有の条件か撮影
+  の段(`shot state`)の側。完了の後、最初の試行の前に待った run は `awaited pictures waiting=<項,…>` と出
+  る。**`write state … watch=armed id=0` は押下の無い動詞ではどこで止まっても同じ行**。`the stations it reached:` は
+  watchdog 後の正常な後始末も含むため、`exiting` まで並んでも矛盾しない。
 - **親の天井で回収された run**は `the stations it reached:` と `it got as far as …` を読む。記録された最後の段階と子の時
   計での到達時刻であり、親の経過時間との差はその段階の滞在時間ではない。`stations.txt` が無い／空／読めない場合の到達状
   況は不明。アプリ自身の account があれば同じ子の時計での診断と照合する。`wedge.txt` が無いことから deadline スレッドの
@@ -33,9 +35,10 @@
 - **読みが絵に着いた時に元から撮り直すことは `cargo xtask shot-check` が確かめる**(host のみ。gate は絵が通る物 — check
   の閉包・verify の Rust 半分・製品 — に触れた時に選び、鍵は code の
   id)。`--fault-owed-at-shot <app|overlay|scene>-<before|during|shown>[-<読みの名>]`(shot-check が撃つのは app / scene
-  の 6 形と `scene-during-records`) で 1 枚の読みに項 `fault` を差し込み、その間だけ `mainUi` に印を描く。名を添えた
-  形(添えられるのは `before` / `during` の後だけ)はページ自身の読みの名(`records`)で差し込むので、撮影がその読みを待ち直
-  す間だけ通る — 7 run とも PASS が条件で、読むのは `picture … attempt=` の行と絵の画素。**手で 1 つ撃つなら**
+  の 6 形と `scene-during-records` / `scene-during-fetching`) で 1 枚の読みに項 `fault` を差し込み、その間だけ `mainUi`
+  に印を描く。名を添えた形(添えられるのは `before` / `during` の後だけ)は絵がページに待つ物の名(`records` / `fetching` —
+  `WindowHarness.owedNow`)で差し込むので、撮影がそれを待ち直す間だけ通る — 8 run とも PASS が条件で、読むのは
+  `picture … attempt=` の行と絵の画素。**手で 1 つ撃つなら**
   `cargo xtask verify-ui commit-menu --fault-owed-at-shot app-during --no-board`(`attempt=1 held=fault` →
   `attempt=2 saved=true` と出る)
 - **完了が書き込みの記録(GIT COMMANDS の行)を待つことは `cargo xtask records-check` が確かめる**(gate は host で選び、コ

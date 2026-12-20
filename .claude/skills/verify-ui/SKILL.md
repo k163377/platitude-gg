@@ -140,7 +140,7 @@ grabToImage は "no QML engine" で不可、ミラーが唯一の経路。
 
 **絵は試行の単位で撮る** — page の成立 → 元の更新 → grab → 答えの確認を 1 試行とし、待機(ambient の読み・インク)で止まっ
 た試行は捨てて page から撮り直す。行は `picture run= artifact= attempt=<n> waiting= / held= / ink= / saved=`(読み方は
-`AutoShotDriver.qml` の `Attempt`)。
+`AutoShotDriver.qml` の `Attempt`)。完了から最初の試行までに待った物は `pictures waiting=<項,…>` が言う。
 
 **overlay が空でない run は 3 枚目 `scene.png` を出す** —— app.png と overlay.png を**描かれた座標のまま重ねた 1
 枚**で、**窓の縁(Windows の窓モードの 1px)が写るのはこの 1 枚だけ**(app.png は本体だけ = Windows では窓より 2px 狭い)。

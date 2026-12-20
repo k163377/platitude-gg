@@ -14,11 +14,12 @@
 //! nothing, so that a mark never reaching a picture would be seen too.
 //!
 //! The injected read goes by `fault`, a name the page has none of, which
-//! a picture waits out because the check runs. One case injects it under
-//! a name of the page's own (`records`): that picture is taken again only
-//! while the harness waits out the page's read of that name
-//! (`WindowHarness.ambientTerms`), and with the name out of that list the
-//! run fails on a picture taken of a page still arriving.
+//! a picture waits out because the check runs. Two cases inject it under
+//! the names the page in front owes a picture by (`records`,
+//! `fetching`): that picture is taken again only while the harness waits
+//! out the read of that name (`WindowHarness.ambientTerms`), and with the
+//! name out of that list the run fails on a picture taken of a page still
+//! arriving.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -42,7 +43,7 @@ const PICTURES: [&str; 3] = ["app", "overlay", "scene"];
 /// One run with a read injected into one picture's readings.
 struct Case {
     /// `_PGG_FAULT_OWED_AT_SHOT`'s value: the picture, when, and — for the
-    /// case that injects under a name of the page's — the read's name.
+    /// cases that inject under a name of the page's — the read's name.
     fault: &'static str,
     /// Must all appear in what the run printed: the attempts' own lines
     /// (`AutoShotDriver.say`).
@@ -134,10 +135,10 @@ fn carries_the_mark(image: &crate::png::Image) -> bool {
 }
 
 /// The read before the window's grab, as it answers, and never; the same
-/// three for the scene, whose source is a mirror's texture; and the
-/// command log's receipt landing as the scene's grab answers — the page's
-/// own read a write settling after the completion owes, under its own
-/// name.
+/// three for the scene, whose source is a mirror's texture; and two that
+/// land as the scene's grab answers under names of the page's own — the
+/// command log's receipt, which a write settling after the completion
+/// owes, and the answer of a fetch nobody asked for.
 const CASES: &[Case] = &[
     Case {
         fault: "app-before",
@@ -185,6 +186,13 @@ const CASES: &[Case] = &[
     Case {
         fault: "scene-during-records",
         wants: &["artifact=scene attempt=1 held=records"],
+        forbids: &[],
+        saved_later: true,
+        marked: &[],
+    },
+    Case {
+        fault: "scene-during-fetching",
+        wants: &["artifact=scene attempt=1 held=fetching"],
         forbids: &[],
         saved_later: true,
         marked: &[],
@@ -344,12 +352,14 @@ mod tests {
             CASES.iter().any(|case| case.fault.starts_with("scene-")),
             "a mirror's texture is the one that can go stale"
         );
-        assert!(
-            CASES
-                .iter()
-                .any(|case| case.fault.ends_with("-during-records")),
-            "the page's own read a picture waits out is injected under its own name"
-        );
+        for read in ["records", "fetching"] {
+            assert!(
+                CASES
+                    .iter()
+                    .any(|case| case.fault.ends_with(&format!("-during-{read}"))),
+                "a picture waits the page's {read} out, and it is injected under that name"
+            );
+        }
     }
 
     /// A run that said the words with the mark in the picture is wrong, one with the words missing is wrong, and

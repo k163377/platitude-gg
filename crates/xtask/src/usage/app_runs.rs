@@ -156,13 +156,14 @@ pub(super) const ENTRIES: &str =
       — and a read landing in it is retaken from its source, not from the
       texture the read was drawn into; whether it is cannot be told from
       the run's own lines. So commit-menu is driven with
-      `--fault-owed-at-shot` seven times: the window's picture and the
+      `--fault-owed-at-shot` eight times: the window's picture and the
       scene's (a mirror's texture), each with the read before the grab, as
       the grab answers, and never, a mark drawn into the content while it
-      stands; and the scene's again under the name of the page's own
-      `records`, retaken only while a picture waits that read out. Each
-      run must pass, say its attempts' lines (`picture … attempt=`), and
-      leave the mark only in pictures of the two runs with no read at all.
+      stands; and the scene's twice more under the names a page owes a
+      picture by, `records` and `fetching`, retaken only while a picture
+      waits that one out. Each run must pass, say its attempts' lines
+      (`picture … attempt=`), and leave the mark only in pictures of the
+      two runs with no read at all.
       options:
         --no-build    reuse the release the gate's block already built
 

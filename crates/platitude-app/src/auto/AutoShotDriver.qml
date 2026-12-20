@@ -42,14 +42,17 @@ Item {
     /// When the last frame swapped (-1 for none), for the watchdog's line: with the frames counted (`Awaited.frames`)
     /// it separates a term stuck over a scene still drawing from one over a scene that stopped.
     property real lastFrameAt: -1
-    /// The page's reads still on their way (`PageSettled.missing`), asked of whoever holds the census
-    /// (`WindowHarness`) with the picture the reading is for: at each attempt's start, at every frame its settling
-    /// waits through, and as its grab answers (`Attempt`). The answer's one reading, before the save and the walk —
-    /// each takes its time under load, and a read that began meanwhile would be in a second reading — is both what
-    /// holds the picture and what its line says (`pictured`). Null owes nothing.
+    /// What the page in front owes the pictures, by name (`WindowHarness.owedNow`), for the ceiling's line: asking
+    /// moves nothing. Null owes nothing.
     property var pageOwed: null
-    function owedNow(artifact) {
-        return driver.pageOwed !== null ? driver.pageOwed(artifact) : []
+    /// The same as one picture reads it (`WindowHarness.owedForPicture`), asked with the picture the reading is for:
+    /// at each attempt's start, at every frame its settling waits through, and as its grab answers (`Attempt`). The
+    /// answer's one reading, before the save and the walk — each takes its time under load, and a read that began
+    /// meanwhile would be in a second reading — is both what holds the picture and what its line says (`pictured`).
+    /// Null owes nothing.
+    property var pictureOwed: null
+    function owedFor(artifact) {
+        return driver.pictureOwed !== null ? driver.pictureOwed(artifact) : []
     }
     /// Whether a picture waits for the page it owes (`WindowHarness.holdsPicture`). Null holds nothing.
     property var pictureHeld: null
@@ -59,7 +62,7 @@ Item {
 
     /// One picture's attempts. An attempt is one claim — the texture saved is of the page settled, and the page as
     /// the grab answered is the page its line says — run in stages that each wait on a cause of their own:
-    /// `settling`, the page owing nothing a picture waits for (`pageOwed` / `pictureHeld`), asked again at every
+    /// `settling`, the page owing nothing a picture waits for (`pictureOwed` / `pictureHeld`), asked again at every
     /// frame while it does; `refreshing`, the picture's source asked for a texture of the scene as it now stands and
     /// its completion awaited (a mirror's `scheduleUpdate` / `refresh`; the window's own is the grab, which draws
     /// the item afresh in the next frame); `grabbing`, `grabToImage` asked and its answer awaited; then the state as
@@ -158,7 +161,7 @@ Item {
     function settle(attempt) {
         if (attempt.stage !== "settling")
             return
-        const owed = driver.owedNow(attempt.artifact)
+        const owed = driver.owedFor(attempt.artifact)
         if (driver.held(owed)) {
             if (!attempt.waitingSaid) {
                 attempt.waitingSaid = true
@@ -189,7 +192,7 @@ Item {
         const asked = source.grabToImage(res => driver.answered(attempt, number, res))
         if (!asked) {
             console.warn(attempt.artifact + " grabToImage returned false")
-            driver.conclude(attempt, false, driver.owedNow(attempt.artifact))
+            driver.conclude(attempt, false, driver.owedFor(attempt.artifact))
         }
     }
     /// The grab's answer, held against the state it answered in. An answer of an attempt already discarded is
@@ -201,7 +204,7 @@ Item {
         // (`WindowHarness.owedForPicture` counts on that); then the ink — the completion edge often builds the
         // scene, and a `Canvas` has no ink in its first frame
         // (rules-refs/app-ui.md「`Canvas` は生まれたフレームにインクを持たない」).
-        const owed = driver.owedNow(attempt.artifact)
+        const owed = driver.owedFor(attempt.artifact)
         if (driver.held(owed)) {
             driver.say(attempt, "held=" + owed.join(","))
             driver.start(attempt)
@@ -313,9 +316,10 @@ Item {
             console.warn("stages " + Awaited.standing())
             console.warn("frames swapped=" + Awaited.frames + " last="
                          + (driver.lastFrameAt < 0 ? "never" : Math.round(now - driver.lastFrameAt) + "ms ago"))
-            // Which of the page's reads never came (`PageSettled`) — from the verb's side it looks like its own term.
+            // What the page still owes (`pageOwed`): a read of the page's that never came looks, from the verb's side,
+            // like its own term, and a fetch still out stands between a completion and its pictures.
             const page = driver.window ? driver.window.curPage : null
-            const owed = PageSettled.missing(page)
+            const owed = driver.pageOwed !== null ? driver.pageOwed() : []
             console.warn("page " + (page === null ? "none"
                                     : owed.length === 0 ? "settled" : "missing=" + owed.join(",")))
             Qt.quit()

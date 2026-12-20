@@ -173,9 +173,9 @@ Item {
     }
     /// The page's reads a picture waits out, never named by the verb. Each can be owed again after the completion's
     /// hold has passed it: `placing` (the view re-centring once its rows are laid out, `FrameLater`, the rows dashing
-    /// to a row or the lanes to a node), `readings` (the pacer's reads of other worktrees) and `records` (the command
+    /// to a row or the lanes to a node), `readings` (the pacer's reads of other worktrees), `records` (the command
     /// log's receipt for a write that settles after the completion: a fetch nobody pressed, or the run's own where its
-    /// verb completes with the write still out — `arriving`).
+    /// verb completes with the write still out — `arriving`) and `fetching` (`owedNow`).
     ///
     /// `records` is owed where the tab has heard of a settle and the log has not taken its receipt: the two travel on
     /// feeds of their own, and no contract of theirs rules that order out (`xtask::verify::records_check` forces it on
@@ -184,18 +184,31 @@ Item {
     ///
     /// `fault` is the read a check injects into a picture's readings under no name of the page's (`faultRead`),
     /// waited out while that check runs. A read injected under one of the page's own names is waited out only as the
-    /// page's own is: `shot-check`'s `records` case goes red with that name out of this list.
-    readonly property var ambientTerms: harness.faultRead !== "fault" ? ["placing", "readings", "records"]
-                                                                       : ["placing", "readings", "records", "fault"]
+    /// page's own is: `shot-check`'s cases of those names go red with the name out of this list.
+    readonly property var ambientTerms: ["placing", "readings", "records", "fetching"]
+                                        .concat(harness.faultRead === "fault" ? ["fault"] : [])
+    /// What the page in front owes a picture, by name: its reads (`PageSettled.missing`), and `fetching` — a fetch,
+    /// whoever asked for it, until what it left is in the models (`RepoTab.fetching`: the fetch button's ring, the
+    /// counts, the clouds on the tags the remotes carry). Not a read the page settles on, since a verb no fetch
+    /// concerns completes with the opening's or the interval's still out (`PageSettled.openingFetchIn` is for the
+    /// others): it is the pictures' to wait for, or one run's could stand on the two sides of its answer.
+    function owedNow() {
+        const page = harness.window.curPage
+        return census.pageMissing().concat(page !== null && page.pageTab.fetching ? ["fetching"] : [])
+    }
     /// The frame the completion waits out, -1 while no completion is settling.
     property int settlingFrom: -1
     function settle() {
         if (Awaited.frames <= harness.settlingFrom)
             return
-        // The frame swapped. The page may owe an ambient read again (the pacer's, the re-centring, a late receipt),
-        // which the picture waits out as the completion did; anything else owed is the picture's to say
-        // (`WindowCensus.reportAt`).
-        if (harness.holdsPicture(census.pageMissing())) {
+        // The frame swapped. The page may owe an ambient read again (the pacer's, the re-centring, a late receipt, a
+        // fetch), which the picture waits out; anything else owed is the picture's to say (`WindowCensus.reportAt`).
+        // Said as an observation's terms are: no picture is under way yet to say it, and the ceiling's `awaited` would
+        // still read the completion's.
+        const owed = harness.owedNow()
+        const holds = harness.holdsPicture(owed)
+        Awaited.note("pictures waiting=" + (holds ? owed.join(",") : "nothing"))
+        if (holds) {
             harness.settlingFrom = Awaited.frames
             harness.window.update()
             return
@@ -214,7 +227,7 @@ Item {
         return waited.some(term => harness.ambientTerms.indexOf(term) >= 0)
             && waited.every(term => harness.ambientTerms.indexOf(term) >= 0 || Awaited.expects(term))
     }
-    /// The page as the shot driver reads it for a picture (`AutoShotDriver.pageOwed`), and the one fault injected
+    /// The page as the shot driver reads it for a picture (`AutoShotDriver.pictureOwed`), and the one fault injected
     /// there: `_PGG_FAULT_OWED_AT_SHOT=<artifact>-<when>[-<read>]` has that picture's readings say a read is on its
     /// way at its first reading (`before`: the page not settled as the picture is called for) or at the reading its
     /// grab answers in (`during`: a read landing as the grab answers), and stands a mark in the content (`faultMark`)
@@ -237,7 +250,7 @@ Item {
     property string faultStage: "idle"
     property bool faultMarked: false
     function owedForPicture(artifact) {
-        const owed = census.pageMissing()
+        const owed = harness.owedNow()
         if (artifact !== harness.faultArtifact || harness.faultStage === "spent")
             return owed
         if (harness.faultStage === "owed") {
@@ -335,7 +348,8 @@ Item {
         window: harness.window
         overlayMirror: shotMirrors.overlayMirror
         sceneMirror: shotMirrors.sceneMirror
-        pageOwed: artifact => harness.owedForPicture(artifact)
+        pageOwed: () => harness.owedNow()
+        pictureOwed: artifact => harness.owedForPicture(artifact)
         pictureHeld: owed => harness.holdsPicture(owed)
         mainUi: harness.mainUi
         gate: harness.gate
