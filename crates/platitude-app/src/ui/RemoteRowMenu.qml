@@ -47,7 +47,10 @@ Item {
 
     readonly property alias menu: menu
     readonly property alias githubCard: githubMenu
-    /// The `remote remove` row, for automation's presses (`remove-remote`).
+    /// The rows automation presses: `Where <remote> is…` (`remote-url`), the mark (`push-default`) and
+    /// `remote remove` (`remove-remote`).
+    readonly property alias urlItem: urlItem
+    readonly property alias markItem: markItem
     readonly property alias removeRemoteItem: removeItem
     /// The row that hides or shows the remote's branches (`nav-eye-menu`).
     readonly property alias graphItem: graphItem
@@ -89,6 +92,7 @@ Item {
         heldReason: remoteRowMenu.heldReason
 
         AppMenuItem {
+            id: urlItem
             //: Opens the form that holds this remote's URL. Says the same words as the form's own heading.
             refSentence: qsTr("Where %1 is…")
             refName: remoteRowMenu.remote

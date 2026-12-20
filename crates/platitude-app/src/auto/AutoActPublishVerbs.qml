@@ -40,13 +40,13 @@ AutoActPart {
         return "tag=" + tag + " held=false says="
     }
 
-    /// The remote a push-default verb's argument names (`<remote>[:marked]`).
+    /// The remote the argument of a verb over a remote's own menu names (`<remote>[:marked]`).
     readonly property string remoteTarget: {
         const arg = Harness.autoActArg
         return arg.endsWith(":marked") ? arg.substring(0, arg.length - ":marked".length) : arg
     }
-    /// The mark the push-default verbs wait for before the shot, kept as the dispatch read it (`markWanted`):
-    /// where no mark is asked to move, the one already there.
+    /// The mark a run stands on (`markWanted`), kept as the dispatch laid it: where it laid none, the one already
+    /// there.
     function markWanted() {
         return driver.act.witnessed("markWanted")
     }
@@ -111,21 +111,18 @@ AutoActPart {
             pushTargetTimer.start()
         } else if (act === "push-hover") {
             pushHoverTimer.start()
-        } else if (act === "push-default" || act === "remote-menu" || act === "remote-url"
-                   || act === "publish-remotes-marked") {
-            // `<remote>`, or `<remote>:marked` to put the mark on it first. Each goes in at the door a hand uses (the
-            // menu row's slot, the page's way into the menu, the flow's way into the form).
-            const marked = arg.endsWith(":marked")
-            // The destination list names no remote, so it takes the one this repository sends to — the only name a
-            // preset-agnostic run can be sure exists.
-            const target = act === "publish-remotes-marked" ? repoTab.defaultRemote : acts.remoteTarget
-            const wanted = driver.act.witness("markWanted", marked || act !== "remote-menu" && act !== "remote-url"
-                                                            ? target : repoTab.markedOrigin)
+        } else if (act === "push-default") {
+            pushDefaultTimer.start()
+        } else if (act === "remote-menu" || act === "remote-url" || act === "publish-remotes-marked") {
+            // The mark each stands on: `<remote>:marked`'s remote, or for the destination list, which names none, the
+            // one this repository sends to — the only name a preset-agnostic run can be sure exists. Laid under the
+            // run at the slot the menu's row calls: that row's press is `push-default`'s subject.
+            const wanted = driver.act.witness("markWanted",
+                                              act === "publish-remotes-marked" ? repoTab.defaultRemote
+                                              : arg.endsWith(":marked") ? acts.remoteTarget : repoTab.markedOrigin)
             if (repoTab.markedOrigin !== wanted)
                 repoTab.markOrigin(wanted)
-            if (act === "push-default")
-                pushDefaultTimer.start()
-            else if (act === "remote-menu")
+            if (act === "remote-menu")
                 remoteMenuTimer.start()
             else if (act === "publish-remotes-marked")
                 publishMarkedTimer.start()
@@ -192,24 +189,41 @@ AutoActPart {
         }
         return true
     }
-    /// _PGG_AUTO_ACT=push-default: stops with the sidebar showing the mark (the push destination and
-    /// `checkout.defaultRemote`). `markedOrigin` names it only once both `git config` writes ran and the refresh behind
-    /// them republished, so the picture is of a marked repository. Run on `--preset unpublished`, with two remotes:
-    /// with one, the marked row and an unmarked one frame the same, and the mark is one badge at the row's end, which
-    /// frames the same unwired. `local=` is the side that can be taken off; a mark from global config cannot
-    /// (デザイン規約 §リモートを書き留める).
+    /// _PGG_AUTO_ACT=push-default: `Mark as origin (default remote)` pressed on the remote's own menu, stopping with
+    /// the sidebar showing the mark (the push destination and `checkout.defaultRemote`). `markedOrigin` names it only
+    /// once both `git config` writes ran and the refresh behind them republished, so the picture is of a marked
+    /// repository. Run on `--preset unpublished`, with two remotes: with one, the marked row and an unmarked one frame
+    /// the same, and the mark is one badge at the row's end, which frames the same unwired. `local=` is the side that
+    /// can be taken off; a mark from global config cannot (デザイン規約 §リモートを書き留める). On the remote that has the
+    /// mark already the row stands greyed: nothing is pressed, and the run names the row (`AutoActDriver.pressRow`).
     PageStage {
         id: pushDefaultTimer
         name: "push_default"
-        // The judged fields lead, and together: `must_say` reads one run of the line.
-        onTriggered: pushDefaultTimer.complete({
-            "name": "push_default_ready",
-            "when": () => ({ "ready": !(repoTab.markedOrigin !== acts.markWanted() || repoTab.busyCount > 0) }),
-            "report": () => "push_default local=" + repoTab.pushDefaultLocal
-                            + " origin=" + repoTab.markedOrigin
-                            + " marked=" + repoTab.pushDefault
-                            + " target=" + repoTab.defaultRemote
-                            + " remotes=" + repoTab.remoteCount })
+        order: ["raised", "pressed"]
+        onTriggered: {
+            const op = pushDefaultTimer
+            if (op.at("start")) {
+                if (!Awaited.all("push_default_ready", { "live": driver.menusLive() }))
+                    return
+                op.input("raised", () => page.openRemoteMenu(acts.remoteTarget) && remoteMenu.opened)
+                return
+            }
+            if (op.at("raised")) {
+                op.input("pressed", () => driver.pressWrite("mark-origin",
+                                                            () => driver.pressRow(remoteRowMenu.markItem)))
+                return
+            }
+            // The judged fields lead, and together: `must_say` reads one run of the line.
+            op.complete({
+                "name": "push_default_marked",
+                "when": () => ({ "written": driver.wroteAndSettled(),
+                                 "marked": repoTab.markedOrigin === acts.remoteTarget }),
+                "report": () => "push_default local=" + repoTab.pushDefaultLocal
+                                + " origin=" + repoTab.markedOrigin
+                                + " marked=" + repoTab.pushDefault
+                                + " target=" + repoTab.defaultRemote
+                                + " remotes=" + repoTab.remoteCount })
+        }
     }
     /// _PGG_AUTO_ACT=publish-upstream. The barrier is the status read after the write (`branch.upstream`): only then
     /// does the button have the destination to open on. `tracked=` says the far side lacks it; `remote=` / `branch=`
@@ -339,9 +353,9 @@ AutoActPart {
         }
     }
     /// _PGG_AUTO_ACT=remote-menu: the menu a remote's own row (its folder row: the repository's settings) raises, left
-    /// standing (overlay.png). `rows=` two on every remote; `greyed=` one on the remote both keys already name
-    /// (`markedOrigin`), whose `Mark as origin (default remote)` row stands greyed (core's `menu::Why::AlreadyOrigin`).
-    /// Raised each beat until it is up.
+    /// standing (overlay.png). `rows=` is the rows of core's `menu::On::Remote`, the same on every remote; `greyed=`
+    /// one on the remote both keys already name (`markedOrigin`), whose `Mark as origin (default remote)` row stands
+    /// greyed (core's `menu::Why::AlreadyOrigin`). Raised each beat until it is up.
     PageStage {
         id: remoteMenuTimer
         name: "remote_menu"
@@ -367,26 +381,27 @@ AutoActPart {
                                 + " marked=" + repoTab.pushDefault })
         }
     }
-    /// _PGG_AUTO_ACT=remote-url: the form that holds a remote's URL (`Where <remote> is`), left standing (overlay.png)
-    /// — the other way to the mark. `box=` is whether the line is checked as the form opened, which a picture of a form
-    /// cannot be trusted for. The form with the box out (a mark from global config) is beyond this verb: checked by eye
-    /// on a real machine. Asked for each beat until it is up.
+    /// _PGG_AUTO_ACT=remote-url: the form that holds a remote's URL (`Where <remote> is`), raised by its row on the
+    /// remote's own menu and left standing (overlay.png) — the other way to the mark. `box=` is whether the line is
+    /// checked as the form opened, which a picture of a form cannot be trusted for. The form with the box out (a mark
+    /// from global config) is beyond this verb: checked by eye on a real machine.
     PageStage {
         id: remoteUrlTimer
         name: "remote_url"
-        order: ["opened"]
+        order: ["raised", "pressed"]
         function ready() {
-            return !(repoTab.markedOrigin !== acts.markWanted() || repoTab.busyCount > 0)
+            return !(repoTab.markedOrigin !== acts.markWanted() || !driver.menusLive())
         }
         onTriggered: {
             const op = remoteUrlTimer
             if (op.at("start")) {
                 if (!Awaited.all("remote_url_ready", { "ready": op.ready() }))
                     return
-                op.input("opened", () => {
-                    publishFlow.startEditRemote(acts.remoteTarget)
-                    return remoteDialog.visible
-                })
+                op.input("raised", () => page.openRemoteMenu(acts.remoteTarget) && remoteMenu.opened)
+                return
+            }
+            if (op.at("raised")) {
+                op.input("pressed", () => driver.pressRow(remoteRowMenu.urlItem))
                 return
             }
             op.complete({
