@@ -144,8 +144,8 @@ Item {
             compare(pane.askOid, "bbbb000000000000000000000000000000000002")
         }
 
-        /// …and the pill's presses were made on the stop the bar stood for then: held at both, the count cannot tell the
-        /// two apart, and the last press would put the rebase down from a stop nobody had pressed for.
+        /// …and the pill's presses were made on the stop the bar stood for then: held at both, the count cannot tell
+        /// the two apart, and the last press would put the rebase down from a stop nobody had pressed for.
         function test_the_pills_count_does_not_follow_the_stop_that_replaced_it() {
             const sent = []
             tree.leaveUndoes = true
