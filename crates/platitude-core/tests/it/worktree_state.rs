@@ -32,12 +32,18 @@ fn fixture_dir() -> std::path::PathBuf {
         .join("fixtures")
 }
 
-/// Regenerates the committed fixture bytes from real git output. Run with:
-/// `cargo test -p platitude-core --test it -- --ignored capture`
-/// then review the diff.
+/// Writes the committed fixtures anew from real git
+/// (`tests/fixtures/README.md` has the command). The variable is what asks
+/// for it: this writes into the source tree, and `--ignored` under any
+/// broader filter reaches it too. Without it the test fails rather than
+/// passes, so nobody takes a run that wrote nothing for a regeneration.
 #[tokio::test]
-#[ignore = "regenerates committed fixtures; run explicitly and review the diff"]
+#[ignore = "rewrites the committed fixtures: run by hand, as tests/fixtures/README.md says"]
 async fn capture_fixtures() {
+    assert!(
+        std::env::var_os("_PGG_WRITE_FIXTURES").is_some(),
+        "_PGG_WRITE_FIXTURES is not set: the committed fixtures are left as they are"
+    );
     let mut repo = dirty_scenario();
     let status_bytes = repo.git_raw(&["status", "--porcelain=v2", "-z", "--branch", "-uall"]);
     std::fs::create_dir_all(fixture_dir()).unwrap();

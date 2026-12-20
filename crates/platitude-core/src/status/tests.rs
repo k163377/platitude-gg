@@ -403,15 +403,14 @@ fn garbage_entry_is_fatal() {
 }
 
 /// Real git's `--porcelain=v2 -z` bytes under tests/fixtures/, regenerated
-/// only by `worktree_state::capture_fixtures` (command in the panic below).
+/// only by `worktree_state::capture_fixtures` (`tests/fixtures/README.md`).
 #[test]
 fn committed_status_fixture_parses() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/status_v2.bin");
     let bytes = std::fs::read(&path).unwrap_or_else(|e| {
         panic!(
-            "missing fixture {} ({e}); regenerate with: cargo test -p platitude-core \
-             --test it -- --ignored capture",
+            "missing fixture {} ({e}); the README.md beside it says how to regenerate it",
             path.display()
         )
     });

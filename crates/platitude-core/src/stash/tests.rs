@@ -63,15 +63,14 @@ fn wrong_arity_is_an_error() {
 }
 
 /// Real git's `stash list -z` bytes under tests/fixtures/, regenerated
-/// only by `worktree_state::capture_fixtures` (command in the panic below).
+/// only by `worktree_state::capture_fixtures` (`tests/fixtures/README.md`).
 #[test]
 fn committed_stash_fixture_parses() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stash_list.bin");
     let bytes = std::fs::read(&path).unwrap_or_else(|e| {
         panic!(
-            "missing fixture {} ({e}); regenerate with: cargo test -p platitude-core \
-             --test it -- --ignored capture",
+            "missing fixture {} ({e}); the README.md beside it says how to regenerate it",
             path.display()
         )
     });
