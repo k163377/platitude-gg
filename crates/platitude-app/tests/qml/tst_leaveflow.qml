@@ -59,7 +59,7 @@ Item {
             pane.askHold = hold
             pane.askPremise = ""
             pane.askOid = oidHex
-            bar.open = true
+            bar.raise()
         }
     }
 

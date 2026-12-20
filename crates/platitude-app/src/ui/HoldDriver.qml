@@ -213,7 +213,7 @@ QtObject {
     /// [`leave`]), and so does a pointer still down.
     function focusLost() {
         const keyed = drive.byKey && !drive.done && drive.gesturing
-        drive.downs = drive.downs.filter(down => !down.key)
+        drive.keepDowns(down => !down.key)
         if (!keyed)
             return
         drive.stale = true
@@ -348,8 +348,15 @@ QtObject {
         drive.moved()
         const now = InputTimes.dealt()
         const own = drive.downs.findIndex(down => InputTimes.ofPress(now, down.made))
-        drive.downs = drive.downs.filter((down, at) => own >= 0 ? at !== own
-                                                                 : down.key !== key && InputTimes.heard(down.made))
+        drive.keepDowns((down, at) => own >= 0 ? at !== own : down.key !== key && InputTimes.heard(down.made))
+    }
+    /// The presses down go but for the ones `keep` answers for. Written only where one goes: the last one let go can
+    /// bring, inside `pressed`'s own change, what takes the control's presses and its focus away (a report that waited
+    /// for the answer to be over, `AskBar.answering`), and a write of `downs` there is a binding loop.
+    function keepDowns(keep) {
+        const kept = drive.downs.filter(keep)
+        if (kept.length < drive.downs.length)
+            drive.downs = kept
     }
     /// The pointer left the control part way: the count goes back to zero.
     function leave() {
@@ -382,7 +389,7 @@ QtObject {
     /// Called off with nothing to slide back for (whatever was pressed has gone). A completion is left alone while its
     /// floor runs or its work is out — the control going deaf under its own work is what the full fill is there for.
     function blank() {
-        drive.downs = []
+        drive.keepDowns(() => false)
         if (drive.settling || (drive.done && drive.waiting))
             return
         drive.settle()

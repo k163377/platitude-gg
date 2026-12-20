@@ -177,8 +177,23 @@ Rectangle {
     /// Whether the question stands. **The words stay put when it comes down**: the bar is on screen for the whole
     /// `animStandardMs` it spends going back up, and a bar emptied at the press spends it as a blank band in whatever
     /// colour its owner's bindings fell back to. The next question replaces the words (`GraphPane.startAsking` dresses the bar,
-    /// then raises it; `stopAsking` only lowers it).
+    /// then raises it ([`raise`]); `stopAsking` only lowers it).
     property bool open: false
+    /// Raises the question the bar was just dressed with. One raised by the standing question's own answer takes its
+    /// place with the bar still up (`RepoPage.answerRowAsk`), where `open` moves nothing, and gets a pill at rest all
+    /// the same ([`restPill`]).
+    function raise() {
+        if (bar.open)
+            bar.restPill()
+        else
+            bar.open = true
+    }
+    /// The last answer's full fill put down as the next question is raised: that answer has gone, its fill is not this
+    /// question's, and a pill left full would swallow this one's first press.
+    function restPill() {
+        if (holdDrive.done)
+            holdDrive.settle()
+    }
     /// The question waits its turn: a report stands over the middle of the page, and one bar comes down there at a
     /// time, the upper first (`RepoPage`). It still stands — its words, its form and what was typed into it, its run —
     /// but nothing of it is on screen, marks its row or takes a key until the report is gone; then it takes the
@@ -212,10 +227,9 @@ Rectangle {
     // is the one a short column always keeps (デザイン規約 §立っている質問は 1 か所で聞く).
     onLabelChanged: if (askBody.item !== null) askBody.item.toTop()
     onDetailChanged: if (askBody.item !== null) askBody.item.toTop()
-    // The next question, raised on the last one's floor: that answer has gone, and its fill is not this pill's. Put
-    // down as it is raised, ahead of `shown`: a report waiting for that answer comes now (`answering`,
-    // `RepoPage.raiseNotice`), and this question waits behind it.
-    onOpenChanged: if (bar.open && holdDrive.done) holdDrive.settle()
+    // The next question, raised on the last one's floor: the fill is put down ahead of `shown`, since a report waiting
+    // for that answer comes now (`answering`, `RepoPage.raiseNotice`) and this question waits behind it.
+    onOpenChanged: if (bar.open) bar.restPill()
     // Going off screen blanks the hold: a fill left standing would carry on into whatever is asked next.
     //
     // Coming on screen hands the pill the focus a tick later: the gesture that raised it is still being delivered (a

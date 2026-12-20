@@ -98,12 +98,13 @@ Item {
                 tc.reportAtHandOver = notice.open ? notice.implicitHeight : -1
             }
         }
-        /// What the owner does with the answer (`RepoPage.answerRowAsk`): its run goes first, the question standing,
-        /// and one turned away at its door sent nothing, so the question stays (`turnedAway`); else the question goes
-        /// down — on its pill's floor, pressed through. Where a case asks for it, what git answers comes on that floor:
-        /// the write's report, and another question, dressed as `GraphPane.startAsking` dresses it: its form, its
-        /// count, then `open`.
+        /// What the owner does with the answer (`RepoPage.answerRowAsk`): its run goes first, the question standing.
+        /// One turned away at its door sent nothing, so the question stays (`turnedAway`); one that raised another
+        /// question in its place leaves that one standing (`asksInPlace`, `RepoPage.moveAgreed`); else the question
+        /// goes down — on its pill's floor, pressed through. Where a case asks for it, what git answers comes on that
+        /// floor: the write's report, and another question (`asksAgainOnAnswer`).
         property bool turnedAway: false
+        property bool asksInPlace: false
         property int answers: 0
         property bool reportsOnAnswer: false
         property bool asksAgainOnAnswer: false
@@ -116,18 +117,26 @@ Item {
             tc.answers += 1
             if (tc.turnedAway)
                 return
+            if (tc.asksInPlace) {
+                tc.asksInPlace = false
+                tc.askAgain()
+                return
+            }
             bar.open = false
             tc.onFloorAtAnswer = bar.onFloor
             tc.handOversAtAnswer = handOvers.count
             if (tc.reportsOnAnswer)
                 tc.raiseReport()
             tc.reportAtAnswer = notice.open
-            if (tc.asksAgainOnAnswer) {
-                bar.form = null
-                bar.form = tc.formAgain
-                bar.hold = tc.holdAgain
-                bar.open = true
-            }
+            if (tc.asksAgainOnAnswer)
+                tc.askAgain()
+        }
+        /// Another question, as `GraphPane.startAsking` asks it: its form and its count, then raised.
+        function askAgain() {
+            bar.form = null
+            bar.form = tc.formAgain
+            bar.hold = tc.holdAgain
+            bar.raise()
         }
         /// The pill pressed through from the keyboard, as many times as it asks.
         function pressThrough() {
@@ -155,6 +164,7 @@ Item {
             bar.hold = false
             tc.bandWaits = false
             tc.turnedAway = false
+            tc.asksInPlace = false
             tc.answers = 0
             tc.reportsOnAnswer = false
             tc.asksAgainOnAnswer = false
@@ -285,6 +295,57 @@ Item {
             tc.pressThrough()
             compare(tc.answers, 2)
             tryVerify(() => bar.shut)
+        }
+
+        // The run raised another question in its place (an operation begun outside while the question stood, in the
+        // move's way): its pill takes the presses from the first one on, counted or plain, and the release of the key
+        // that answered the last question is none of them.
+        function test_a_question_the_answer_raised_in_its_place_takes_the_first_press_data() {
+            return [{ tag: "counted", hold: true }, { tag: "plain", hold: false }]
+        }
+        function test_a_question_the_answer_raised_in_its_place_takes_the_first_press(data) {
+            bar.hold = true
+            bar.open = true
+            tc.asksInPlace = true
+            tc.holdAgain = data.hold
+            tryVerify(() => bar.settled && bar.pill !== null && bar.pill.activeFocus)
+            for (let i = 1; i < bar.holdPresses; i++)
+                keyClick(Qt.Key_Space)
+            keyPress(Qt.Key_Space)
+            compare(tc.answers, 1)
+            verify(!bar.onFloor, "the last answer's floor is over as the next question is raised")
+            compare(bar.holdProgress, 0, "and its fill is not this question's")
+            verify(bar.settled && !bar.travelling, "standing where the last one stood")
+            compare(handOvers.count, 0, "the middle handed to nobody")
+            keyRelease(Qt.Key_Space)
+            compare(tc.answers, 1, "the last answer's key let go answers nothing")
+
+            for (let i = 0; i < Math.max(1, bar.holdPresses); i++)
+                keyClick(Qt.Key_Space)
+            compare(tc.answers, 2, "every press counts, the first one too")
+            tryVerify(() => bar.shut)
+        }
+
+        // …and a report that waited for the answer comes as that answer is over — the key let go —, the question raised
+        // in its place waiting behind it.
+        function test_a_question_raised_in_place_waits_behind_the_report_that_waited() {
+            bar.hold = true
+            bar.open = true
+            tc.asksInPlace = true
+            tryVerify(() => bar.settled && bar.pill !== null && bar.pill.activeFocus)
+            const at = bar.implicitHeight
+            const presses = bar.holdPresses
+            keyClick(Qt.Key_Space)
+            tc.raiseReport()
+            verify(!notice.open)
+            for (let i = 1; i < presses; i++)
+                keyClick(Qt.Key_Space)
+            compare(tc.answers, 1)
+            verify(notice.open, "the report the answer held back comes")
+            verify(bar.open && bar.held && !bar.shown)
+            verify(bar.shut && !bar.standing, "the new question stands nowhere")
+            compare(handOvers.count, 1)
+            compare(handOvers.signalArguments[0][0], at, "said where it stood")
         }
 
         // A report arriving between the presses: the answer under way keeps the middle, through the presses and the

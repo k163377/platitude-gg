@@ -366,7 +366,7 @@ Item {
             compare(bar.holdProgress, 0, "the last answer's fill is not this question's")
             verify(!bar.travelling,
                    "the bar never went up, so nothing comes down: words arriving later grow it unanimated")
-            // The pill takes the focus a tick after the opening (`AskBar.onOpenChanged`).
+            // The pill takes the focus a tick after the opening (`AskBar.onShownChanged`).
             tryVerify(() => tc.focusInside(bar), undefined, "the pill has the keys")
             tc.pressKeys(Metrics.holdPressesWarned)
             compare(tc.confirms, 2, "and its presses count at once, inside the first answer's floor or not")

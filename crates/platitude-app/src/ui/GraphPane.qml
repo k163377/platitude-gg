@@ -280,8 +280,8 @@ Rectangle {
         askBar.premise = ""
         askBar.tip = tip
         graphList.askOid = oidHex === undefined ? "" : oidHex
-        // Last of all: dressed, then raised — so nothing on a bar the reader can see is ever written (`AskBar.open`).
-        askBar.open = true
+        // Last of all: dressed, then raised, in one turn — no frame shows a bar half dressed (`AskBar.raise`).
+        askBar.raise()
     }
     /// Whether the standing question can be answered yet. A question with a form turns this off until the form has
     /// something to send.
