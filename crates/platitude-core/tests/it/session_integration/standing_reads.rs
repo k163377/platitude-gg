@@ -123,6 +123,44 @@ async fn a_stopped_rebase_is_read_without_asking_git_where_its_files_are() {
     session.close_and_wait().await;
 }
 
+/// A cherry-pick or a revert of several commits is told by the one its stop
+/// is on, in full: a commit no branch reaches is one git has no name for, and
+/// a `--skip` typed in a terminal moves nothing else a status says.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stopped_pick_or_revert_is_told_by_the_commit_it_is_on() {
+    let mut repo = TestRepo::init();
+    for (said, text) in [("root", "base\n"), ("one", "one\n"), ("two", "two\n")] {
+        repo.commit_file("f.txt", text, said);
+    }
+    let [one, two] = ["main~1", "main"].map(|rev| repo.git(&["rev-parse", rev]));
+    repo.git(&["checkout", "-q", "-B", "main", "main~2"]);
+    repo.commit_file("f.txt", "here\n", "here");
+    let (sink, session) = opened(&repo).await;
+    sink.opening_settled(&session).await;
+
+    for op in ["cherry-pick", "revert"] {
+        repo.git_expect_failure(&[op, &one, &two]);
+        read_status(&sink, &session).await;
+        let first = last_standing(&sink);
+        assert_eq!(
+            (first.op_commits, first.theirs),
+            (one.clone(), String::new()),
+            "{op}"
+        );
+
+        repo.git_expect_failure(&[op, "--skip"]);
+        read_status(&sink, &session).await;
+        let next = last_standing(&sink);
+        assert_eq!(
+            (next.op_commits, next.theirs),
+            (two.clone(), String::new()),
+            "{op}"
+        );
+        repo.git(&[op, "--abort"]);
+    }
+    session.close_and_wait().await;
+}
+
 /// Each worktree stands for itself: the main worktree stopped mid-rebase, the
 /// linked one mid-merge, and neither tab says the other's.
 #[tokio::test(flavor = "multi_thread")]

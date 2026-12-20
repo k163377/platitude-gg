@@ -5,6 +5,10 @@ use platitude_core::worktrees::{Keeper, KeptBranch};
 
 const ROOT: &str = "1111111111111111111111111111111111111111";
 const NEXT: &str = "2222222222222222222222222222222222222222";
+/// Commits a stopped operation is told apart by.
+const ONE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const TWO: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const THREE: &str = "cccccccccccccccccccccccccccccccccccccccc";
 
 fn head_on(branch: &str, oid_hex: &str, seq: u64) -> StateMsg {
     StateMsg::Head(HeadMsg {
@@ -770,14 +774,15 @@ fn with_sides(msg: StateMsg, ours: &str, theirs: &str) -> StateMsg {
     StateMsg::Status(status)
 }
 
-/// A status of an operation stopped with HEAD at `head` on the commit git
-/// calls `incoming`.
-fn stopped_at(op_state: OpState, head: &str, incoming: &str) -> StateMsg {
-    let StateMsg::Status(mut msg) = with_sides(status(Vec::new()), "main", incoming) else {
-        unreachable!("with_sides() answers a status")
+/// A status of an operation stopped with HEAD at `head`, told apart by
+/// `commits`.
+fn stopped_at(op_state: OpState, head: &str, commits: &str) -> StateMsg {
+    let StateMsg::Status(mut msg) = status(Vec::new()) else {
+        unreachable!("status() builds a status")
     };
     Arc::make_mut(&mut msg.status).branch_oid = crate::encode::oid_arg(head);
     msg.op_state = op_state;
+    msg.op_commits = commits.to_string();
     StateMsg::Status(msg)
 }
 
@@ -792,26 +797,26 @@ fn a_picks_next_stop_is_another_stop() {
         ..OpState::default()
     };
     let mut model = WorktreeModel::default();
-    model.absorb(vec![head(ROOT, 1), stopped_at(picking, ROOT, "side~2")]);
+    model.absorb(vec![head(ROOT, 1), stopped_at(picking, ROOT, ONE)]);
     let first = model.op_stop.clone();
     assert!(!first.is_empty());
-    model.absorb(vec![stopped_at(picking, ROOT, "side~2")]);
+    model.absorb(vec![stopped_at(picking, ROOT, ONE)]);
     assert_eq!(model.op_stop, first, "read again, the same stop");
+    model.absorb(vec![with_sides(
+        stopped_at(picking, ROOT, ONE),
+        "main",
+        "made-since",
+    )]);
+    assert_eq!(model.op_stop, first, "whatever git calls the commit");
 
     model.absorb(vec![head(NEXT, 2)]);
     assert_eq!(model.op_stop, first, "half of the next one is none yet");
-    model.absorb(vec![stopped_at(picking, NEXT, "side~1")]);
+    model.absorb(vec![stopped_at(picking, NEXT, TWO)]);
     let continued = model.op_stop.clone();
     assert_ne!(continued, first);
 
-    model.absorb(vec![stopped_at(picking, NEXT, "side")]);
+    model.absorb(vec![stopped_at(picking, NEXT, THREE)]);
     assert_ne!(model.op_stop, continued, "skipped: HEAD stayed");
-
-    let nameless = |head| stopped_at(picking, head, "");
-    model.absorb(vec![nameless(ROOT)]);
-    let unreached = model.op_stop.clone();
-    model.absorb(vec![nameless(NEXT)]);
-    assert_ne!(model.op_stop, unreached, "no branch names either commit");
 
     model.absorb(vec![status(Vec::new())]);
     assert_eq!(model.op_stop, "", "nothing stands");
@@ -831,28 +836,21 @@ fn a_rebases_next_step_is_another_stop() {
     assert_ne!(model.op_stop, ticked_on, "the status's");
 }
 
-/// A merge undone outside and begun anew on the same HEAD, with a side git
-/// has no name for: the commits are all that tells the two apart.
+/// A merge undone outside and begun anew on the same HEAD: the commits are
+/// all that tells the two apart.
 #[test]
 fn a_merge_begun_anew_from_other_commits_is_another_stop() {
     let merging = OpState {
         merging: true,
         ..OpState::default()
     };
-    let bringing = |commits: &str| {
-        let StateMsg::Status(mut msg) = stopped_at(merging, ROOT, "") else {
-            unreachable!("stopped_at() answers a status")
-        };
-        msg.op_commits = commits.to_string();
-        StateMsg::Status(msg)
-    };
     let mut model = WorktreeModel::default();
-    model.absorb(vec![bringing(NEXT)]);
+    model.absorb(vec![stopped_at(merging, ROOT, ONE)]);
     let first = model.op_stop.clone();
-    assert_eq!(model.op_commits, NEXT);
-    model.absorb(vec![bringing(NEXT)]);
+    assert_eq!(model.op_commits, ONE);
+    model.absorb(vec![stopped_at(merging, ROOT, ONE)]);
     assert_eq!(model.op_stop, first, "read again, the same stop");
-    model.absorb(vec![bringing(ROOT)]);
+    model.absorb(vec![stopped_at(merging, ROOT, TWO)]);
     assert_ne!(model.op_stop, first);
 }
 
@@ -861,12 +859,12 @@ fn a_merge_begun_anew_from_other_commits_is_another_stop() {
 #[test]
 fn a_tick_says_which_rebase_its_step_is_of() {
     let mut model = WorktreeModel::default();
-    ticked_of(&mut model, 5, (1, 3), ROOT);
-    assert_eq!(model.op_commits, ROOT);
+    ticked_of(&mut model, 5, (1, 3), ONE);
+    assert_eq!(model.op_commits, ONE);
     let first = model.op_stop.clone();
     model.absorb(vec![status_looked(3, REBASING, Some((1, 3)))]);
-    assert_eq!((model.op_commits.as_str(), &model.op_stop), (ROOT, &first));
-    ticked_of(&mut model, 6, (1, 3), NEXT);
+    assert_eq!((model.op_commits.as_str(), &model.op_stop), (ONE, &first));
+    ticked_of(&mut model, 6, (1, 3), TWO);
     assert_ne!(model.op_stop, first, "another rebase on the same step");
 }
 

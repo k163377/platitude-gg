@@ -18,7 +18,8 @@ struct StandingOp {
     /// where none stands.
     progress: Option<conflict::Progress>,
     stop: integrate::RebaseStop,
-    /// Which merge or rebase it is ([`integrate::standing_commits`]).
+    /// What tells it from another of its kind
+    /// ([`integrate::standing_commits`]).
     op_commits: String,
     sides: conflict::Sides,
     /// The message a stopped merge is about to record; empty unless one

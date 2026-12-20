@@ -208,9 +208,9 @@ pub enum SessionEvent {
         op_state: OpState,
         /// "commit N of M" while a rebase is stepping through commits.
         progress: Option<conflict::Progress>,
-        /// Which merge or rebase stands, for a way out of it to be held to
-        /// ([`integrate::standing_commits`], `integrate::StopSeen`). Empty
-        /// for anything else.
+        /// What tells the operation standing from another of its kind, for
+        /// a way out of it to be held to ([`integrate::standing_commits`],
+        /// `integrate::StopSeen`). Empty while none stands.
         op_commits: String,
         /// What to call the two sides of a conflict, for whatever is
         /// stopped. Default while nothing is.

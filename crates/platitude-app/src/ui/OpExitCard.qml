@@ -86,8 +86,8 @@ Rectangle {
     }
 
     /// A way out of the stop this card shows. git's `--skip` and `--abort` name no stop, so the press carries the
-    /// operation, the step where it counts them and the commits it was begun from where the badge read them, and core
-    /// refuses it where another stands by the time it runs (`integrate::StopSeen`).
+    /// operation, the step where it counts them and the commits it is told apart by, which core holds it to as its turn
+    /// comes (`integrate::StopSeen`).
     function leave(how) {
         const tree = opExitCard.worktree
         opExitCard.repoTab.resolveOperation(how, tree.opCommand, tree.opStep, tree.opCommits)

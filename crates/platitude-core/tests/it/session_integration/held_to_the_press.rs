@@ -747,6 +747,27 @@ async fn an_abort_pressed_on_a_stop_that_ended_undoes_no_other() {
     session.close_and_wait().await;
 }
 
+/// A cherry-pick gone on to the next of its commits has not ended: a press on
+/// the stop before is never told that it has.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_abort_pressed_on_a_pick_gone_on_is_not_told_it_ended() {
+    let mut repo = four_branches_over_one_line();
+    repo.git_expect_failure(&["cherry-pick", "side", "other"]);
+    let (sink, session) = opened(&repo).await;
+    let seen = stop_shown(&sink, &session).await;
+    repo.git_expect_failure(&["cherry-pick", "--skip"]);
+    let id = session
+        .submit(HistoryWrite::Resolve {
+            continuation: Continuation::Abort,
+            seen,
+        })
+        .expect("accepted")
+        .id;
+    let refused = refused_as(&sink, id).await;
+    assert_ne!(refused.map(|(kind, ..)| kind), Some(ReportKind::StopEnded));
+    session.close_and_wait().await;
+}
+
 /// `main` and three branches off its first commit, each with the one line of
 /// `f.txt` its own way: any two of them stop on it, joined in any order.
 fn four_branches_over_one_line() -> TestRepo {

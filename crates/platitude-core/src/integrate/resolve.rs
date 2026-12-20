@@ -94,17 +94,19 @@ impl InProgress {
     }
 }
 
-/// Which merge or rebase `state` says stands under `git_dir` (the worktree's
-/// own, as for [`opstate::detect_at`]): the commits git wrote down as it
-/// began, as one value to compare whole — the commit a merge was begun on and
-/// the ones it brings in, the tip a rebase replays and the commit it replays
-/// onto (either backend's). git rewrites none of them for as long as the
-/// operation stands, a rebase going on to its next step included; begun anew
-/// from the same commits it is the same one to this.
+/// The commits that tell the operation `state` says stands under `git_dir`
+/// (the worktree's own, as for [`opstate::detect_at`]) from another of its
+/// kind, as git wrote them down and as one value to compare whole; empty
+/// where nothing stands or could be read.
 ///
-/// Empty for a cherry-pick and a revert, and where nothing could be read. A
-/// reftable keeps `ORIG_HEAD` in itself, not in a file: a merge there is told
-/// by what it brings in alone.
+/// Of a merge the commit it was begun on and the ones it brings in, of a
+/// rebase the tip it replays and the commit it replays onto (either
+/// backend's): git rewrites none of them for as long as the operation
+/// stands, a rebase going on to its next step included, and begun anew from
+/// the same ones it is the same operation to this. Of a cherry-pick or a
+/// revert the one its stop is on, which moves as a sequence of them goes on.
+/// A reftable keeps `ORIG_HEAD` in itself, not in a file: a merge there is
+/// told by what it brings in alone.
 #[must_use]
 pub fn standing_commits(state: &OpState, git_dir: &Path) -> String {
     let files: &[&str] = match InProgress::from_state(state) {
@@ -115,7 +117,9 @@ pub fn standing_commits(state: &OpState, git_dir: &Path) -> String {
             "rebase-apply/orig-head",
             "rebase-apply/onto",
         ],
-        Some(InProgress::CherryPick | InProgress::Revert) | None => &[],
+        Some(InProgress::CherryPick) => &["CHERRY_PICK_HEAD"],
+        Some(InProgress::Revert) => &["REVERT_HEAD"],
+        None => &[],
     };
     files
         .iter()
@@ -130,8 +134,8 @@ pub fn standing_commits(state: &OpState, git_dir: &Path) -> String {
 /// on. git's ways out name no stop, so the write holds to this one
 /// ([`Self::holds`]): the kind of operation, the commits a merge or a rebase
 /// was begun from and, of a rebase, the step. A cherry-pick or a revert is
-/// held to its kind alone: one that stands on another commit — the next of
-/// its sequence, or one begun anew — is not told apart.
+/// held to its kind alone: one standing on another commit — its sequence
+/// gone on to the next, or one begun anew — is not refused.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StopSeen {
     /// `None` where the screen named none: such a press holds to nothing.
@@ -166,7 +170,13 @@ impl StopSeen {
         let (Some(seen), Some(now)) = (self.op, InProgress::from_state(state)) else {
             return Ok(());
         };
-        let commits = standing_commits(state, git_dir);
+        // A cherry-pick's or a revert's commit is its stop's: with another
+        // one the operation the card showed may still stand, gone on to its
+        // next commit, and no report says that.
+        let commits = match now {
+            InProgress::Merge | InProgress::Rebase => standing_commits(state, git_dir),
+            InProgress::CherryPick | InProgress::Revert => String::new(),
+        };
         let begun_anew = !self.commits.is_empty() && !commits.is_empty() && self.commits != commits;
         if seen != now || begun_anew {
             return Err(crate::report::stop_ended(seen.command()));

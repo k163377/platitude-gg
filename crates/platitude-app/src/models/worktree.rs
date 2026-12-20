@@ -134,21 +134,20 @@ pub struct WorktreeModel {
     /// steps at all.
     op_step: i32,
     op_steps: i32,
-    /// Which merge or rebase the badge names
+    /// What tells the operation the badge names from another of its kind
     /// (`SessionEvent::StatusLoaded::op_commits`): one value, handed back to
     /// core by a press on a way out of it (`integrate::StopSeen`).
     op_commits: String,
     /// Which stop stands, as the one value the presses counted on it are
     /// held to (`HoldDriver.premise`); empty where none does. An operation
     /// carried on outside, or undone there and begun anew, stops again with
-    /// its ways out counted as they were, so this moves with every stop: a
-    /// merge's and a rebase's with the commits it was begun from
-    /// (`op_commits`), a rebase's with its step as well. A cherry-pick and
-    /// a revert count none: theirs moves with HEAD, which a `--continue`
-    /// moves, and with what git calls the commit coming in
-    /// (`side_theirs`), which a `--skip` moves with HEAD left where it
-    /// was. A commit no local branch reaches has no such name, and a
-    /// `--skip` outside is not told there.
+    /// its ways out counted as they were, so this moves with every stop:
+    /// with the commits the operation is told apart by (`op_commits`), with
+    /// a rebase's step and with HEAD. A cherry-pick and a revert count no
+    /// step, and a `--skip` leaves HEAD where it was: their commit is the
+    /// one their stop is on. What git calls a commit (`side_theirs`) is no
+    /// part of it — no local branch may reach it, and one made or renamed
+    /// beside the stop calls the same commit something else.
     ///
     /// HEAD is the status's own: its report (`head_oid`) comes ahead of
     /// the status, and presses dropped at one half of a stop would have
@@ -974,11 +973,10 @@ impl WorktreeModel {
             return String::new();
         }
         format!(
-            "{}\n{}\n{}\n{}\n{}",
+            "{}\n{}\n{}\n{}",
             self.op_command,
             self.op_step,
             crate::encode::oid_text(self.status.branch_oid),
-            self.side_theirs,
             self.op_commits,
         )
     }

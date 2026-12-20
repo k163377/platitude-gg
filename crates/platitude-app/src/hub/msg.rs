@@ -651,7 +651,7 @@ pub struct StatusMsg {
     pub op_state: OpState,
     /// "commit N of M" while a rebase is stepping.
     pub progress: Option<platitude_core::conflict::Progress>,
-    /// Which merge or rebase stands
+    /// What tells the operation standing from another of its kind
     /// (`SessionEvent::StatusLoaded::op_commits`).
     pub op_commits: String,
     /// What the two sides of a conflict are called. Empty names while
