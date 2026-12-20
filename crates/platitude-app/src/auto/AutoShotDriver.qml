@@ -113,14 +113,22 @@ Item {
         window.requestUpdate()
         // A quiet scene may not swap again even after an update request, so the next turn schedules the shot;
         // grabToImage owns the render callback.
-        Qt.callLater(driver.scheduleShot)
+        scheduleLater.restart()
+    }
+    readonly property TurnLater scheduleLater: TurnLater {
+        id: scheduleLater
+        onTriggered: driver.scheduleShot()
     }
 
     function scheduleShot() {
         if (!driver.shotPending)
             return
         driver.shotPending = false
-        Qt.callLater(driver.takeShot)
+        takeLater.restart()
+    }
+    readonly property TurnLater takeLater: TurnLater {
+        id: takeLater
+        onTriggered: driver.takeShot()
     }
 
     function takeShot() {

@@ -22,8 +22,12 @@ Item {
     Connections {
         target: hooks.identityDialog
         function onOpened() {
-            Qt.callLater(hooks.applyIdentity)
+            applyLater.restart()
         }
+    }
+    readonly property TurnLater applyLater: TurnLater {
+        id: applyLater
+        onTriggered: hooks.applyIdentity()
     }
     function applyIdentity() {
         if (Harness.autoIdentity === "skip") {

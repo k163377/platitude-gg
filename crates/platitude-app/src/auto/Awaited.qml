@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import platitude
+import platitude.ui
 
 /// The run's waits, stages and completion, said under the run's id (`runId`) so a line is read only against the run
 /// that said it (`xtask::verify::contract`). Three things are kept apart here (反映前テストの機械化 §検証時点):
@@ -225,7 +226,11 @@ QtObject {
     function beat(op) {
         awaited.beating = op
         awaited.observed = null
-        Qt.callLater(awaited.betweenBeats)
+        betweenBeatsLater.restart()
+    }
+    readonly property TurnLater betweenBeatsLater: TurnLater {
+        id: betweenBeatsLater
+        onTriggered: awaited.betweenBeats()
     }
     function betweenBeats() {
         awaited.beating = null
