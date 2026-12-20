@@ -2,6 +2,7 @@ use super::{
     Counted, check_ledger, code_lines, comment_share, ledger_entries, names, read_baseline,
     write_baseline,
 };
+use crate::lex::Lang;
 use crate::yard::Yard;
 use std::collections::BTreeMap;
 
@@ -36,13 +37,43 @@ fn counts_a_line_once_it_carries_anything_outside_a_comment() {
         /* one-liner */\n\
         let url = \"https://example.test\";\n";
     // use / fn / the line the block closes on / the URL: four.
-    assert_eq!(code_lines(source), 4);
+    assert_eq!(code_lines(source, Lang::Rust), Ok(4));
 }
 
 #[test]
 fn counts_nothing_in_a_file_that_is_all_comment() {
-    assert_eq!(code_lines("//! module doc\n//! more of it\n\n"), 0);
-    assert_eq!(code_lines(""), 0);
+    let comments = "//! module doc\n//! more of it\n\n";
+    assert_eq!(code_lines(comments, Lang::Rust), Ok(0));
+    assert_eq!(code_lines("", Lang::Qml), Ok(0));
+}
+
+/// What opens a comment in code opens none in a literal, and the lines
+/// after it are the file's own still.
+#[test]
+fn a_comment_s_mark_inside_a_literal_hides_no_line_after_it() {
+    let rust = "\
+        let spec = \"+refs/heads/*:refs/remotes/origin/*\";\n\
+        let bytes = b\"/*\";\n\
+        let raw = r#\"a \"quoted\" /* \"#;\n\
+        let url = \"https://example.test\"; /* a comment\n\
+        /* nested */ and still one\n\
+        */\n\
+        after();\n";
+    assert_eq!(code_lines(rust, Lang::Rust), Ok(5));
+    let qml = "\
+        property string glob: 'src/*'\n\
+        property string shown: `a/* ${glob}`\n\
+        property var any: /\\/*x/\n\
+        // a comment\n\
+        property int after: 1\n";
+    assert_eq!(code_lines(qml, Lang::Qml), Ok(4));
+}
+
+#[test]
+fn a_file_that_cannot_be_read_to_its_end_has_no_count() {
+    let left_open = "fn f() {}\n/* never closed\nfn g() {}\n";
+    let unread = code_lines(left_open, Lang::Rust).expect_err("nothing past the comment is read");
+    assert_eq!(unread.line(left_open), 2);
 }
 
 #[test]

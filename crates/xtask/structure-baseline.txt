@@ -11,3 +11,7 @@
 # outranks the backstop and needs no entry here.
 #
 # <code lines> <path from the workspace root>
+1160 crates/platitude-core/src/session/tests/join.rs
+1063 crates/platitude-core/tests/it/push_default_integration.rs
+1296 crates/platitude-core/tests/it/session_integration/carry_move.rs
+1389 crates/xtask/src/gate/graph.rs

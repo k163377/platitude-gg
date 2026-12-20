@@ -1,8 +1,10 @@
 //! The length each file is held to (.claude/rules/structure.md §長さの閾値).
 //!
-//! **Code lines**: blank and comment-only lines do not count, as clippy
-//! counts a function for `too_many_lines` — a count that charged for
-//! comments would pay a reader to delete them.
+//! **Code lines**: blank and comment-only lines do not count — a count that
+//! charged for comments would pay a reader to delete them. The fn half of
+//! the rule is clippy's `too_many_lines`, which means the same lines but
+//! takes a `/*` inside a string for a comment: a function holding one is
+//! counted short there.
 //!
 //! The backstop only has to be loud once, so a file has one of three
 //! standings:
@@ -21,6 +23,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use super::{collect, relative};
+use crate::lex::{Lang, Unread, blanked};
 
 /// The length past which a file's design is the question, in code lines
 /// (.claude/rules/structure.md §長さの閾値).
@@ -156,51 +159,38 @@ pub(super) fn scan(root: &Path) -> Result<Vec<Counted>, String> {
     for file in &files {
         let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
         let text = String::from_utf8_lossy(&bytes);
+        let path = relative(root, file);
+        let lang = if path.ends_with(".rs") {
+            Lang::Rust
+        } else {
+            Lang::Qml
+        };
+        let code = code_lines(&text, lang).map_err(|unread| {
+            format!(
+                "{path}:{}: {} — what stands past it cannot be counted",
+                unread.line(&text),
+                unread.what
+            )
+        })?;
         counted.push(Counted {
-            path: relative(root, file),
-            code: code_lines(&text),
+            path,
+            code,
             physical: text.lines().count(),
         });
     }
     Ok(counted)
 }
 
-/// The lines of a .rs or .qml file that carry code, counted the way clippy
-/// counts a function body for `too_many_lines`: a line counts once it has
-/// anything on it outside a `//` or `/* */` comment. A `//` inside a
-/// string literal ends the line early, as in clippy; the line still counts.
-fn code_lines(text: &str) -> usize {
-    let mut count = 0;
-    let mut in_comment = false;
-    for line in text.lines() {
-        let mut rest = line;
-        let mut has_code = false;
-        loop {
-            rest = rest.trim_start();
-            if rest.is_empty() {
-                break;
-            }
-            if in_comment {
-                let Some(end) = rest.find("*/") else { break };
-                rest = &rest[end + 2..];
-                in_comment = false;
-                continue;
-            }
-            let block = rest.find("/*").unwrap_or(rest.len());
-            let line_comment = rest.find("//").unwrap_or(rest.len());
-            has_code |= block > 0 && line_comment > 0;
-            if block < line_comment {
-                rest = &rest[block + 2..];
-                in_comment = true;
-                continue;
-            }
-            break;
-        }
-        if has_code {
-            count += 1;
-        }
+/// The lines of a file that carry code: those with anything on them
+/// outside a comment, a literal's text included — its comments found the
+/// way the language finds them ([`crate::lex`]), so none opens inside a
+/// literal. A file that cannot be read to its end has no count.
+fn code_lines(text: &str, lang: Lang) -> Result<usize, Unread> {
+    let (code, unread) = blanked(text, lang, true);
+    match unread {
+        Some(unread) => Err(unread),
+        None => Ok(code.lines().filter(|line| !line.trim().is_empty()).count()),
     }
-    count
 }
 
 /// What share of a file's lines is comment or blank, as whole percent.
