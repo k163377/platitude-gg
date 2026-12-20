@@ -1,15 +1,5 @@
-use super::{
-    Counted, check_ledger, code_lines, comment_share, ledger_entries, names, read_baseline,
-    write_baseline,
-};
+use super::{Counted, check_ledger, code_lines, comment_share, ledger_entries, names};
 use crate::lex::Lang;
-use crate::yard::Yard;
-use std::collections::BTreeMap;
-
-/// A directory of this test's own, gone when the test is.
-fn test_dir(label: &str) -> Yard {
-    Yard::new(&format!("structure-{label}"))
-}
 
 fn paths(entries: &[String]) -> Vec<&str> {
     entries.iter().map(String::as_str).collect()
@@ -137,26 +127,4 @@ fn fails_an_entry_whose_file_was_split_away() {
     let failures = check_ledger(&ledger, &[counted("crates/a/src/ui/Pane.qml", 700)]);
     assert_eq!(failures.len(), 1, "{failures:?}");
     assert!(failures[0].contains("ui/Gone.qml"), "{failures:?}");
-}
-
-#[test]
-fn round_trips_a_baseline_through_the_file_it_writes() {
-    let dir = test_dir("baseline-test");
-    let path = dir.join("baseline.txt");
-    let entries = BTreeMap::from([
-        ("crates/a/src/b.rs".to_string(), 501),
-        ("crates/a/tests/it/c.rs".to_string(), 1200),
-    ]);
-    write_baseline(&path, &entries).unwrap();
-    assert_eq!(read_baseline(&path).unwrap(), Some(entries));
-    let text = std::fs::read_to_string(&path).unwrap();
-    assert!(!text.contains('\r'), "baseline must stay LF: {text:?}");
-    assert!(text.ends_with("501 crates/a/src/b.rs\n1200 crates/a/tests/it/c.rs\n"));
-}
-
-#[test]
-fn reads_a_missing_baseline_as_the_first_run() {
-    let dir = test_dir("baseline-absent");
-    let path = dir.join("baseline.txt");
-    assert_eq!(read_baseline(&path).unwrap(), None);
 }

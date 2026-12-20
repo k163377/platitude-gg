@@ -22,6 +22,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use super::ratchet::Ratchet;
 use super::{collect, relative};
 use crate::lex::{Lang, Unread, blanked};
 
@@ -29,8 +30,6 @@ use crate::lex::{Lang, Unread, blanked};
 /// (.claude/rules/structure.md §長さの閾値).
 pub(super) const BACKSTOP: usize = 1000;
 
-/// Where the ratchet keeps what was already over when it went in.
-const BASELINE: &str = "crates/xtask/structure-baseline.txt";
 /// The exemptions from the backstop, which outrank it: paths only, one a
 /// line — the reason not to split lives in that file's header comment.
 const LEDGER: &str = ".claude/rules-refs/structure.md";
@@ -39,7 +38,10 @@ const LEDGER_SECTION: &str = "## 分割しない判断";
 /// Where a failing count sends its reader.
 pub(super) const RULES: &str = ".claude/rules/structure.md";
 
-const BASELINE_HEADER: &str = "\
+/// Where a file already over when the count went in is pinned.
+const BASELINE: Ratchet = Ratchet {
+    file: "crates/xtask/structure-baseline.txt",
+    header: "\
 # Baseline for `cargo xtask structure` — the files that were already past
 # .claude/rules/structure.md's length backstop when the count went in.
 #
@@ -53,7 +55,8 @@ const BASELINE_HEADER: &str = "\
 # outranks the backstop and needs no entry here.
 #
 # <code lines> <path from the workspace root>
-";
+",
+};
 
 /// One file counted: the code lines it is held to, and the physical lines
 /// they sit in.
@@ -74,78 +77,48 @@ impl Counted {
     }
 }
 
-/// The baseline ratchet over the files the ledger does not answer for:
-/// how many files it pins, and one failure per file past its line.
+/// The baseline over the files the ledger does not answer for: how many
+/// files it pins, and one failure per file past its line.
 pub(super) fn check_baseline(
     root: &Path,
     rest: &[&Counted],
-    scanned: usize,
 ) -> Result<(usize, Vec<String>), String> {
-    let baseline_path = root.join(BASELINE);
-    let Some(baseline) = read_baseline(&baseline_path)? else {
-        let fresh: BTreeMap<String, usize> = rest
-            .iter()
-            .map(|file| (file.path.clone(), file.code))
-            .collect();
-        write_baseline(&baseline_path, &fresh)?;
-        println!(
-            "structure: {scanned} files counted; wrote {BASELINE} pinning the {} already \
-             over the backstop — from here they may only shrink",
-            fresh.len()
-        );
-        return Ok((fresh.len(), Vec::new()));
-    };
+    let over: BTreeMap<String, usize> = rest
+        .iter()
+        .map(|file| (file.path.clone(), file.code))
+        .collect();
+    let held = BASELINE.hold(root, &over)?;
+    let failures = rest
+        .iter()
+        .filter_map(|file| {
+            let (_, pin) = held.refused.iter().find(|(path, _)| *path == file.path)?;
+            Some(refusal(file, *pin))
+        })
+        .collect();
+    Ok((held.pinned, failures))
+}
 
-    let mut failures: Vec<String> = Vec::new();
-    let mut next: BTreeMap<String, usize> = BTreeMap::new();
-    for file in rest {
-        match baseline.get(&file.path) {
-            None => failures.push(format!(
-                "{}: {}, {} past the {BACKSTOP}-line backstop — ask the design the question \
-                 ({RULES} §長さの閾値): split the responsibility out, or write why it is \
-                 not split in its header comment and list its path in {LEDGER}",
-                file.path,
-                file.measured(),
-                file.code - BACKSTOP,
-            )),
-            Some(&was) if file.code > was => {
-                failures.push(format!(
-                    "{}: {}, {} more than the {was} it is pinned at and {} past the \
-                     {BACKSTOP}-line backstop — a pinned file may only shrink \
-                     ({RULES} §長さの閾値): split first, or write why it is not split in \
-                     its header comment and list its path in {LEDGER}",
-                    file.path,
-                    file.measured(),
-                    file.code - was,
-                    file.code - BACKSTOP,
-                ));
-                // A failing run leaves its bar where it stood.
-                next.insert(file.path.clone(), was);
-            }
-            Some(&was) => {
-                next.insert(file.path.clone(), file.code.min(was));
-            }
-        }
+/// What is said of a file past the length it is held to: its `pin`, or the
+/// backstop where it has none.
+fn refusal(file: &Counted, pin: Option<usize>) -> String {
+    let past = file.code - BACKSTOP;
+    let measured = file.measured();
+    match pin {
+        None => format!(
+            "{}: {measured}, {past} past the {BACKSTOP}-line backstop — ask the design the \
+             question ({RULES} §長さの閾値): split the responsibility out, or write why it is \
+             not split in its header comment and list its path in {LEDGER}",
+            file.path,
+        ),
+        Some(was) => format!(
+            "{}: {measured}, {} more than the {was} it is pinned at and {past} past the \
+             {BACKSTOP}-line backstop — a pinned file may only shrink ({RULES} §長さの閾値): \
+             split first, or write why it is not split in its header comment and list its path \
+             in {LEDGER}",
+            file.path,
+            file.code - was,
+        ),
     }
-
-    if next != baseline {
-        let mut shrunk = 0;
-        for (path, lines) in &next {
-            if baseline.get(path).is_some_and(|was| lines < was) {
-                shrunk += 1;
-            }
-        }
-        let gone = baseline
-            .keys()
-            .filter(|path| !next.contains_key(*path))
-            .count();
-        write_baseline(&baseline_path, &next)?;
-        println!(
-            "structure: {BASELINE} followed the tree down ({shrunk} shorter, {gone} off the \
-             list) — commit it with the change that earned it"
-        );
-    }
-    Ok((next.len(), failures))
 }
 
 /// Every .rs and .qml under crates/, counted — all of them, since the
@@ -266,46 +239,6 @@ pub(super) fn check_ledger(ledger: &[String], counted: &[Counted]) -> Vec<String
 /// `models/nav.rs`'s neighbour `graph_nav.rs`).
 pub(super) fn names(entry: &str, path: &str) -> bool {
     path == entry || path.ends_with(&format!("/{entry}"))
-}
-
-fn read_baseline(path: &Path) -> Result<Option<BTreeMap<String, usize>>, String> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(format!("{}: {e}", path.display())),
-    };
-    let mut entries = BTreeMap::new();
-    for (index, line) in text.lines().enumerate() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let at = index + 1;
-        let (lines, file) = line.split_once(' ').ok_or_else(|| {
-            format!(
-                "{}:{at}: expected `<lines> <path>`, got {line:?}",
-                path.display()
-            )
-        })?;
-        let lines = lines.parse::<usize>().map_err(|e| {
-            format!(
-                "{}:{at}: {lines:?} is not a line count: {e}",
-                path.display()
-            )
-        })?;
-        entries.insert(file.trim().to_string(), lines);
-    }
-    Ok(Some(entries))
-}
-
-/// Writes the baseline with LF endings, as .gitattributes pins the tree:
-/// a CRLF rewrite would show as a diff on every Windows run.
-fn write_baseline(path: &Path, entries: &BTreeMap<String, usize>) -> Result<(), String> {
-    let mut text = String::from(BASELINE_HEADER);
-    for (file, lines) in entries {
-        text.push_str(&format!("{lines} {file}\n"));
-    }
-    std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 #[cfg(test)]

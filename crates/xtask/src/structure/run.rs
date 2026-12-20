@@ -183,7 +183,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         .iter()
         .filter(|file| file.code > BACKSTOP)
         .partition(|file| ledger.iter().any(|entry| names(entry, &file.path)));
-    let (pinned, over) = check_baseline(&root, &rest, counted.len())?;
+    let (pinned, over) = check_baseline(&root, &rest)?;
     failures.extend(over);
 
     let mut of_a_kind = Vec::new();

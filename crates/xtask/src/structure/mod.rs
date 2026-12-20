@@ -50,6 +50,7 @@ mod menu_words;
 mod modules;
 mod placements;
 mod popups;
+mod ratchet;
 mod relied_messages;
 mod run;
 pub(crate) mod singletons;
