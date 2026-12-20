@@ -13,6 +13,18 @@ const BASE_EPOCH: u64 = 1_700_000_000;
 /// never passes it.
 const HOOK_PROBE_ARG: &str = "--test-repo-probe";
 
+/// What `made` sets up, with its refs kept as files and again with them in a
+/// reftable where this git can move them there, each by the store's name.
+pub fn in_each_store(
+    made: impl Fn() -> TestRepo,
+) -> impl Iterator<Item = (&'static str, TestRepo)> {
+    let stores = [
+        Some(("files", made())),
+        made().into_reftable().map(|repo| ("reftable", repo)),
+    ];
+    stores.into_iter().flatten()
+}
+
 pub struct TestRepo {
     _dir: tempfile::TempDir,
     /// Replaces the developer's global config for TestRepo-spawned git only.
@@ -78,6 +90,13 @@ impl TestRepo {
         let repo_config = REPO_CONFIG.replace("{autocrlf}", "false");
         std::fs::write(&config, format!("{existing}{repo_config}")).expect("write repo config");
         Some(repo)
+    }
+
+    /// Moves this repository's refs into a reftable (`refs migrate`, git
+    /// 2.48+), or `None` where this git cannot.
+    fn into_reftable(mut self) -> Option<Self> {
+        self.git_ok(&["refs", "migrate", "--ref-format=reftable"])
+            .then_some(self)
     }
 
     fn init_with_autocrlf(autocrlf: &str) -> Self {

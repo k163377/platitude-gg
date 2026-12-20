@@ -73,7 +73,7 @@ async fn a_branch_delete_reads_the_refs_and_the_graph_and_nothing_else() {
             ("log -z", 1),
             ("stash list", 1),
             ("status", 0),
-            ("rev-parse --git-path", 0),
+            ("rev-parse --absolute-git-dir", 0),
             ("worktree list", 0),
         ] {
             assert_eq!(

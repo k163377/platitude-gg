@@ -452,7 +452,7 @@ fn commit(
             } else {
                 Vec::new()
             };
-            let standing = opstate::detect_at(&repo.git_dir);
+            let standing = opstate::detect_in(&exec, &repo, &cancel).await?;
             stop.holds(press, "", &standing, &repo.git_dir)?;
             commit::commit(&exec, &repo, &message, options, &cancel).await?;
             s.note_index_committed();

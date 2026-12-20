@@ -9,7 +9,7 @@ use crate::support::integrate::branch_row;
 use crate::support::session::{
     CaptureSink, command_words, install_todo_editor, opened, write_result,
 };
-use crate::support::{TestRepo, oid};
+use crate::support::{TestRepo, in_each_store, oid};
 use platitude_core::OperationKind;
 use platitude_core::sequencer::{RebaseStep, TodoAction};
 use platitude_core::session::HistoryWrite;
@@ -190,38 +190,43 @@ async fn a_squash_under_a_standing_merge_stops_at_the_carry() {
 /// The same guard on plain `rebase <upstream>`, under a cherry-pick.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_rebase_onto_under_a_standing_cherry_pick_stops_at_the_carry() {
-    let mut repo = diverged();
-    repo.git_expect_failure(&["cherry-pick", "side"]);
-    repo.write_file("f.txt", "resolved by hand\n");
-    repo.git(&["add", "f.txt"]);
-    let head = repo.git(&["rev-parse", "HEAD"]);
+    for (store, mut repo) in in_each_store(diverged) {
+        repo.git_expect_failure(&["cherry-pick", "side"]);
+        repo.write_file("f.txt", "resolved by hand\n");
+        repo.git(&["add", "f.txt"]);
+        let head = repo.git(&["rev-parse", "HEAD"]);
 
-    let (sink, session) = opened(&repo).await;
-    session
-        .submit(HistoryWrite::Rebase {
-            head: repo.head_seen(),
-            onto: branch_row(&mut repo, "side"),
-            options: platitude_core::integrate::RebaseOptions::default(),
-        })
-        .expect("accepted");
-    let refusal = write_result(&sink, OperationKind::Rebase)
-        .await
-        .expect("the rebase is refused");
-    assert!(
-        refusal.contains("cherry-pick"),
-        "the refusal names what is standing: {refusal}"
-    );
-    assert!(
-        repo.path.join(".git").join("CHERRY_PICK_HEAD").exists(),
-        "the cherry-pick is still standing"
-    );
-    assert_eq!(
-        repo.git(&["rev-parse", "HEAD"]),
-        head,
-        "the tip is untouched"
-    );
-    assert_eq!(repo.git(&["stash", "list"]), "", "nothing was stashed");
-    session.close_and_wait().await;
+        let (sink, session) = opened(&repo).await;
+        session
+            .submit(HistoryWrite::Rebase {
+                head: repo.head_seen(),
+                onto: branch_row(&mut repo, "side"),
+                options: platitude_core::integrate::RebaseOptions::default(),
+            })
+            .expect("accepted");
+        let refusal = write_result(&sink, OperationKind::Rebase)
+            .await
+            .expect("the rebase is refused");
+        assert!(
+            refusal.contains("cherry-pick"),
+            "{store}: the refusal names what is standing: {refusal}"
+        );
+        assert!(
+            repo.git_ok(&["rev-parse", "--verify", "CHERRY_PICK_HEAD"]),
+            "{store}: the cherry-pick is still standing"
+        );
+        assert_eq!(
+            repo.git(&["rev-parse", "HEAD"]),
+            head,
+            "{store}: the tip is untouched"
+        );
+        assert_eq!(
+            repo.git(&["stash", "list"]),
+            "",
+            "{store}: nothing was stashed"
+        );
+        session.close_and_wait().await;
+    }
 }
 
 /// A bisect stands aside: a stash leaves it running, so the work carries as

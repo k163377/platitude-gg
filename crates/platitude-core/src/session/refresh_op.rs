@@ -92,7 +92,8 @@ impl RepoSession {
     /// (`ci/baseline/poll-cost-windows-x64.md`).
     ///
     /// Open to every caller: a repository with nothing standing answers
-    /// exactly that.
+    /// exactly that — and so does a reftable with a cherry-pick or a revert
+    /// standing, which no file shows and which counts no steps.
     pub fn refresh_op_progress(self: &Arc<Self>) {
         let Some(git_dir) = self.git_dir() else {
             return;
@@ -327,12 +328,17 @@ impl RepoSession {
         looked: u64,
         status: Result<WorktreeStatus, GitError>,
     ) -> Reread {
-        let (workdir, git_dir) = (info.workdir, info.git_dir);
         let cancel = self.root_cancel.clone();
-        match status {
-            Ok(mut status) => {
+        let read = match status {
+            Ok(status) => opstate::detect_in(&self.executor, &info, &cancel)
+                .await
+                .map(|op_state| (status, op_state)),
+            Err(e) => Err(e),
+        };
+        let (workdir, git_dir) = (info.workdir, info.git_dir);
+        match read {
+            Ok((mut status, op_state)) => {
                 self.read_well(FollowUp::Status.label());
-                let op_state = opstate::detect_at(&git_dir);
                 // Fenced by a write that ended after this looked: read
                 // again.
                 if !self.standing.current(looked) {

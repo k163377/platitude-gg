@@ -4,6 +4,7 @@ use std::path::Path;
 
 use tokio_util::sync::CancellationToken;
 
+use crate::Oid;
 use crate::error::GitError;
 use crate::opstate::{self, OpState};
 use crate::process::{GitCommand, GitExecutor};
@@ -105,9 +106,9 @@ impl InProgress {
 /// backend's): git rewrites none of them for as long as the operation
 /// stands, a rebase going on to its next step included, and begun anew from
 /// the same ones it is the same operation to this. Of a cherry-pick or a
-/// revert the one its stop is on, which moves as a sequence of them goes on.
-/// A reftable keeps `ORIG_HEAD` in itself, not in a file: a merge there is
-/// told by what it brings in alone.
+/// revert the one its stop is on ([`OpState::replaying`]), which moves as a
+/// sequence of them goes on. A reftable keeps `ORIG_HEAD` in itself, not in
+/// a file: a merge there is told by what it brings in alone.
 #[must_use]
 pub fn standing_commits(state: &OpState, git_dir: &Path) -> String {
     let files: &[&str] = match InProgress::from_state(state) {
@@ -118,8 +119,13 @@ pub fn standing_commits(state: &OpState, git_dir: &Path) -> String {
             "rebase-apply/orig-head",
             "rebase-apply/onto",
         ],
-        Some(InProgress::CherryPick) => &["CHERRY_PICK_HEAD"],
-        Some(InProgress::Revert) => &["REVERT_HEAD"],
+        Some(InProgress::CherryPick | InProgress::Revert) => {
+            return state
+                .replaying
+                .as_ref()
+                .map(Oid::to_hex)
+                .unwrap_or_default();
+        }
         None => &[],
     };
     files

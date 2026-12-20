@@ -3,7 +3,7 @@
 //! while an operation stands is in [`periodic`].
 
 use crate::support::session::{CaptureSink, opened, write_answer, write_result};
-use crate::support::{TestRepo, oid};
+use crate::support::{TestRepo, in_each_store, oid};
 use platitude_core::OperationKind;
 use platitude_core::integrate::StopSeen;
 use platitude_core::session::SessionEvent;
@@ -655,46 +655,60 @@ async fn a_conflicting_apply_is_not_a_failure_either() {
 /// `--abort` still on the exit card (デザイン規約 §進行中の操作から出る).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_move_out_of_a_stopped_pick_puts_it_in_a_stash() {
-    let mut repo = colliding_branches();
-    repo.commit_file("both.txt", "ours\n", "main");
-    let before = repo.git(&["rev-parse", "HEAD"]);
-    repo.git_expect_failure(&["cherry-pick", "other"]);
-    assert!(
-        repo.git(&["status", "--porcelain=v2"]).contains("u UU"),
-        "the pick stopped on a conflict"
-    );
+    let ours_too = || {
+        let mut repo = colliding_branches();
+        repo.commit_file("both.txt", "ours\n", "main");
+        repo
+    };
+    for (store, mut repo) in in_each_store(ours_too) {
+        let before = repo.git(&["rev-parse", "HEAD"]);
+        repo.git_expect_failure(&["cherry-pick", "other"]);
+        assert!(
+            repo.git(&["status", "--porcelain=v2"]).contains("u UU"),
+            "{store}: the pick stopped on a conflict"
+        );
 
-    let (sink, session) = opened(&repo).await;
-    session
-        .submit(TreeWrite::CheckoutLeavingOperation {
-            target: platitude_core::branch::CheckoutTarget::Branch {
-                name: "other".into(),
-            },
-            stop: StopSeen::of("cherry-pick", 0, String::new()),
-        })
-        .expect("accepted");
-    assert_eq!(write_result(&sink, OperationKind::Checkout).await, None);
-    assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "other");
-    assert_eq!(
-        repo.git(&["status", "--porcelain=v2"]),
-        "",
-        "the tree went into the stash, so nothing is in the move's way"
-    );
-    assert_eq!(
-        repo.git(&["stash", "list"]).lines().count(),
-        1,
-        "and it is still somewhere: the entry is not popped at the far end"
-    );
-    assert_eq!(
-        repo.git(&["rev-parse", "main"]),
-        before,
-        "the branch it was on is where it was — nothing was rewound"
-    );
-    assert!(
-        !repo.path.join(".git/sequencer").exists(),
-        "nothing of the pick is left for the next command to trip over"
-    );
-    session.close_and_wait().await;
+        let (sink, session) = opened(&repo).await;
+        session
+            .submit(TreeWrite::CheckoutLeavingOperation {
+                target: platitude_core::branch::CheckoutTarget::Branch {
+                    name: "other".into(),
+                },
+                stop: StopSeen::of("cherry-pick", 0, String::new()),
+            })
+            .expect("accepted");
+        assert_eq!(
+            write_result(&sink, OperationKind::Checkout).await,
+            None,
+            "{store}"
+        );
+        assert_eq!(
+            repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]),
+            "other",
+            "{store}"
+        );
+        assert_eq!(
+            repo.git(&["status", "--porcelain=v2"]),
+            "",
+            "{store}: the tree went into the stash, so nothing is in the move's way"
+        );
+        assert_eq!(
+            repo.git(&["stash", "list"]).lines().count(),
+            1,
+            "{store}: and it is still somewhere: the entry is not popped at the far end"
+        );
+        assert_eq!(
+            repo.git(&["rev-parse", "main"]),
+            before,
+            "{store}: the branch it was on is where it was — nothing was rewound"
+        );
+        assert!(
+            !repo.path.join(".git/sequencer").exists()
+                && !repo.git_ok(&["rev-parse", "--verify", "CHERRY_PICK_HEAD"]),
+            "{store}: nothing of the pick is left for the next command to trip over"
+        );
+        session.close_and_wait().await;
+    }
 }
 
 /// The same move out of a stopped rebase aborts instead: `rebase --quit`

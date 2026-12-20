@@ -2,38 +2,39 @@
 //! cherry-pick / revert / bisect) by marker files.
 //!
 //! Every marker is the worktree's own (gitrepository-layout puts none
-//! of them in the common directory): a caller holding the git directory
-//! `repo::open` resolved reads them under it ([`detect_at`]), one holding
-//! only a working tree asks `rev-parse --git-path` ([`detect`]).
-//!
-//! A status read reads a stopped operation with no process at all:
-//! `detect_at`, `integrate::rebase_standing`, `integrate::standing_commits`,
-//! `integrate::stopped_message`, `merge_heads` and the rebase side of
-//! `conflict::sides` all read files under `RepoInfo::git_dir`, which for
-//! a linked worktree equals `--git-path` for every marker (the common
+//! of them in the common directory), so all of them stand under the git
+//! directory `repo::open` resolved, a linked worktree's its own (the common
 //! directory holds objects, refs, packed-refs, config, hooks, info, logs,
-//! worktrees and the like).
-//! A caller holding only a working tree — inside a write, or
-//! `discards::restore` on another worktree — asks [`detect`]. Held by
-//! `session_integration::standing_reads` (no process; separate stops in
-//! the main and a linked worktree).
+//! worktrees and the like). A caller holding the opened repository asks
+//! [`detect_in`]; one holding only a working tree — inside a write, or
+//! `discards::restore` on another worktree — asks [`detect`].
+//!
+//! **A reftable keeps `CHERRY_PICK_HEAD` and `REVERT_HEAD` in itself, as it
+//! keeps every ref, and no file shows either**; `MERGE_HEAD`, `BISECT_LOG`
+//! and the rebase's folders are files there too (measured on 2.55). Only git
+//! reads a reftable, so the two above ask it there, one process more.
+//! [`detect_at`] runs none, and sees neither operation in such a repository.
+//!
+//! With refs kept as files a status read reads a stopped operation with no
+//! process at all: `detect_in`, `integrate::rebase_standing`,
+//! `integrate::standing_commits`, `integrate::stopped_message`,
+//! `merge_heads` and the rebase side of `conflict::sides` all read files
+//! under `RepoInfo::git_dir`. Held by `session_integration::standing_reads`
+//! (no process; separate stops in the main and a linked worktree; a
+//! cherry-pick and a revert in either store).
 
 use std::path::Path;
 
 use tokio_util::sync::CancellationToken;
 
+use crate::Oid;
 use crate::error::GitError;
 use crate::process::{GitCommand, GitExecutor};
+use crate::repo::{RefStore, RepoInfo};
 
-/// Marker names resolved via `--git-path`, in query order.
-const MARKERS: [&str; 6] = [
-    "rebase-merge",
-    "rebase-apply",
-    "MERGE_HEAD",
-    "CHERRY_PICK_HEAD",
-    "REVERT_HEAD",
-    "BISECT_LOG",
-];
+/// The markers that are refs, each the commit its operation's stop is on.
+const CHERRY_PICK_HEAD: &str = "CHERRY_PICK_HEAD";
+const REVERT_HEAD: &str = "REVERT_HEAD";
 
 /// Which multi-step operations are currently in progress.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -43,6 +44,9 @@ pub struct OpState {
     pub cherry_picking: bool,
     pub reverting: bool,
     pub bisecting: bool,
+    /// The commit the stop of a cherry-pick or a revert is on, as its marker
+    /// holds it. `None` where neither marker stands, or it could not be read.
+    pub replaying: Option<Oid>,
 }
 
 impl OpState {
@@ -97,45 +101,95 @@ pub(crate) fn git_file(git_dir: &Path, rel: &str) -> String {
         .unwrap_or_default()
 }
 
-/// Detects in-progress operations without a process, for a caller holding
-/// the git directory `repo::open` resolved ([`crate::repo::RepoInfo`],
-/// linked worktrees included) — cheap enough for
-/// `RepoSession::refresh_op_progress` to ask several times a second.
+/// What stands by the files under `git_dir` alone, with no process, for a
+/// caller holding the git directory `repo::open` resolved
+/// ([`crate::repo::RepoInfo`], linked worktrees included) — cheap enough for
+/// `RepoSession::refresh_op_progress`, which counts a rebase out, to ask
+/// several times a second. Blind to a reftable's cherry-pick and revert (the
+/// module doc): what has to tell those asks [`detect_in`].
 #[must_use]
 pub fn detect_at(git_dir: &Path) -> OpState {
     let has = |marker: &str| git_dir.join(marker).exists();
+    let on = |marker: &str| Oid::from_hex_str(&git_file(git_dir, marker)).ok();
     OpState {
-        rebasing: has(MARKERS[0]) || has(MARKERS[1]),
-        merging: has(MARKERS[2]),
-        cherry_picking: has(MARKERS[3]),
-        reverting: has(MARKERS[4]),
-        bisecting: has(MARKERS[5]),
+        rebasing: has("rebase-merge") || has("rebase-apply"),
+        merging: has("MERGE_HEAD"),
+        cherry_picking: has(CHERRY_PICK_HEAD),
+        reverting: has(REVERT_HEAD),
+        bisecting: has("BISECT_LOG"),
+        replaying: on(CHERRY_PICK_HEAD).or_else(|| on(REVERT_HEAD)),
     }
 }
 
-/// Detects in-progress operations for the repository at `workdir`.
+/// Detects in-progress operations in the opened `repo`: [`detect_at`], and
+/// what a reftable shows in no file asked of git.
+pub async fn detect_in(
+    executor: &GitExecutor,
+    repo: &RepoInfo,
+    cancel: &CancellationToken,
+) -> Result<OpState, GitError> {
+    let state = detect_at(&repo.git_dir);
+    match repo.ref_store {
+        RefStore::Files => Ok(state),
+        RefStore::Reftable => with_the_tables(state, executor, &repo.workdir, cancel).await,
+    }
+}
+
+/// Detects in-progress operations for the repository at `workdir`, whose git
+/// directory and ref store it asks of git.
 pub async fn detect(
     executor: &GitExecutor,
     workdir: &Path,
     cancel: &CancellationToken,
 ) -> Result<OpState, GitError> {
-    let mut cmd = GitCommand::new().cwd(workdir).arg("rev-parse");
-    for marker in MARKERS {
-        cmd = cmd.args(["--git-path", marker]);
-    }
+    // As `repo::open` asks for the store: a git without reftables writes the
+    // option back.
+    let cmd = GitCommand::new().cwd(workdir).args([
+        "rev-parse",
+        "--absolute-git-dir",
+        "--show-ref-format",
+    ]);
+    let command = cmd.describe();
     let out = executor.run(cmd, cancel).await?;
     let text = out.stdout_utf8();
-    let mut exists = [false; MARKERS.len()];
-    for (i, line) in text.lines().take(MARKERS.len()).enumerate() {
-        // --git-path prints paths relative to the cwd (the workdir) or
-        // absolute ones; joining handles both.
-        exists[i] = workdir.join(line.trim_end()).exists();
+    let mut lines = text.lines().map(str::trim_end);
+    let Some(git_dir) = lines.next() else {
+        return Err(GitError::UnexpectedOutput {
+            command,
+            message: "it named no git directory".to_string(),
+        });
+    };
+    let state = detect_at(Path::new(git_dir));
+    // not git's words: `--show-ref-format`'s answer
+    if lines.next() != Some("reftable") {
+        return Ok(state);
     }
+    with_the_tables(state, executor, workdir, cancel).await
+}
+
+/// `state` with the two markers only git reads out of a reftable: one
+/// `cat-file`, which answers a line each, the commit's id first or the name
+/// it was asked by.
+async fn with_the_tables(
+    state: OpState,
+    executor: &GitExecutor,
+    workdir: &Path,
+    cancel: &CancellationToken,
+) -> Result<OpState, GitError> {
+    let cmd = GitCommand::new()
+        .cwd(workdir)
+        .args(["cat-file", "--batch-check"])
+        .input(format!("{CHERRY_PICK_HEAD}\n{REVERT_HEAD}\n"));
+    let out = executor.run(cmd, cancel).await?;
+    let text = out.stdout_utf8();
+    let mut on = text
+        .lines()
+        .map(|line| Oid::from_hex_str(line.split(' ').next().unwrap_or_default()).ok());
+    let (picked, reverted) = (on.next().flatten(), on.next().flatten());
     Ok(OpState {
-        rebasing: exists[0] || exists[1],
-        merging: exists[2],
-        cherry_picking: exists[3],
-        reverting: exists[4],
-        bisecting: exists[5],
+        cherry_picking: picked.is_some(),
+        reverting: reverted.is_some(),
+        replaying: picked.or(reverted),
+        ..state
     })
 }

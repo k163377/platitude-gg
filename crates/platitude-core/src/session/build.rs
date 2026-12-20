@@ -349,8 +349,8 @@ pub(super) fn standing_name(state: &OpState) -> &'static str {
 /// stashes nothing (exit 0), so no entry is left behind.
 ///
 /// Held to the stop the question showed (`seen`) ahead of the move to
-/// `landing` ([`integrate::StopSeen::holds`]). What stands is read with no
-/// process, so the read is the last thing before git.
+/// `landing` ([`integrate::StopSeen::holds`]), what stands read last of all
+/// before git ([`opstate::detect_in`]).
 pub(super) async fn leave_operation(
     executor: &GitExecutor,
     repo: &RepoInfo,
@@ -358,7 +358,7 @@ pub(super) async fn leave_operation(
     landing: &str,
     cancel: &CancellationToken,
 ) -> Result<(), GitError> {
-    let state = opstate::detect_at(&repo.git_dir);
+    let state = opstate::detect_in(executor, repo, cancel).await?;
     seen.holds(StopPress::Leave, landing, &state, &repo.git_dir)?;
     let standing = integrate::InProgress::from_state(&state);
     if standing == Some(integrate::InProgress::Rebase) {

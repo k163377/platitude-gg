@@ -1,8 +1,8 @@
 //! Cherry-pick and revert, including the ones that land as nothing.
 
-use crate::support::TestRepo;
 use crate::support::exec::{env, observed_env};
 use crate::support::integrate::{conflicting_branches, current_op};
+use crate::support::{TestRepo, in_each_store};
 use platitude_core::integrate::{self, Continuation, InProgress, Landing};
 use platitude_core::opstate;
 use platitude_core::process::Kept;
@@ -30,44 +30,55 @@ async fn a_cherry_pick_the_branch_already_has_leaves_nothing_behind() {
     use platitude_core::process::CommandEnd;
     use std::sync::Arc;
 
-    let mut repo = TestRepo::init();
-    repo.commit_file("f.txt", "base\n", "root");
-    repo.git(&["checkout", "-b", "side"]);
-    let picked = repo.commit_file_id("f.txt", "base\nsame\n", "the change");
-    repo.git(&["checkout", "main"]);
-    // The same content under main's own commit: `picked` has nothing to write.
-    repo.commit_file("f.txt", "base\nsame\n", "the same change, arrived at here");
-    let before = repo.git(&["rev-parse", "HEAD"]);
+    let picked_already = || {
+        let mut repo = TestRepo::init();
+        repo.commit_file("f.txt", "base\n", "root");
+        repo.git(&["checkout", "-b", "side"]);
+        repo.commit_file("f.txt", "base\nsame\n", "the change");
+        repo.git(&["checkout", "main"]);
+        // The same content under main's own commit: the pick of `side` has
+        // nothing to write.
+        repo.commit_file("f.txt", "base\nsame\n", "the same change, arrived at here");
+        repo
+    };
+    for (store, mut repo) in in_each_store(picked_already) {
+        let picked = repo.git(&["rev-parse", "side"]);
+        let before = repo.git(&["rev-parse", "HEAD"]);
 
-    let ends = Arc::new(Ends::default());
-    let (exec, cancel) = observed_env(ends.clone(), Kept::Asked);
-    integrate::cherry_pick(&exec, &repo.path, &[picked], &cancel)
-        .await
-        .expect("a pick with nothing in it is not a failure");
+        let ends = Arc::new(Ends::default());
+        let (exec, cancel) = observed_env(ends.clone(), Kept::Asked);
+        integrate::cherry_pick(&exec, &repo.path, &[picked], &cancel)
+            .await
+            .expect("a pick with nothing in it is not a failure");
 
-    assert_eq!(
-        repo.git(&["rev-parse", "HEAD"]),
-        before,
-        "no commit written"
-    );
-    nothing_in_progress(&repo).await;
-    assert_eq!(repo.git(&["status", "--porcelain"]), "", "tree untouched");
+        assert_eq!(
+            repo.git(&["rev-parse", "HEAD"]),
+            before,
+            "{store}: no commit written"
+        );
+        nothing_in_progress(&repo).await;
+        assert_eq!(
+            repo.git(&["status", "--porcelain"]),
+            "",
+            "{store}: tree untouched"
+        );
 
-    // The stop is an answer, so the log keeps the row without raising
-    // itself over it (デザイン規約「終了コードで答える問い合わせは」).
-    let recorded = ends.0.lock().unwrap().clone();
-    assert!(
-        recorded
-            .iter()
-            .any(|end| matches!(end, CommandEnd::Answered(1))),
-        "the stop was recorded as an answer: {recorded:?}"
-    );
-    assert!(
-        !recorded
-            .iter()
-            .any(|end| matches!(end, CommandEnd::Exited(code) if *code != 0)),
-        "nothing here failed: {recorded:?}"
-    );
+        // The stop is an answer, so the log keeps the row without raising
+        // itself over it (デザイン規約「終了コードで答える問い合わせは」).
+        let recorded = ends.0.lock().unwrap().clone();
+        assert!(
+            recorded
+                .iter()
+                .any(|end| matches!(end, CommandEnd::Answered(1))),
+            "{store}: the stop was recorded as an answer: {recorded:?}"
+        );
+        assert!(
+            !recorded
+                .iter()
+                .any(|end| matches!(end, CommandEnd::Exited(code) if *code != 0)),
+            "{store}: nothing here failed: {recorded:?}"
+        );
+    }
 }
 
 /// `--allow-empty` lands it: without it git stops here in the same words as
@@ -259,22 +270,29 @@ fn conflicting_sides() -> (TestRepo, String) {
 
 #[tokio::test]
 async fn a_conflicting_cherry_pick_is_routed_to_the_right_command() {
-    let (repo, picked) = conflicting_sides();
-    let (exec, cancel) = env();
+    for (store, mut repo) in in_each_store(conflicting_branches) {
+        let picked = repo.git(&["rev-parse", "side"]);
+        let (exec, cancel) = env();
 
-    // A stop is a landing, as for a merge (デザイン規約 §進行中の操作から出る).
-    assert_eq!(
-        integrate::cherry_pick(&exec, &repo.path, &[picked], &cancel)
+        // A stop is a landing, as for a merge (デザイン規約 §進行中の操作から出る).
+        assert_eq!(
+            integrate::cherry_pick(&exec, &repo.path, &[picked], &cancel)
+                .await
+                .expect("a conflict is an answer, not a failure"),
+            Landing::Stopped,
+            "{store}"
+        );
+        assert_eq!(
+            current_op(&repo).await,
+            Some(InProgress::CherryPick),
+            "{store}"
+        );
+
+        integrate::resolve_current(&exec, &repo.path, Continuation::Abort, &cancel)
             .await
-            .expect("a conflict is an answer, not a failure"),
-        Landing::Stopped
-    );
-    assert_eq!(current_op(&repo).await, Some(InProgress::CherryPick));
-
-    integrate::resolve_current(&exec, &repo.path, Continuation::Abort, &cancel)
-        .await
-        .expect("abort");
-    assert_eq!(current_op(&repo).await, None);
+            .expect("abort");
+        assert_eq!(current_op(&repo).await, None, "{store}");
+    }
 }
 
 /// The stop is recorded as an answer, so no panel rises over a conflict
@@ -285,34 +303,41 @@ async fn a_conflicting_revert_stops_rather_than_failing() {
     use platitude_core::process::CommandEnd;
     use std::sync::Arc;
 
-    let mut repo = TestRepo::init();
-    repo.commit_file("f.txt", "one\n", "root");
-    let added = repo.commit_file_id("f.txt", "one\ntwo\n", "adds the line");
-    // The line the revert would remove was rewritten, so it collides.
-    repo.commit_file("f.txt", "one\nrewritten\n", "says it another way");
+    let rewritten_line = || {
+        let mut repo = TestRepo::init();
+        repo.commit_file("f.txt", "one\n", "root");
+        repo.commit_file("f.txt", "one\ntwo\n", "adds the line");
+        // The line the revert would remove was rewritten, so it collides.
+        repo.commit_file("f.txt", "one\nrewritten\n", "says it another way");
+        repo
+    };
+    for (store, mut repo) in in_each_store(rewritten_line) {
+        let added = repo.git(&["rev-parse", "HEAD~1"]);
 
-    let ends = Arc::new(Ends::default());
-    let (exec, cancel) = observed_env(ends.clone(), Kept::Asked);
-    assert_eq!(
-        integrate::revert(&exec, &repo.path, &[added], &cancel)
+        let ends = Arc::new(Ends::default());
+        let (exec, cancel) = observed_env(ends.clone(), Kept::Asked);
+        assert_eq!(
+            integrate::revert(&exec, &repo.path, &[added], &cancel)
+                .await
+                .expect("a conflict is an answer, not a failure"),
+            Landing::Stopped,
+            "{store}"
+        );
+        assert_eq!(current_op(&repo).await, Some(InProgress::Revert), "{store}");
+
+        let recorded = ends.0.lock().unwrap().clone();
+        assert!(
+            !recorded
+                .iter()
+                .any(|end| matches!(end, CommandEnd::Exited(code) if *code != 0)),
+            "{store}: nothing here failed: {recorded:?}"
+        );
+
+        integrate::resolve_current(&exec, &repo.path, Continuation::Abort, &cancel)
             .await
-            .expect("a conflict is an answer, not a failure"),
-        Landing::Stopped
-    );
-    assert_eq!(current_op(&repo).await, Some(InProgress::Revert));
-
-    let recorded = ends.0.lock().unwrap().clone();
-    assert!(
-        !recorded
-            .iter()
-            .any(|end| matches!(end, CommandEnd::Exited(code) if *code != 0)),
-        "nothing here failed: {recorded:?}"
-    );
-
-    integrate::resolve_current(&exec, &repo.path, Continuation::Abort, &cancel)
-        .await
-        .expect("abort");
-    assert_eq!(current_op(&repo).await, None);
+            .expect("abort");
+        assert_eq!(current_op(&repo).await, None, "{store}");
+    }
 }
 
 /// Only a stop turns into a landing; other failures (exit 128, no marker)

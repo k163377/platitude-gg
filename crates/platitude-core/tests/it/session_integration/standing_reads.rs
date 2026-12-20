@@ -1,14 +1,15 @@
 //! What a status read spends on the operation a worktree has stopped: file
 //! reads under the worktree's own git directory, which the opening resolved
-//! (`RepoInfo::git_dir`) — no `rev-parse --git-path` per read, and in a
+//! (`RepoInfo::git_dir`) — git is asked neither where that is nor what stands
+//! there, but for the two markers a reftable keeps in itself —, and in a
 //! linked worktree its own directory, not the main worktree's.
 
 use platitude_core::session::{Recording, RepoSession, SessionEvent};
 use std::sync::Arc;
 
-use crate::support::TestRepo;
 use crate::support::session::{CaptureSink, opened, opened_at};
 use crate::support::wait::bounded;
+use crate::support::{TestRepo, in_each_store};
 
 /// What the newest status reading said about the stopped operation:
 /// merging, rebasing, the step count, the commits that tell it from another
@@ -69,6 +70,15 @@ async fn read_status(sink: &CaptureSink, session: &Arc<RepoSession>) -> Vec<Stri
     ran
 }
 
+/// How many of the commands `ran` ask git about a stopped operation: where its
+/// files are, or which commit its marker holds.
+fn asked_of_the_stop(ran: &[String]) -> usize {
+    let asks = ["--git-path", "--absolute-git-dir", "cat-file"];
+    ran.iter()
+        .filter(|command| asks.iter().any(|ask| command.contains(ask)))
+        .count()
+}
+
 /// main and side both change the same line of `f.txt`.
 fn conflicting_branches() -> TestRepo {
     let mut repo = TestRepo::init();
@@ -89,11 +99,7 @@ async fn a_stopped_merge_is_read_without_asking_git_where_its_files_are() {
 
     let ran = read_status(&sink, &session).await;
 
-    let resolved: Vec<&String> = ran.iter().filter(|c| c.contains("--git-path")).collect();
-    assert!(
-        resolved.is_empty(),
-        "the status read resolved paths: {ran:#?}"
-    );
+    assert_eq!(asked_of_the_stop(&ran), 0, "{ran:#?}");
     let standing = last_standing(&sink);
     assert!(standing.merging, "{standing:?}");
     assert_eq!(standing.theirs, "side", "{standing:?}");
@@ -113,11 +119,7 @@ async fn a_stopped_rebase_is_read_without_asking_git_where_its_files_are() {
 
     let ran = read_status(&sink, &session).await;
 
-    let resolved: Vec<&String> = ran.iter().filter(|c| c.contains("--git-path")).collect();
-    assert!(
-        resolved.is_empty(),
-        "the status read resolved paths: {ran:#?}"
-    );
+    assert_eq!(asked_of_the_stop(&ran), 0, "{ran:#?}");
     let standing = last_standing(&sink);
     assert!(standing.rebasing, "{standing:?}");
     assert_eq!(standing.progress, Some((1, 1)), "{standing:?}");
@@ -126,40 +128,48 @@ async fn a_stopped_rebase_is_read_without_asking_git_where_its_files_are() {
 
 /// A cherry-pick or a revert of several commits is told by the one its stop
 /// is on, in full: a commit no branch reaches is one git has no name for, and
-/// a `--skip` typed in a terminal moves nothing else a status says.
+/// a `--skip` typed in a terminal moves nothing else a status says. A
+/// reftable shows its marker in no file, and is read all the same.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stopped_pick_or_revert_is_told_by_the_commit_it_is_on() {
-    let mut repo = TestRepo::init();
-    for (said, text) in [("root", "base\n"), ("one", "one\n"), ("two", "two\n")] {
-        repo.commit_file("f.txt", text, said);
-    }
-    let [one, two] = ["main~1", "main"].map(|rev| repo.git(&["rev-parse", rev]));
-    repo.git(&["checkout", "-q", "-B", "main", "main~2"]);
-    repo.commit_file("f.txt", "here\n", "here");
-    let (sink, session) = opened(&repo).await;
-    sink.opening_settled(&session).await;
+    let beside_two = || {
+        let mut repo = TestRepo::init();
+        for (said, text) in [("root", "base\n"), ("one", "one\n"), ("two", "two\n")] {
+            repo.commit_file("f.txt", text, said);
+        }
+        repo.git(&["checkout", "-q", "-B", "main", "main~2"]);
+        repo.commit_file("f.txt", "here\n", "here");
+        repo
+    };
+    for (store, mut repo) in in_each_store(beside_two) {
+        let [one, two] = ["main@{2}~1", "main@{2}"].map(|rev| repo.git(&["rev-parse", rev]));
+        let (sink, session) = opened(&repo).await;
+        sink.opening_settled(&session).await;
 
-    for op in ["cherry-pick", "revert"] {
-        repo.git_expect_failure(&[op, &one, &two]);
-        read_status(&sink, &session).await;
-        let first = last_standing(&sink);
-        assert_eq!(
-            (first.op_commits, first.theirs),
-            (one.clone(), String::new()),
-            "{op}"
-        );
+        for op in ["cherry-pick", "revert"] {
+            repo.git_expect_failure(&[op, &one, &two]);
+            let ran = read_status(&sink, &session).await;
+            let asks = usize::from(store == "reftable");
+            assert_eq!(asked_of_the_stop(&ran), asks, "{store}: {op}: {ran:#?}");
+            let first = last_standing(&sink);
+            assert_eq!(
+                (first.op_commits, first.theirs),
+                (one.clone(), String::new()),
+                "{store}: {op}"
+            );
 
-        repo.git_expect_failure(&[op, "--skip"]);
-        read_status(&sink, &session).await;
-        let next = last_standing(&sink);
-        assert_eq!(
-            (next.op_commits, next.theirs),
-            (two.clone(), String::new()),
-            "{op}"
-        );
-        repo.git(&[op, "--abort"]);
+            repo.git_expect_failure(&[op, "--skip"]);
+            read_status(&sink, &session).await;
+            let next = last_standing(&sink);
+            assert_eq!(
+                (next.op_commits, next.theirs),
+                (two.clone(), String::new()),
+                "{store}: {op}"
+            );
+            repo.git(&[op, "--abort"]);
+        }
+        session.close_and_wait().await;
     }
-    session.close_and_wait().await;
 }
 
 /// Each worktree stands for itself: the main worktree stopped mid-rebase, the

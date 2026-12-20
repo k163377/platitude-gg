@@ -699,6 +699,7 @@ const REBASING: OpState = OpState {
     cherry_picking: false,
     reverting: false,
     bisecting: false,
+    replaying: None,
 };
 
 /// A model whose badge a tick stamped `looked` put at `step` of `steps`.

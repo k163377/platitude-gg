@@ -407,7 +407,7 @@ fn resolve(
     replaying(
         OperationKind::Resolve,
         task(move |exec, repo, cancel| async move {
-            let state = opstate::detect_at(&repo.git_dir);
+            let state = opstate::detect_in(&exec, &repo, &cancel).await?;
             seen.holds(StopPress::WayOut, "", &state, &repo.git_dir)?;
             let Some(op) = integrate::InProgress::from_state(&state) else {
                 return Ok(());

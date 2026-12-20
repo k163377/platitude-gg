@@ -3,8 +3,10 @@
 //! was made on (`integrate::StopSeen`). What changed between the press and the
 //! write's turn — from outside the window, or by a write queued ahead — has
 //! the write refused before git runs anything, never act on what the name
-//! holds by then. A pull is the one that follows instead: git can be handed
-//! the branch it was pressed on wherever HEAD has gone.
+//! holds by then. Two go on instead: a pull follows the branch it was pressed
+//! on, which git can be handed wherever HEAD has gone, and a press on a stopped
+//! cherry-pick or revert, held to the kind of operation alone
+//! (`integrate::StopSeen`), acts on the one of that kind standing by then.
 
 use crate::support::integrate::conflicting_branches;
 use crate::support::remote::{
@@ -12,7 +14,7 @@ use crate::support::remote::{
 };
 use crate::support::session::{CaptureSink, TestSession, opened, write_answer};
 use crate::support::wait::bounded;
-use crate::support::{TestRepo, oid};
+use crate::support::{TestRepo, in_each_store, oid};
 use platitude_core::branch::CheckoutTarget;
 use platitude_core::commit::CommitOptions;
 use platitude_core::integrate::{Continuation, InProgress, StopSeen};
@@ -760,27 +762,29 @@ async fn an_abort_pressed_on_a_stop_that_ended_undoes_no_other() {
 }
 
 /// A cherry-pick gone on to the next of its commits has not ended: a press on
-/// the stop before is never told that it has.
+/// the stop before is never told that it has. Held to the kind alone, it goes
+/// through on the stop standing by then.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_abort_pressed_on_a_pick_gone_on_is_not_told_it_ended() {
-    let mut repo = four_branches_over_one_line();
-    repo.git_expect_failure(&["cherry-pick", "side", "other"]);
-    let (sink, session) = opened(&repo).await;
-    let seen = stop_shown(&sink, &session).await;
-    repo.git_expect_failure(&["cherry-pick", "--skip"]);
-    let id = session
-        .submit(HistoryWrite::Resolve {
-            continuation: Continuation::Abort,
-            seen,
-        })
-        .expect("accepted")
-        .id;
-    let refused = refused_as(&sink, id).await;
-    assert_ne!(
-        refused.map(|(kind, ..)| kind),
-        Some(ReportKind::StopEnded(StopPress::WayOut))
-    );
-    session.close_and_wait().await;
+    for (store, mut repo) in in_each_store(four_branches_over_one_line) {
+        repo.git_expect_failure(&["cherry-pick", "side", "other"]);
+        let (sink, session) = opened(&repo).await;
+        let seen = stop_shown(&sink, &session).await;
+        repo.git_expect_failure(&["cherry-pick", "--skip"]);
+        let id = session
+            .submit(HistoryWrite::Resolve {
+                continuation: Continuation::Abort,
+                seen,
+            })
+            .expect("accepted")
+            .id;
+        assert_eq!(write_answer(&sink, id).await, None, "{store}");
+        assert!(
+            !repo.git_ok(&["rev-parse", "--verify", "CHERRY_PICK_HEAD"]),
+            "{store}: the pick is undone"
+        );
+        session.close_and_wait().await;
+    }
 }
 
 /// `main` and three branches off its first commit, each with the one line of
@@ -1044,6 +1048,33 @@ async fn a_commit_finishes_only_the_merge_its_box_showed() {
     assert_eq!(refused_as(&sink, id).await, ended, "none stands");
     assert_eq!(repo.git(&["rev-parse", "HEAD"]), finished);
     session.close_and_wait().await;
+}
+
+/// A cherry-pick's stop is finished by a commit too, as `--continue` would.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_commit_pressed_under_a_stopped_pick_finishes_it() {
+    for (store, mut repo) in in_each_store(four_branches_over_one_line) {
+        repo.git_expect_failure(&["cherry-pick", "side"]);
+        let (sink, session) = opened(&repo).await;
+        let shown = stop_shown(&sink, &session).await;
+        assert_ne!(
+            shown,
+            StopSeen::default(),
+            "{store}: the box shows the pick"
+        );
+        settle_the_conflict(&mut repo);
+        let id = session
+            .submit(commit_under(&shown, "picked", false, repo.head_seen()))
+            .expect("accepted")
+            .id;
+        assert_eq!(write_answer(&sink, id).await, None, "{store}");
+        assert_eq!(repo.git(&["log", "-1", "--format=%s"]), "picked", "{store}");
+        assert!(
+            !repo.git_ok(&["rev-parse", "--verify", "CHERRY_PICK_HEAD"]),
+            "{store}: nothing is left standing"
+        );
+        session.close_and_wait().await;
+    }
 }
 
 /// A rebase carried on from where it stopped to the next conflict leaves HEAD

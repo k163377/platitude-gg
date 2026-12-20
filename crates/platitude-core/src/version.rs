@@ -71,7 +71,10 @@ use crate::process::{GitCommand, GitExecutor};
 ///   `discards_integration` run it on the minimum binary).
 /// - `branch`: `-d`, `-D`, `-m`, `-M`, `--set-upstream-to=`,
 ///   `--end-of-options`.
-/// - `cat-file`: `-s`, `blob`, `commit`; `check-attr`: `-z`, names, `--`,
+/// - `cat-file`: `-s`, `blob`, `commit`, `--batch-check` (names on stdin, one
+///   a line, each answered `<oid> <type> <size>` or `<name> missing` —
+///   git-cat-file.txt v2.43.0; `opstate::detect_in`, where git is past the
+///   minimum: a reftable is 2.45+); `check-attr`: `-z`, names, `--`,
 ///   `--source=<tree-ish>` (2.40; git-check-attr.txt v2.43.0);
 ///   `check-ignore`: `-z --stdin`, exit 1 when none is ignored
 ///   (`session::apply_forecast`).
@@ -220,8 +223,9 @@ use crate::process::{GitCommand, GitExecutor};
 ///   `--path-format=absolute` (2.31), `--show-toplevel`,
 ///   `--absolute-git-dir`, `--show-object-format`, `--show-ref-format`
 ///   (2.45; written back as given by the git before, which has no
-///   reftable — `repo::open`), `--resolve-git-dir <path>` (under
-///   `GIT_CONFIG_NOSYSTEM=1` and `GIT_CONFIG_GLOBAL=/dev/null`, 2.32),
+///   reftable — `repo::open`, `opstate::detect`), `--resolve-git-dir
+///   <path>` (under `GIT_CONFIG_NOSYSTEM=1` and
+///   `GIT_CONFIG_GLOBAL=/dev/null`, 2.32),
 ///   `--symbolic-full-name`,
 ///   `--show-prefix`, `--is-bare-repository`, `--end-of-options`,
 ///   `<rev>^{commit}`, `<rev>^{tree}`, `<ref>@{<n>}` (the n-th prior
