@@ -10,7 +10,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use super::display::Screen;
-use super::reading::{Reading, missing, read_app};
+use super::reading::{Reading, missing, read_app, run_end};
 use super::{Options, SAMPLE_MS, artifacts, attribution, sampler};
 use crate::app_build::PLAIN_BUILD_ACCOUNT;
 use crate::wait::{Budget, Expired, Wait};
@@ -288,7 +288,7 @@ pub(super) fn measure(
                 break Ended::Covered;
             }
         }
-        if let Err(expired) = run.look_again("perf_done") {
+        if let Err(expired) = run.look_again(run_end(opts.harness)) {
             let _ = child.kill();
             break Ended::TimedOut(expired);
         }
@@ -380,7 +380,10 @@ fn verdict(
     let ending = match ended {
         Ended::WaitFailed(said) => Some(said),
         Ended::TimedOut(expired) => Some(format!("{expired}, and the run was killed")),
-        Ended::Exited => Some("the app exited before reporting perf_done".into()),
+        Ended::Exited => Some(format!(
+            "the app exited before reporting {}",
+            run_end(opts.harness)
+        )),
         Ended::Done(_) | Ended::Covered => None,
     };
     let host = reading
@@ -560,6 +563,25 @@ mod tests {
             assert!(matches!(spoiled, Spoiled::Run(_)), "{spoiled:?}");
             assert!(text.contains(said), "{text}");
         }
+    }
+
+    /// A build with no harness has no `perf_done` to miss: an account that
+    /// asks for it sends the reader to look for a line no such build says.
+    #[test]
+    fn an_application_that_left_owes_the_end_its_own_build_reports() {
+        let account = |opts: &Options| {
+            let reading = Reading {
+                conditions: quiet(),
+                ..Reading::default()
+            };
+            let spoiled = verdict(reading, opts, Ended::Exited, None)
+                .expect_err("an app that left before its run ended");
+            spoiled.said().to_string()
+        };
+        let driven = account(&defaults());
+        assert!(driven.contains("perf_done"), "{driven}");
+        let shipped = account(&options(&["--repo", ".", "--shipped"]));
+        assert!(!shipped.contains("perf_done"), "{shipped}");
     }
 
     /// A run nobody sampled says nothing about the machine.

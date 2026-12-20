@@ -422,6 +422,15 @@ fn font_walk_gap(reading: &Reading, opts: &Options) -> Option<&'static str> {
     )
 }
 
+/// What [`read_app`] takes for the end of a run, as a failure names it.
+pub(super) fn run_end(harness: bool) -> &'static str {
+    if harness {
+        "perf_done"
+    } else {
+        "the finished graph"
+    }
+}
+
 /// The line every build says when the graph has finished streaming
 /// (`Reading::graph_ms`).
 pub(super) fn graph_finished(line: &str) -> bool {
