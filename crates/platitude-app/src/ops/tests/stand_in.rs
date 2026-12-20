@@ -328,17 +328,59 @@ fn a_name_two_deletes_took_stays_away_while_either_stands() {
     assert_eq!(gone.rows(), &Rows::default());
 }
 
-/// The gone session's answer never comes, and the write it let run on may
-/// still be deleting: the rows wait for the next session's own listing.
+/// git is still at the delete as its session goes: the next session's
+/// listings have the name until it lands, so none of them answers for the
+/// row — the read made for the write does, once drawn.
 #[test]
-fn letting_the_session_go_keeps_the_rows_until_the_next_session_lists() {
+fn a_delete_still_out_as_its_session_goes_waits_for_the_read_made_for_it() {
+    let mut gone = StandIn::default();
+    gone.asked(&[(Row::Remote, "origin/x")], Some(OURS));
+    every_list_drew(&mut gone, IN_FLIGHT);
+    gone.session_gone(&[OURS]);
+    for at in [1, 2] {
+        every_list_drew(&mut gone, at);
+        assert_eq!(gone.rows().remote, ["origin/x"], "listed at {at}");
+    }
+    gone.read_for(SOMEBODY_ELSE);
+    assert_eq!(gone.rows().remote, ["origin/x"], "another write's read");
+    gone.read_for(OURS);
+    assert_eq!(gone.rows(), &Rows::default());
+}
+
+/// Refused after its session went, the delete's rows come back at git's
+/// answer, as they do under a session standing.
+#[test]
+fn a_delete_refused_after_its_session_went_puts_its_rows_back() {
     let mut gone = worktree_asked();
-    gone.session_gone();
+    gone.session_gone(&[OURS]);
+    assert_eq!(gone.rows().worktree_chip, ["topic"]);
+    gone.answered(OURS, true, 0);
+    assert_eq!(gone.rows(), &Rows::default());
+}
+
+/// A read asked for the write by a session that went in its turn says
+/// nothing: the next one reads for it again.
+#[test]
+fn a_second_session_going_leaves_the_delete_waiting_by_its_write() {
+    let mut gone = branch_asked();
+    gone.session_gone(&[OURS]);
+    every_list_drew(&mut gone, 1);
+    gone.session_gone(&[OURS]);
+    every_list_drew(&mut gone, 1);
+    assert_eq!(gone.rows().branch, ["feature/x"]);
+    gone.read_for(OURS);
+    assert_eq!(gone.rows(), &Rows::default());
+}
+
+/// Answered and off the writes out as the session goes, the delete is a
+/// fact: the rows wait for any reading of the next session, each off the
+/// list that draws it.
+#[test]
+fn letting_the_session_go_keeps_an_answered_deletes_rows_until_the_next_session_lists() {
+    let mut gone = worktree_asked();
+    gone.session_gone(&[]);
     assert_eq!(gone.rows().worktree, ["C:/work/topic"]);
     assert_eq!(gone.rows().worktree_chip, ["topic"]);
-    // An answer under the gone session's id is not one this can hear.
-    gone.answered(OURS, true, FENCE);
-    assert_eq!(gone.rows().worktree, ["C:/work/topic"]);
     // The next session's first readings.
     gone.listing_applied(Row::Worktree, AFTERWARDS);
     gone.look_again();
@@ -355,17 +397,17 @@ fn letting_the_session_go_keeps_the_rows_until_the_next_session_lists() {
 #[test]
 fn letting_a_session_with_nothing_stood_in_go_leaves_nothing_waiting() {
     let mut gone = StandIn::default();
-    gone.session_gone();
+    gone.session_gone(&[SOMEBODY_ELSE]);
     every_list_drew(&mut gone, 1);
     assert_eq!(gone.rows(), &Rows::default());
 }
 
-/// A press in the next session waits on its own answer; the rows carried
-/// from the last one go with that session's first listing.
+/// A press in the next session waits on its own answer; the rows of one
+/// answered before the last one went go with that session's first listing.
 #[test]
 fn a_press_after_the_session_went_waits_beside_the_carried_rows() {
     let mut gone = worktree_asked();
-    gone.session_gone();
+    gone.session_gone(&[]);
     gone.asked(&[(Row::Branch, "feature/x")], Some(SOMEBODY_ELSE));
     every_list_drew(&mut gone, 1);
     assert!(
@@ -388,7 +430,7 @@ fn a_press_after_the_session_went_waits_beside_the_carried_rows() {
 fn a_reading_drawn_under_the_session_before_answers_for_nothing() {
     let mut gone = branch_asked();
     every_list_drew(&mut gone, IN_FLIGHT);
-    gone.session_gone();
+    gone.session_gone(&[]);
     gone.look_again();
     assert_eq!(gone.rows().branch, ["feature/x"]);
     every_list_drew(&mut gone, AFTERWARDS);

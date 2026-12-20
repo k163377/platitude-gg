@@ -97,8 +97,7 @@ struct Tab {
     drafts: HashMap<String, Draft>,
     /// The rows a delete has taken off the screen and the write they wait
     /// on (`ops::StandIn`). Held here, not on the page: a write still out
-    /// outlives the page drawing it. Reset with the session
-    /// (`Hub::release_tab`).
+    /// outlives the page drawing it, and the session it was asked of.
     stand_in: crate::ops::StandIn,
     /// The file rows a stage or unstage moved ahead of git, and the statuses
     /// each of the four readers has drawn (`ops::StageAhead`). Held here so

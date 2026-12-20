@@ -190,10 +190,9 @@ pub fn ask_pressed(
 /// (`RepoSession::read_for`); with none standing, at the answer.
 pub fn prune_closed(tab_id: i32) {
     let Some((session, reads)) = Hub::with(|hub| {
-        let tab = hub.tabs.get(&tab_id)?;
-        let session = tab.session.clone();
-        let reads = tab.outs.borrow_mut().prune_closed(session.is_some());
-        Some((session, reads))
+        let tab = hub.tabs.get_mut(&tab_id)?;
+        let reads = tab.prune_closed();
+        Some((tab.session.clone(), reads))
     })
     .flatten() else {
         return;

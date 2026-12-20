@@ -401,11 +401,25 @@ impl RepoTab {
     /// went (`RepoSession::read_for`): through the same posted call as a
     /// settle ([`Self::settle_heard`]), since the read's listings may sit in
     /// a drain of the models' not run yet — off the writes out where the
-    /// call runs. No log receipt: the write's log went with its session.
+    /// call runs, and a delete's rows with it. No log receipt: the write's
+    /// log went with its session.
     fn read_for_heard(&mut self, id: u64) {
         if let Some(me) = &self.self_handle {
-            me.invoke_mut(move |tab| tab.telling_own_notifies(|tab| tab.settle_told(id)));
+            me.invoke_mut(move |tab| {
+                tab.telling_own_notifies(|tab| {
+                    if tab.read_for_drained(id) {
+                        tab.changed();
+                    }
+                });
+            });
         }
+    }
+
+    /// Behind the call [`Self::read_for_heard`] posted for `id`. Answers
+    /// whether anything `changed` covers moved.
+    pub(super) fn read_for_drained(&mut self, id: u64) -> bool {
+        let rows = self.delete_read_for(id);
+        self.settle_drained(id) || rows
     }
 
     /// [`Self::settle_drained`] where a posted call runs it, telling QML
@@ -626,11 +640,11 @@ impl RepoTab {
     /// page sets or puts down (`ops::Answers::stand_elsewhere`) —; else a
     /// refusal is told as one nobody here pressed for, in its turn among
     /// the notify's refusals (`refusals()`) — never acted on for what its
-    /// kind means here (`answerMeanings()`). Counted in
-    /// `write_seq` and nothing else of the write's: its count, its rows and
-    /// its place among the writes out went with that session
-    /// (`Hub::let_go_of_session`, `ops::Outs::prune_closed`). A landing no
-    /// press here waits on says nothing.
+    /// kind means here (`answerMeanings()`) — but that the rows a refused
+    /// delete took off come back with it (`ops::StandIn`). Counted in
+    /// `write_seq`; its count went with that session, and it leaves the
+    /// writes out at the read made for it ([`Self::read_for_heard`]). A
+    /// landing no press here waits on says nothing.
     pub(super) fn left_answered(
         &mut self,
         id: u64,
@@ -641,6 +655,9 @@ impl RepoTab {
         let failed = !error.is_empty();
         if !failed && !self.answers.waits_on(id) {
             return;
+        }
+        if failed {
+            self.delete_answered(id, failed, 0);
         }
         self.write_seq += 1;
         let reported = report.is_some();

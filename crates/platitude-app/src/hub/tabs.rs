@@ -130,13 +130,8 @@ impl Tab {
     /// one place each is told; the page lets go of its own copies as it
     /// leaves (`RepoTab::forget_the_worktree`).
     fn session_gone(&mut self, page: PageAfter<'_>) {
-        // Rows a delete took off wait for the next session's lists, and
-        // the lists' drawn readings are dropped: the answer that would have
-        // put them down is this session's, kept out by the retired sink,
-        // and so are the readings (`ops::StandIn::session_gone`).
-        self.stand_in.session_gone();
-        // The same for the file rows a stage moved: no answer of this
-        // session's is coming, and the next one's status is the truth
+        // The file rows a stage moved go: no answer of this session's is
+        // coming, and the next one's status is the truth
         // (`ops::StageAhead::session_gone`).
         self.stage_ahead.session_gone();
         // The writes it was asked for run on to their end
@@ -163,6 +158,23 @@ impl Tab {
             // page hears its writes out moved — `Feeds::clear_queued_reads`).
             PageAfter::Standing(to) => self.writes_elsewhere(to),
         }
+        // Behind the writes out: which of them stay out is what the rows a
+        // delete took off wait by (`ops::StandIn::session_gone`).
+        self.stand_in.session_gone(&self.outs.borrow().ids());
+    }
+
+    /// The writes of sessions that went which git has answered
+    /// (`ops::Outs::prune_closed`): answers those the session standing is to
+    /// read for, each once. With none standing they leave the writes out
+    /// with no read made for them, and the rows a delete among them took off
+    /// are the next session's lists to say (`ops::StandIn::session_gone`).
+    pub(super) fn prune_closed(&mut self) -> Vec<u64> {
+        let standing = self.session.is_some();
+        let reads = self.outs.borrow_mut().prune_closed(standing);
+        if !standing {
+            self.stand_in.session_gone(&self.outs.borrow().ids());
+        }
+        reads
     }
 
     /// The writes out, read as the worktree at `to` — the one the tab
@@ -349,10 +361,10 @@ impl Hub {
         // worktree it left sees them. Pointed elsewhere, it reads them as
         // a page standing does — but for one git has answered, which goes:
         // no session stands to read for it, and the page built for the tab
-        // draws the next one's own reads (`ops::Outs::prune_closed`).
+        // draws the next one's own reads ([`Tab::prune_closed`]).
         if !standing {
             tab.writes_elsewhere(&path);
-            tab.outs.borrow_mut().prune_closed(false);
+            tab.prune_closed();
         }
         tab.path = path;
         if standing {

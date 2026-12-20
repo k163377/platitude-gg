@@ -12,9 +12,8 @@
 //! Where an owner is held follows what it holds. The rows a delete took off
 //! the screen are the tab's ([`StandIn`], kept per tab by the hub —
 //! `hub::stand_in`), because a page is taken down behind the tab in front
-//! (`Main.qml`) while the rows stay gone. They end with the session
-//! ([`StandIn::session_gone`]), not the operation, since what a session
-//! numbered goes with it. The file rows a stage or a discard moved, and the
+//! (`Main.qml`) while the rows stay gone. They outlive the session too
+//! ([`StandIn::session_gone`]), as the write they wait on does. The file rows a stage or a discard moved, and the
 //! parts of the open diff, are the hub's too
 //! ([`StageAhead`] — `hub::stage_ahead`), for another reason: five models
 //! draw them, each asking as it draws in a drain of its own. What one page's

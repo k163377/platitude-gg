@@ -206,6 +206,14 @@ impl RepoTab {
         self.stand_in(|gone| gone.answered(id, failed, reads_from));
     }
 
+    /// The session standing read again for the write `id` of a session
+    /// that went, and the lists have drawn what it read: a delete it was
+    /// lets its rows go (`ops::StandIn::read_for`). Answers whether a row
+    /// moved.
+    pub(super) fn delete_read_for(&mut self, id: u64) -> bool {
+        self.stand_in(|gone| gone.read_for(id))
+    }
+
     /// A list has drawn a reading, so each row is asked again whether its
     /// list has caught up. Which list is not passed: every row answers off
     /// its own, so naming one could only name it wrongly

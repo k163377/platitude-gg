@@ -141,9 +141,9 @@ impl Applied {
     }
 }
 
-/// What [`StandIn::session_gone`] waits on in place of an id: the rows a gone
-/// session took away, which no answer can name.
-const CARRIED: u64 = u64::MAX;
+/// The fence any reading of the session standing meets: every stamp is
+/// positive, and a listing not drawn yet stands at zero ([`Applied`]).
+const ANY_READING: u64 = 1;
 
 /// One delete out: the rows it took off the screen, the write they are
 /// waiting on, and how far that write has got.
@@ -156,7 +156,8 @@ struct Delete {
     /// for the rows only after it has.
     landed: bool,
     /// The smallest stamp a listing that saw what this write left can
-    /// carry (`WriteFinished::reads_from`).
+    /// carry (`WriteFinished::reads_from`), as the session standing numbers
+    /// its reads: [`ANY_READING`] for a write of a session that went.
     reads_from: u64,
 }
 
@@ -236,6 +237,10 @@ pub fn rows_taken(removes: &[Removed], shown: Shown<'_>) -> Vec<(Row, String)> {
 /// (`reads_from`, `session::Standing::fence`). The list writes the stamp
 /// down when it puts the rows on screen — core having published a reading
 /// says nothing about what the window shows.
+///
+/// A delete outlives the session it was asked of ([`Self::session_gone`]):
+/// its write runs on, and git's answer and the read made for it come by
+/// that write's id all the same ([`Self::read_for`]).
 ///
 /// Known gap: a branch's `Delete both` deletes locally and then pushes,
 /// and a failed remote half (a refused lease among them) answers with the
@@ -340,38 +345,39 @@ impl StandIn {
 
     /// The session behind this tab is gone (`Hub::release_tab` /
     /// `Hub::restand_tab`), and with it every list that was drawing these
-    /// rows and every number they were measured by.
+    /// rows and every number they were measured by: what the lists have
+    /// drawn ([`Applied`]) answers for none of them.
     ///
-    /// The rows stay gone until the next session's own lists have drawn a
-    /// reading: no answer is coming from the gone one (its sink is retired),
-    /// but a local write it let run on is still at work — a worktree's
-    /// folder can take minutes to delete — and a page that stays (a tab stood
-    /// in another worktree) would draw the row back from the listing it
-    /// holds. The next session's reading is the truth either way: it leaves
-    /// out a worktree still being removed (`platitude_core`'s
-    /// `session::removals`), and has what a cancelled or refused write left.
+    /// The rows stay gone — a page that stays (a tab stood in another
+    /// worktree) would draw them back from the listing it holds — until the
+    /// next session can say what their write left. `out` is the writes
+    /// still out on the tab (`ops::Outs::ids`):
     ///
-    /// What the lists have drawn goes too ([`Applied`]): read by the gone
-    /// session, it answers for none of these rows. Every delete's wait as one,
-    /// on any reading of the next session.
-    pub fn session_gone(&mut self) {
-        let rows: Vec<(Row, String)> = std::mem::take(&mut self.deletes)
-            .into_iter()
-            .flat_map(|delete| delete.rows)
-            .collect();
-        *self = Self::default();
-        if rows.is_empty() {
-            return;
+    /// - A delete among them git may still be at, or nothing has read what
+    ///   it left: the next session's listings have its names until it lands,
+    ///   which over the network, or over a worktree's folder, can be long.
+    ///   Its rows wait for git's answer, which a refusal still gives
+    ///   ([`Self::answered`]), and for the read made for it
+    ///   ([`Self::read_for`]).
+    /// - Any other was answered, and nobody reads for it: any reading of
+    ///   the next session has what it left.
+    ///
+    /// Asked again with no session standing since, as a write leaves the
+    /// writes out at its answer (`hub::Tab::prune_closed`).
+    pub fn session_gone(&mut self, out: &[u64]) {
+        self.applied = Applied::default();
+        for delete in &mut self.deletes {
+            delete.landed = !out.contains(&delete.id);
+            delete.reads_from = ANY_READING;
         }
-        self.deletes.push(Delete {
-            // Nothing the gone session numbered can be this id again.
-            id: CARRIED,
-            rows,
-            landed: true,
-            // Any reading there is, with those drawn before gone above.
-            reads_from: 1,
-        });
-        self.reshow();
+    }
+
+    /// The session standing read the repository again for the write `id` of
+    /// a session that went (`RepoSession::read_for`), and the lists have
+    /// drawn what it read: a delete it was has nothing more to wait for. A
+    /// refused one is not here any more — its answer comes first.
+    pub fn read_for(&mut self, id: u64) {
+        self.answered(id, false, ANY_READING);
     }
 
     /// The rows to draw as gone.

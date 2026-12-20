@@ -50,9 +50,9 @@ impl RepoTab {
         self.branch_delete_merged = String::new();
         self.branch_delete_landed = String::new();
         self.branch_delete_refused = String::new();
-        // What a delete took away stays gone until the next session's lists
-        // say (`ops::StandIn::session_gone`): the staying page would draw it
-        // back from the listing it holds.
+        // What a delete took away stays gone until the next session can say
+        // what it left (`ops::StandIn::session_gone`): the staying page
+        // would draw it back from the listing it holds.
         self.read_stand_in();
         // The ask goes and the answer stays: a read still out answers
         // nowhere, and the page asks again (`RepoPage.standSettled`).

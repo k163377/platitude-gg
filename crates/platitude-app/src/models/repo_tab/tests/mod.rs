@@ -2,6 +2,7 @@ mod drain;
 mod drain_author;
 mod drain_boundaries;
 mod drain_inputs;
+mod drain_left;
 mod drain_pushes;
 mod drain_remotes;
 mod drain_renames;
