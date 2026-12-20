@@ -278,9 +278,10 @@ pub struct DiffModel {
     /// Stays as it was once `unread` is down.
     unread_command: String,
     /// Whether the settled colours have been laid over the rows on screen.
-    /// Every read with rows gets them, plain where nothing is known of the
-    /// language or the colouring failed. Nothing is drawn from it — it is
-    /// what a headless run waits on (`DiffPane.diffSettled`).
+    /// Every read with rows gets them: plain where nothing is known of the
+    /// language, and where the colouring failed whatever quick ones the rows
+    /// wear. Nothing is drawn from it — it is what a headless run waits on
+    /// (`DiffPane.diffSettled`).
     coloured: bool,
     /// The find bar's typed lines and how they are read, what they hit in
     /// the rows, the hit the bar stands on (1-based, 0 for none) and its

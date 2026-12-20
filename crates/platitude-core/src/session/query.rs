@@ -1,8 +1,11 @@
 //! On-demand reads answered as events: a plan's publish state,
 //! signatures and file diffs.
 
+use tokio::task::JoinError;
+
 use super::*;
 use crate::eol;
+use crate::highlight::{DiffColors, LexCache};
 
 /// What one read of the diff on screen established.
 ///
@@ -355,9 +358,9 @@ impl RepoSession {
     /// The one part of reading a diff that computes, so it runs on a
     /// blocking thread and is skipped once the reader has moved on (else a
     /// walk down a file list would leave a colouring per row running). A panic
-    /// here costs the file its colours and nothing else — the rows are
-    /// already out; the fallback's fancy-regex has panicked
-    /// before (bat #3156).
+    /// here costs colours and nothing else — the rows are already out, and
+    /// [`settled_colours`] says what they end on; the fallback's fancy-regex
+    /// has panicked before (bat #3156).
     fn paint_diff(
         self: &Arc<Self>,
         target: DiffTarget,
@@ -371,9 +374,10 @@ impl RepoSession {
                 return;
             }
             // Where the full reading is slow, a quick one (no file walked)
-            // goes out first, marked unsettled: the full answer always
+            // goes out first, marked unsettled: a settled answer always
             // follows, so whoever waits for "the colours" waits on
             // `settled`.
+            let mut quick = None;
             if source.is_some() && crate::highlight::deep(&patches) {
                 let p = Arc::clone(&patches);
                 match tokio::task::spawn_blocking(move || crate::highlight::colors_quick(&p)).await
@@ -384,9 +388,10 @@ impl RepoSession {
                         }
                         s.sink.event(SessionEvent::DiffColoured {
                             target: target.clone(),
-                            colors,
+                            colors: colors.clone(),
                             settled: false,
                         });
+                        quick = Some(colors);
                     }
                     Err(e) => {
                         tracing::warn!(error = %e, "quick colours failed; waiting for the full read");
@@ -396,27 +401,11 @@ impl RepoSession {
             // The lexer states the last reading of this file left behind
             // (`RepoSession::lex_cache`) ride along and come back grown.
             let cache = relock(&s.lex_cache).take();
-            let (colors, cache) = match tokio::task::spawn_blocking(move || {
+            let read = tokio::task::spawn_blocking(move || {
                 crate::highlight::colors_cached(&patches, source.as_deref(), cache)
             })
-            .await
-            {
-                Ok(pair) => pair,
-                Err(e) => {
-                    tracing::warn!(error = %e, "syntax colours failed; the diff stays plain");
-                    // Said as the settled colours all the same, plain: whoever
-                    // waits for the colours waits on `settled`, and no other
-                    // answer is coming for this read.
-                    if s.diff_is_current(epoch) {
-                        s.sink.event(SessionEvent::DiffColoured {
-                            target,
-                            colors: crate::highlight::DiffColors::default(),
-                            settled: true,
-                        });
-                    }
-                    return;
-                }
-            };
+            .await;
+            let (colors, cache) = settled_colours(read, quick);
             // Kept even when the answer is no longer wanted (the cache
             // tells a stale source apart itself), but not past the close
             // (`RepoSession::keeps_what_it_reads`).
@@ -507,5 +496,50 @@ impl RepoSession {
     /// Whether the diff read that claimed `epoch` is still the latest one.
     fn diff_is_current(&self, epoch: u64) -> bool {
         self.diff_epoch.is_current(epoch)
+    }
+}
+
+/// The colours a diff ends on, and the lexer states the read left: the full
+/// read's, or where that panicked the `quick` ones its rows wear already —
+/// plain where none went. Settled either way: no other answer is coming for
+/// this read.
+fn settled_colours(
+    read: Result<(DiffColors, Option<LexCache>), JoinError>,
+    quick: Option<DiffColors>,
+) -> (DiffColors, Option<LexCache>) {
+    read.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "syntax colours failed; the diff keeps what it wears");
+        (quick.unwrap_or_default(), None)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A full read that panicked takes no colours away: the quick ones
+    /// already on the rows are what the diff ends on.
+    #[tokio::test]
+    async fn colours_already_out_outlive_a_full_read_that_panicked() {
+        let patches = crate::parse::diff::parse_patch(
+            b"diff --git a/f.rs b/f.rs\n--- a/f.rs\n+++ b/f.rs\n@@ -1 +1 @@\n-fn one() {}\n+fn two() {}\n",
+        );
+        let quick = crate::highlight::colors_quick(&patches);
+        assert!(!quick.is_empty(), "the quick read colours something");
+        let panicked = || async {
+            tokio::task::spawn_blocking(|| -> (DiffColors, Option<LexCache>) {
+                panic!("the fallback's fancy-regex")
+            })
+            .await
+        };
+
+        let (colors, _) = settled_colours(panicked().await, Some(quick.clone()));
+        assert_eq!(colors, quick);
+        let (colors, _) = settled_colours(panicked().await, None);
+        assert!(colors.is_empty(), "with none out the rows stay plain");
+
+        let full = crate::highlight::colors_cached(&patches, None, None);
+        let (colors, _) = settled_colours(Ok(full), Some(DiffColors::default()));
+        assert!(!colors.is_empty(), "a full read that came is the answer");
     }
 }

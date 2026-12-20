@@ -60,7 +60,7 @@ pub fn deep(patches: &[FilePatch]) -> bool {
 
 /// The colours a diff can have now: no file walked, each hunk read cold,
 /// at most [`QUICK_LINE_BUDGET`]. Shown while [`colors_cached`] walks the
-/// file; the caller re-sends only where the full answer differs.
+/// file, and kept where that walk fails.
 pub fn colors_quick(patches: &[FilePatch]) -> DiffColors {
     DiffColors {
         patches: patches
