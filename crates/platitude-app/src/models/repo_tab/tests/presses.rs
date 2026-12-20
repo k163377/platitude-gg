@@ -364,13 +364,14 @@ fn the_toolbars_push_is_held_where_the_drawn_upstream_is_filed() {
 }
 
 /// A force word its slots do not know is no push: one sent without it would
-/// be another push than the one pressed (`RepoTab::push_force`).
+/// be another push than the one pressed (`RepoTab::push_force`). An
+/// overwrite under no lease is no word they know (`remote::PushForce`).
 #[test]
 fn a_push_goes_under_the_force_words_it_knows_alone() {
     for (force, goes) in [
         ("", true),
         ("lease", true),
-        ("force", true),
+        ("force", false),
         ("leese", false),
     ] {
         let mut tab = tab_under(&Scope::ToolConfig);

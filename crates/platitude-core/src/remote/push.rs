@@ -18,14 +18,15 @@ use super::route::Marked;
 use super::standing::PushTrack;
 use crate::oid::Oid;
 
-/// How hard a push may overwrite the remote.
+/// How hard a push may overwrite the remote. An overwrite always goes under
+/// a lease, which is why its press asks in no dialog (デザイン規約
+/// §相手の履歴を置き換える): a bare `--force` has no form here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PushForce {
     /// Fast-forward only; git refuses anything else.
     None,
     /// `--force-with-lease=<branch>:<expect>`, pinned to the remote commit
-    /// the user saw (デザイン規約 §相手の履歴を置き換える): the form wherever
-    /// the screen shows that commit.
+    /// the user saw: the form wherever the screen shows that commit.
     ///
     /// An object name, not a string: git reads the lease's second half as a
     /// revision, so a name there — a branch's, `HEAD` — would pin to
@@ -39,8 +40,6 @@ pub enum PushForce {
     /// so this guards less than a pin; the press is offered all the same,
     /// as what git itself would do (user decision — ask before changing).
     WithTrackingLease,
-    /// `--force`: unconditional. The UI confirms before choosing this.
-    Force,
 }
 
 /// What a branch tracks, as configuration names it: `branch.<n>.remote` —
@@ -283,7 +282,6 @@ pub async fn push(
             ));
         }
         PushForce::WithTrackingLease => cmd = cmd.arg("--force-with-lease"),
-        PushForce::Force => cmd = cmd.arg("--force"),
     }
     let refspec = format!("{}:{}", spec.local, sent.refname);
     cmd = cmd.args(["--", &spec.target.remote, &refspec]);

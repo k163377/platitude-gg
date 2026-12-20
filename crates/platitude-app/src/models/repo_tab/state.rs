@@ -498,9 +498,10 @@ impl RepoTab {
     /// `"lease"` alone: the object its door showed pins the lease, and with
     /// none on screen the lease is git's own, to its remote-tracking ref
     /// (`PushForce::WithTrackingLease`). A pin that names no object is
-    /// turned away ([`Self::pin_turned_away`]); the other two words carry
-    /// none. An unknown word is a caller's bug and no force at all, not the
-    /// plain push (`PushForce::None`): nothing is sent under it.
+    /// turned away ([`Self::pin_turned_away`]); the other word, the empty
+    /// one, is the plain push (`PushForce::None`) and carries none. An
+    /// unknown word is a caller's bug and no force at all, not the plain
+    /// push: nothing is sent under it.
     pub(super) fn push_force(
         force: &str,
         expect: &str,
@@ -511,7 +512,6 @@ impl RepoTab {
                 Some(expect) => PushForce::WithLease { expect },
                 None => PushForce::WithTrackingLease,
             }),
-            "force" => Some(PushForce::Force),
             "" => Some(PushForce::None),
             other => {
                 crate::encode::unread_word("a push's force", other);
@@ -984,9 +984,8 @@ mod tests {
         assert_eq!(tab.write_watch.stage(), "turned-down");
     }
 
-    /// The pin is the lease's alone: a plain push and a force carry none,
-    /// whatever came beside the word — and a lease with none on screen is
-    /// git's own.
+    /// The pin is the lease's alone: a plain push carries none, whatever
+    /// came beside the word — and a lease with none on screen is git's own.
     #[test]
     fn the_force_word_decides_whether_the_pin_is_read() {
         let pinned = platitude_core::Oid::from_hex_str(SHA1).expect("an object name");
@@ -1002,11 +1001,6 @@ mod tests {
         assert_eq!(
             RepoTab::push_force("", "origin/main"),
             Ok(Some(PushForce::None))
-        );
-        assert_eq!(RepoTab::push_force("force", ""), Ok(Some(PushForce::Force)));
-        assert_eq!(
-            RepoTab::push_force("force", "origin/main"),
-            Ok(Some(PushForce::Force))
         );
     }
 

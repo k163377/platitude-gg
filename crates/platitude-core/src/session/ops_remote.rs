@@ -53,7 +53,7 @@ impl RepoSession {
         let expect = match &spec.force {
             remote::PushForce::None => None,
             remote::PushForce::WithLease { expect } => Some(Some(*expect)),
-            remote::PushForce::WithTrackingLease | remote::PushForce::Force => Some(None),
+            remote::PushForce::WithTrackingLease => Some(None),
         };
         let replaced = match expect {
             Some(expect) => remote_tip(exec, &repo.workdir, &spec.target, expect, cancel).await?,

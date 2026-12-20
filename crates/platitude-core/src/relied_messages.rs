@@ -520,7 +520,7 @@ pub(crate) const FETCH_FIRST: Words = Words("(fetch first)");
 /// Commits on the remote, here but not in what was sent.
 ///
 /// - git: `transport.c` `"non-fast-forward"`
-/// - witness: `push_refusals::a_non_fast_forward_push_is_refused_until_forced`
+/// - witness: `push_refusals::a_non_fast_forward_push_is_refused_until_leased_to_the_far_tip`
 pub(crate) const NOT_A_FAST_FORWARD: Words = Words("(non-fast-forward)");
 
 /// A lease with no oid under `push.useForceIfIncludes`.

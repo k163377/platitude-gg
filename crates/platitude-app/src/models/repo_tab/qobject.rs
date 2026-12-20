@@ -1404,12 +1404,12 @@ impl RepoTab {
 
     /// Pushes the branch HEAD is on, as the worktree drew it, to wherever it
     /// tracks, or to the default remote when it tracks nothing yet. `force`
-    /// is `""` / `"lease"` / `"force"`; `expect` pins the remote commit the
-    /// user saw, and left empty the lease is git's own
-    /// (`RepoTab::push_force`). Where it goes and whether it records an
-    /// upstream are decided off the keys the screen drew, as the button
-    /// draws them (`hub::head_push_spec`); the branch is recorded with the press's id
-    /// so the answer comes back to it (`ops::Answers`).
+    /// is `""` / `"lease"`; `expect` pins the remote commit the user saw, and
+    /// left empty the lease is git's own (`RepoTab::push_force`). Where it
+    /// goes and whether it records an upstream are decided off the keys the
+    /// screen drew, as the button draws them (`hub::head_push_spec`); the
+    /// branch is recorded with the press's id so the answer comes back to
+    /// it (`ops::Answers`).
     #[qslot]
     fn push_current(&mut self, force: String, expect: String) {
         self.current_push(force, expect);

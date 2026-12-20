@@ -190,7 +190,7 @@ use crate::process::{GitCommand, GitExecutor};
 ///   it on the minimum binary.
 /// - `name-rev`: `--name-only`, `--refs=refs/heads/*`.
 /// - `push`: `--porcelain`, `--set-upstream`, `--force-with-lease[=ref:oid]`,
-///   `--force`, `--delete`, `--no-follow-tags` (`OPT_BIT` in v2.43.0
+///   `--delete`, `--no-follow-tags` (`OPT_BIT` in v2.43.0
 ///   `builtin/push.c`; gitcli's negation over `push.followTags`). `remote_`
 ///   integration tests check lease plus deletion of qualified branch/tag
 ///   refs: matching object deletes; stale or absent object rejects with

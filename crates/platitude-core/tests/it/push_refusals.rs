@@ -20,7 +20,7 @@ use platitude_core::report::{RemoteWhy, ReportKind};
 /// A `file://` remote answers instantly; the budget just has to exist.
 const NET: std::time::Duration = remote::DEFAULT_NETWORK_TIMEOUT;
 
-/// `main` to `remote`'s `main`, forced or not.
+/// `main` to `remote`'s `main`, under a lease or not.
 async fn push_main(work: &TestRepo, remote: &str, force: PushForce) -> Result<(), GitError> {
     let (exec, cancel) = env();
     push_main_with(&exec, work, remote, force, &cancel).await
@@ -259,23 +259,21 @@ async fn naming_the_hook_runs_no_git_besides_the_push() {
     );
 }
 
+/// A rewrite over a commit the far side took meanwhile. Under either lease
+/// it is refused while this end knows the far side as it was; plain, before
+/// the commit is here and after alike (`fetch first`, `non-fast-forward`).
+/// What a refusal's fetch brings (`RepoSession::catch_up_after`) is what the
+/// next lease is held to, and that one lands.
 #[tokio::test]
-async fn a_non_fast_forward_push_is_refused_until_forced() {
+async fn a_non_fast_forward_push_is_refused_until_leased_to_the_far_tip() {
     let (mut bare, mut work) = origin_and_clone();
     moved_over_there(&bare, "main", "theirs.txt", "their work");
 
     work.git(&["commit", "--amend", "-m", "rewritten root"]);
     let err = push_main(&work, "origin", PushForce::None)
         .await
-        .expect_err("non-fast-forward");
-    assert!(
-        err.to_string().contains("rejected") || err.to_string().contains("non-fast-forward"),
-        "git's own rejection is passed through: {err}"
-    );
-    assert!(
-        err.is_outdated(),
-        "a refusal a fetch would answer is told apart from one it would not: {err}"
-    );
+        .expect_err("the remote holds what we have not got");
+    assert_eq!(kind_of(&err), Some(ReportKind::Outdated), "{err}");
 
     // A stale lease is outdated too: this window is looking at an older remote.
     let stale = work.git(&["rev-parse", "origin/main"]);
@@ -300,9 +298,19 @@ async fn a_non_fast_forward_push_is_refused_until_forced() {
     assert_eq!(kind_of(&err), Some(ReportKind::Moved), "{err}");
     assert!(err.is_outdated());
 
-    push_main(&work, "origin", PushForce::Force)
+    work.git(&["fetch", "origin"]);
+    let brought = work.git(&["rev-parse", "origin/main"]);
+    let err = push_main(&work, "origin", PushForce::None)
         .await
-        .expect("forced push");
+        .expect_err("their commit is here, and not in what is sent");
+    assert_eq!(kind_of(&err), Some(ReportKind::Outdated), "{err}");
+
+    let leased = PushForce::WithLease {
+        expect: oid(&brought),
+    };
+    push_main(&work, "origin", leased)
+        .await
+        .expect("the far side stands where the fetch found it");
     assert_eq!(
         bare.git(&["log", "-1", "--format=%s", "main"]),
         "rewritten root"
