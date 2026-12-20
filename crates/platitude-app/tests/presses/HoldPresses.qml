@@ -796,7 +796,7 @@ Window {
             return
         const next = root.afterFrame
         root.afterFrame = null
-        Qt.callLater(next)
+        Qt.callLater(root.steps.guarded, next)
     }
     function sayCase() {
         const c = root.cases[root.at]

@@ -466,7 +466,7 @@ Window {
             return
         const next = root.afterFrame
         root.afterFrame = null
-        Qt.callLater(next)
+        Qt.callLater(root.steps.guarded, next)
     }
     /// A graph row clicked as a run clicks one: its handler called, nothing dealt.
     function runClick(name) {
@@ -531,7 +531,7 @@ Window {
 
     onShownChanged: {
         if (root.shown && !root.ran)
-            root.runAll()
+            root.steps.guarded(root.runAll)
     }
 
     PressHand {

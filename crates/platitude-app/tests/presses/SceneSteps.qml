@@ -11,7 +11,7 @@ QtObject {
     property bool threw: false
 
     /// Runs `step`, the scene's own: where it throws, the scene says so (`error`, which fails the run) and ends —
-    /// unguarded, it would stop where it threw and say nothing until the parent gave up on its silence. Nothing runs
+    /// unguarded, it would stop where it threw and say nothing until the parent gave up on its silence. No step is run
     /// after one that threw.
     function guarded(step) {
         if (steps.threw)
@@ -24,18 +24,19 @@ QtObject {
             Qt.quit()
         }
     }
-    /// Runs `then` once `test()` holds, read now and as `signal` of `target` rings.
+    /// Runs `then` guarded once `test()` holds, read now and as `signal` of `target` rings. A reading on the signal
+    /// stands in no step of the scene's, so it is guarded with it.
     function whenSo(target, signal, test, then) {
         if (test()) {
-            then()
+            steps.guarded(then)
             return
         }
-        const heard = () => {
+        const heard = () => steps.guarded(() => {
             if (!test())
                 return
             target[signal].disconnect(heard)
             then()
-        }
+        })
         target[signal].connect(heard)
     }
     /// Runs `step` guarded, in a turn of its own, once the property `name` of `scene` holds.
