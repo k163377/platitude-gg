@@ -380,11 +380,13 @@ impl DiffModel {
     }
 
     /// Which file's lines the selection is of and the first and last of
-    /// them, for a link to those lines; `None` where it holds no line. The
-    /// lines the plain `Copy` takes where it takes any — the new file's,
-    /// or the old one's in a split diff's left column — else the removed
-    /// lines it reaches over, which are the old file's. An end row the
-    /// selection only touches the edge of holds no line of it.
+    /// them, for a reference or a link to those lines; `None` where it
+    /// holds no line, and where its lines are of several commits' patches
+    /// (`LineSpan::between`). The lines the plain `Copy` takes where it
+    /// takes any — the new file's, or the old one's in a split diff's left
+    /// column — else the removed lines it reaches over, which are the old
+    /// file's. An end row the selection only touches the edge of holds no
+    /// line of it.
     pub(super) fn line_span(&self) -> Option<LineSpan> {
         let rows = self.span()?;
         let old_column = self.split && self.selected_side() != RIGHT;
@@ -396,15 +398,15 @@ impl DiffModel {
             };
             if self.wash_of(self.selected_side(), row) != Wash::None && !self.edge_only(row) {
                 let no = if old_column { item.old_no } else { item.new_no };
-                take_in(&mut taken, no);
+                take_in(&mut taken, item.patch, no);
             }
             if self.kind_of(0, row) == "del" {
-                take_in(&mut removed, item.old_no);
+                take_in(&mut removed, item.patch, item.old_no);
             }
         }
         match (taken, removed) {
-            (Some(lines), _) => Some(LineSpan::new(!old_column, lines)),
-            (None, Some(lines)) => Some(LineSpan::new(false, lines)),
+            (Some(ends), _) => LineSpan::between(!old_column, ends),
+            (None, Some(ends)) => LineSpan::between(false, ends),
             (None, None) => None,
         }
     }
@@ -450,15 +452,37 @@ impl DiffModel {
     }
 }
 
-/// Widens `lines` to take in line `no` of a file — a row's number for one
-/// side, numbered from 1; `-1` where that side has no line, which takes in
+/// A line of the file, by its number on one side of one patch of the read.
+#[derive(Clone, Copy)]
+struct PatchLine {
+    /// Which patch numbers it (`DiffLineItem::patch`).
+    patch: i32,
+    no: i32,
+}
+
+impl LineSpan {
+    /// From the `first` line to the `last`, of the new file (`newer`) or the
+    /// old one — `None` across two patches: each of several chosen commits'
+    /// patches numbers the file as that commit has it, so two of them name no
+    /// range of either.
+    fn between(newer: bool, (first, last): (PatchLine, PatchLine)) -> Option<Self> {
+        (first.patch == last.patch).then_some(Self {
+            newer,
+            first: first.no,
+            last: last.no,
+        })
+    }
+}
+
+/// Moves the last of `ends` on to line `no` of `patch` — a row's number for
+/// one side, read down the rows and so in the file's order within a patch,
+/// numbered from 1; `-1` where that side has no line, which takes in
 /// nothing.
-fn take_in(lines: &mut Option<RangeInclusive<u32>>, no: i32) {
-    let Some(no) = u32::try_from(no).ok().filter(|&no| no > 0) else {
+fn take_in(ends: &mut Option<(PatchLine, PatchLine)>, patch: i32, no: i32) {
+    if no <= 0 {
         return;
-    };
-    *lines = Some(match lines.take() {
-        Some(had) => (*had.start()).min(no)..=(*had.end()).max(no),
-        None => no..=no,
-    });
+    }
+    let line = PatchLine { patch, no };
+    let first = ends.map_or(line, |(first, _)| first);
+    *ends = Some((first, line));
 }

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use platitude_core::parse::diff::parse_patch;
+use platitude_core::parse::diff::{FilePatch, parse_patch};
 
 use super::super::{DiffModel, LayoutPosition, LineSpan, SourcePosition, Washed};
 use crate::encode::Optional;
@@ -37,7 +37,10 @@ const TAB: &str = "\t";
 
 /// The rows laid out by hand (`rows::line_items`) — no QObject side here.
 pub(super) fn model(patch: &str, coloured: bool) -> DiffModel {
-    let patches = parse_patch(patch.as_bytes());
+    laid_out(parse_patch(patch.as_bytes()), coloured)
+}
+
+fn laid_out(patches: Vec<FilePatch>, coloured: bool) -> DiffModel {
     let colors = if coloured {
         platitude_core::highlight::colors(&patches, None)
     } else {
@@ -766,6 +769,46 @@ fn removed_lines_alone_link_the_old_files_first_to_last() {
     model.start_select(0, source(2, 0));
     model.drag_select(0, source(3, 99));
     assert_eq!(model.line_span(), span(false, 11, 12));
+}
+
+/// Two commits' patches of one file, one under the other: commit / hunk /
+/// ctx / del / add / ctx on rows 0..5 as `NUMBERED` numbers them (the new
+/// file's 12–14), and the same on rows 6..11 as 1–3.
+#[test]
+fn lines_of_several_commits_patches_are_no_range_of_a_file() {
+    let mut stacked = parse_patch(NUMBERED.as_bytes());
+    stacked.extend(parse_patch(
+        NUMBERED
+            .replace("@@ -10,3 +12,3 @@", "@@ -1,3 +1,3 @@")
+            .as_bytes(),
+    ));
+    stacked[0].from_commit = "1234abcd edit it".into();
+    stacked[1].from_commit = "5678ef90 edit it again".into();
+    let mut model = laid_out(stacked, false);
+
+    model.start_select(0, source(5, 0));
+    model.drag_select(0, source(8, 1));
+    assert_eq!(
+        model.line_span(),
+        None,
+        "each commit numbers the file its own way"
+    );
+    model.drag_select(0, source(8, 0));
+    assert_eq!(
+        model.line_span(),
+        span(true, 14, 14),
+        "the second commit's line only reached at its head"
+    );
+    model.start_select(0, source(3, 0));
+    model.drag_select(0, source(9, 0));
+    assert_eq!(model.line_span(), None);
+    model.start_select(0, source(8, 0));
+    model.drag_select(0, source(11, 1));
+    assert_eq!(
+        model.line_span(),
+        span(true, 1, 3),
+        "one commit's lines are a range as that commit numbers them"
+    );
 }
 
 // ---- a double-click takes a word (`take_word`) ---------------------------
