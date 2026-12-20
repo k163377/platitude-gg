@@ -12,15 +12,15 @@ use super::series::Series;
 #[cfg(windows)]
 use super::windows::{Lines, await_line, end, windows_arm, windows_watch};
 
-pub(in crate::perf) struct Sampler {
-    pub(in crate::perf) series: Arc<Mutex<Series>>,
+pub(crate) struct Sampler {
+    pub(crate) series: Arc<Mutex<Series>>,
     handle: std::thread::JoinHandle<Result<(), String>>,
 }
 
 impl Sampler {
     /// The series as it stands, copied out so the sampler is never held
     /// up by a reader.
-    pub(in crate::perf) fn read(&self) -> Series {
+    pub(crate) fn read(&self) -> Series {
         Self::snapshot(&self.series)
     }
 
@@ -38,7 +38,7 @@ impl Sampler {
         }
     }
 
-    pub(in crate::perf) fn finish(self) -> Result<Series, String> {
+    pub(crate) fn finish(self) -> Result<Series, String> {
         self.handle
             .join()
             .map_err(|_| "memory sampler panicked".to_string())??;
@@ -53,7 +53,7 @@ impl Sampler {
 /// timed window. The process it is then told about is started suspended
 /// (`windows::CREATE_SUSPENDED`) and joins the job object before its first
 /// instruction, so no child of it can exist outside the job.
-pub(in crate::perf) struct Armed {
+pub(crate) struct Armed {
     csv: std::fs::File,
     /// How long the sampler keeps watching past being told its process.
     window: std::time::Duration,
@@ -65,7 +65,7 @@ pub(in crate::perf) struct Armed {
 
 /// Arms the sampler for a run of at most `window`. With `software` the
 /// display is neither held on nor the window raised (`windows_script`).
-pub(in crate::perf) fn arm(
+pub(crate) fn arm(
     window: std::time::Duration,
     csv: std::fs::File,
     software: bool,
@@ -92,7 +92,7 @@ impl Armed {
     /// the window passes. Answers the sampler and the instant the process
     /// was running — on Windows the moment the script resumed it, once it
     /// was in the job object.
-    pub(in crate::perf) fn watch(self, pid: u32) -> Result<(Sampler, Instant), String> {
+    pub(crate) fn watch(self, pid: u32) -> Result<(Sampler, Instant), String> {
         #[cfg(windows)]
         let (child, lines) = {
             let mut child = self.child;

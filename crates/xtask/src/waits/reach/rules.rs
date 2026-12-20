@@ -15,7 +15,7 @@ use crate::waits::Finding;
 /// the product's QML (`product`) and the app's Rust (`rust`), each as
 /// `(path, text)`. `machinery` names the files whose functions may
 /// declare their reach.
-pub(in crate::waits) fn findings(
+pub(crate) fn findings(
     harness: &[(String, String)],
     product: &[(String, String)],
     rust: &[String],

@@ -31,7 +31,7 @@ const TABLES: &[&[Verb]] = &[
 
 /// What `run`'s verb has to say for its picture to be worth anything, or
 /// `None` when the picture is the whole of it.
-pub(in crate::verify) fn must_say(run: &Typed) -> Option<&'static str> {
+pub(crate) fn must_say(run: &Typed) -> Option<&'static str> {
     let found = TABLES
         .iter()
         .copied()

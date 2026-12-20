@@ -3,53 +3,53 @@
 
 /// One tick: the process, and the machine it was on.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(in crate::perf) struct Sample {
-    pub(in crate::perf) working_set: u64,
-    pub(in crate::perf) os_peak_working_set: Option<u64>,
-    pub(in crate::perf) private: u64,
+pub(crate) struct Sample {
+    pub(crate) working_set: u64,
+    pub(crate) os_peak_working_set: Option<u64>,
+    pub(crate) private: u64,
     /// The most the process and its children have had committed at once,
     /// all told, since the run began — the job object's own high-water
     /// mark, `None` where the process is in no job ([`Sample::job`]). The
     /// git a read runs is the application's memory, and none of the
     /// process's own counters shows it.
-    pub(in crate::perf) job_peak_commit: Option<u64>,
+    pub(crate) job_peak_commit: Option<u64>,
     /// The desktop at this tick, or `None` where the sampler reads none of
     /// it — Linux, where `/proc` says nothing of a session or a window.
     /// [`super::Conditions`] reads its lock, window and screen gates off this
     /// alone, so a run with none is held to its processor load.
-    pub(in crate::perf) desktop: Option<Desktop>,
+    pub(crate) desktop: Option<Desktop>,
     /// Whole-machine processor time, in 100ns units, cumulative.
     /// `kernel` includes `idle`, as `GetSystemTimes` reports it.
-    pub(in crate::perf) kernel: u64,
-    pub(in crate::perf) user: u64,
-    pub(in crate::perf) idle: u64,
+    pub(crate) kernel: u64,
+    pub(crate) user: u64,
+    pub(crate) idle: u64,
     /// The measured process's processor time, same units — with its
     /// children's, where a job object took them ([`Sample::job`]): the
     /// app's git counted as somebody else's trips the peak gate
     /// (ci/baseline/git-slots-windows-x64.md §巡回と重なった時).
-    pub(in crate::perf) app: u64,
+    pub(crate) app: u64,
     /// The process's own time alone, so the evidence can say how much of
     /// `app` was its children.
-    pub(in crate::perf) own: u64,
+    pub(crate) own: u64,
     /// Whether `app` counts the children: false where the process could
     /// not be put in the job object, and `app` is `own`.
-    pub(in crate::perf) job: bool,
+    pub(crate) job: bool,
 }
 
 /// The session, the window, the screen and the input at one tick
 /// ([`Sample::desktop`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate::perf) struct Desktop {
+pub(crate) struct Desktop {
     /// The OS device name of the screen the window was on, empty while
     /// there is no window yet — read off the process's `MainWindowHandle`,
     /// not Qt's `ScreenInfo.name`: on real hardware that is the friendly
     /// name, which never matches the OS `DISPLAYn` the Hz is joined on
     /// (`perf::display`).
-    pub(in crate::perf) display: String,
+    pub(crate) display: String,
     /// Whether the window in front belonged to the measured process.
     /// Evidence only: a window not in front is still composited, and the
     /// app does not always take the focus off the shell that started it.
-    pub(in crate::perf) foreground: bool,
+    pub(crate) foreground: bool,
     /// Whether somebody could have been looking at the screen. False while
     /// locked or on the secure desktop (UAC, Ctrl+Alt+Del, either side of
     /// a lock): the compositor stops presenting, and the scroll bench's
@@ -59,19 +59,19 @@ pub(in crate::perf) struct Desktop {
     /// while locked): `GetForegroundWindow` returns a handle while locked,
     /// and `LockApp` keeps running after the unlock, so neither alone says
     /// anything. No foreground window at all is the secure desktop.
-    pub(in crate::perf) interactive: bool,
+    pub(crate) interactive: bool,
     /// Whether the display was off at this tick — `Some(true)` off,
     /// `Some(false)` on or dimmed, `None` before the power broadcast
     /// answered. Read off `GUID_CONSOLE_DISPLAY_STATE`, which the display
     /// timer and the power button both drive.
-    pub(in crate::perf) dark: Option<bool>,
-    pub(in crate::perf) minimized: bool,
-    pub(in crate::perf) windowed: bool,
+    pub(crate) dark: Option<bool>,
+    pub(crate) minimized: bool,
+    pub(crate) windowed: bool,
     /// Milliseconds since the last input event of any kind, including the
     /// zero-pixel move [`Awake`](super::host::Awake) injects every `WAKE_SECS` —
     /// so it says not whether a person was here, only whether the wake
     /// helper still runs (a value past one interval says it does not).
-    pub(in crate::perf) away_ms: u64,
+    pub(crate) away_ms: u64,
 }
 
 impl Sample {

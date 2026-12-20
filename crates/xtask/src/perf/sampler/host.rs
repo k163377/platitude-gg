@@ -16,10 +16,7 @@ use super::windows::{AWAKE, CONTINUOUS, SYSTEM_AWAKE};
 /// display, and so never starts on a locked session. Do not lift the
 /// unlock for it to see whether a software bench runs while locked: that
 /// is a road round the judgement (P3-確認事項 §性能 keeps the question).
-pub(in crate::perf) fn wait_for_quiet(
-    limits: &Limits,
-    ceiling: std::time::Duration,
-) -> Result<(), String> {
+pub(crate) fn wait_for_quiet(limits: &Limits, ceiling: std::time::Duration) -> Result<(), String> {
     if limits.quiet_percent.is_infinite() {
         return Ok(());
     }
@@ -81,7 +78,7 @@ pub(in crate::perf) fn wait_for_quiet(
 /// as well as pid (a pid is reused): a killed xtask never runs `Drop`, and
 /// nothing else would find the loop (`xtask kill` reaps only `platitude-gg`
 /// images).
-pub(in crate::perf) struct Awake(Option<std::process::Child>);
+pub(crate) struct Awake(Option<std::process::Child>);
 
 impl Drop for Awake {
     fn drop(&mut self) {
@@ -98,7 +95,7 @@ impl Drop for Awake {
 pub(super) const WAKE_SECS: u64 = 20;
 
 #[cfg(windows)]
-pub(in crate::perf) fn keep_awake(display: bool) -> Awake {
+pub(crate) fn keep_awake(display: bool) -> Awake {
     let (flags, poke) = if display {
         (
             AWAKE,
@@ -151,7 +148,7 @@ public static class PerfWake {{\n\
 }
 
 #[cfg(not(windows))]
-pub(in crate::perf) fn keep_awake(_display: bool) -> Awake {
+pub(crate) fn keep_awake(_display: bool) -> Awake {
     Awake(None)
 }
 

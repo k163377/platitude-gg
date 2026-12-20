@@ -16,44 +16,44 @@ const BLIND_TICKS: usize = 3;
 
 /// What the machine was doing while the run was measured.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub(in crate::perf) struct Conditions {
-    pub(in crate::perf) samples: usize,
+pub(crate) struct Conditions {
+    pub(crate) samples: usize,
     /// Ticks that read the desktop ([`Sample::desktop`]): every one on
     /// Windows, none on Linux. The counts of the session, the window and
     /// the screen below are out of these.
-    pub(in crate::perf) desktops: usize,
+    pub(crate) desktops: usize,
     /// Ticks that had a window at all, and of those the ones where it was
     /// in front and the ones where it was minimised.
-    pub(in crate::perf) windowed: usize,
-    pub(in crate::perf) foreground: usize,
-    pub(in crate::perf) minimized: usize,
+    pub(crate) windowed: usize,
+    pub(crate) foreground: usize,
+    pub(crate) minimized: usize,
     /// Ticks taken while somebody could have been looking at the screen.
-    pub(in crate::perf) interactive: usize,
+    pub(crate) interactive: usize,
     /// The unbroken stretch of ticks with nobody able to look, in
     /// progress, and the longest one — what the gate reads (`BLIND_TICKS`).
-    pub(in crate::perf) blind: usize,
-    pub(in crate::perf) longest_blind: usize,
+    pub(crate) blind: usize,
+    pub(crate) longest_blind: usize,
     /// Ticks taken with the display off, and ticks taken with it on or
     /// dimmed; short of `desktops` together means the broadcast had not
     /// answered. Only a D3D run is refused on them (`screen_complaint`).
-    pub(in crate::perf) dark: usize,
-    pub(in crate::perf) lit: usize,
+    pub(crate) dark: usize,
+    pub(crate) lit: usize,
     /// Every screen the window was seen on, in the order first seen.
-    pub(in crate::perf) displays: Vec<String>,
+    pub(crate) displays: Vec<String>,
     /// Whole-machine load over the sampled span, and the share of it that
     /// was not the measured process.
-    pub(in crate::perf) busy_percent: f64,
-    pub(in crate::perf) foreign_percent: f64,
+    pub(crate) busy_percent: f64,
+    pub(crate) foreign_percent: f64,
     /// The busiest single tick's foreign load — one parallel build shows
     /// up here long before it moves the average.
-    pub(in crate::perf) peak_foreign_percent: f64,
+    pub(crate) peak_foreign_percent: f64,
     /// The longest this run went with no input event at all
     /// ([`Desktop::away_ms`]).
-    pub(in crate::perf) away_ms: u64,
+    pub(crate) away_ms: u64,
     /// Whether the process's children were counted as its own
     /// ([`Sample::job`]), which decides what "not this process" means
     /// in the report.
-    pub(in crate::perf) children_counted: bool,
+    pub(crate) children_counted: bool,
 }
 
 impl Conditions {
@@ -127,13 +127,13 @@ impl Conditions {
     /// tick saw a window: none was mapped (`--no-open` still has one; a
     /// run that died before mapping it does not), or no tick read the
     /// desktop ([`Self::desktops`]).
-    pub(in crate::perf) fn foreground_share(&self) -> Option<f64> {
+    pub(crate) fn foreground_share(&self) -> Option<f64> {
         (self.windowed > 0).then(|| self.foreground as f64 / self.windowed as f64)
     }
 
     /// Whether the machine was watched at all: the processor counters are
     /// cumulative, so a rate needs two ticks.
-    pub(in crate::perf) fn watched(&self) -> bool {
+    pub(crate) fn watched(&self) -> bool {
         self.samples >= 2
     }
 
@@ -142,7 +142,7 @@ impl Conditions {
     /// The run's own fault, not the machine's: a retake would produce the
     /// same nothing (`measure::Spoiled`), and `--allow-noisy`, which opens
     /// the gates on evidence, leaves it standing.
-    pub(in crate::perf) fn unwatched(&self) -> Option<String> {
+    pub(crate) fn unwatched(&self) -> Option<String> {
         (!self.watched()).then(|| {
             format!(
                 "the host was never sampled — {} tick(s), where a rate needs two",
@@ -157,7 +157,7 @@ impl Conditions {
     ///
     /// Not a warning: publishing a busy machine's run as a slower
     /// application is the failure this exists to stop.
-    pub(in crate::perf) fn complaint(
+    pub(crate) fn complaint(
         &self,
         limits: &Limits,
         pinned: Option<&str>,
@@ -259,17 +259,17 @@ impl Conditions {
 
 /// How quiet a machine has to be for its numbers to be the application's.
 #[derive(Debug, Clone, Copy)]
-pub(in crate::perf) struct Limits {
+pub(crate) struct Limits {
     /// The share of the screen's own refresh the scroll bench has to
     /// deliver: a floor under whether anything was presented at all — an
     /// occluded window, a dark screen and a lock all stop the frames
     /// (`perf::run`'s `frames_delivered`).
-    pub(in crate::perf) frame_share: f64,
-    pub(in crate::perf) foreign_percent: f64,
-    pub(in crate::perf) peak_foreign_percent: f64,
+    pub(crate) frame_share: f64,
+    pub(crate) foreign_percent: f64,
+    pub(crate) peak_foreign_percent: f64,
     /// How busy the whole machine may be *before* a run starts, where
     /// there is no measured process to subtract.
-    pub(in crate::perf) quiet_percent: f64,
+    pub(crate) quiet_percent: f64,
 }
 
 impl Default for Limits {
@@ -290,7 +290,7 @@ impl Default for Limits {
 impl Limits {
     /// Every gate open (`--allow-noisy`): the numbers still come out, only
     /// the refusal to publish them goes.
-    pub(in crate::perf) const OPEN: Limits = Limits {
+    pub(crate) const OPEN: Limits = Limits {
         frame_share: 0.0,
         foreign_percent: f64::INFINITY,
         peak_foreign_percent: f64::INFINITY,

@@ -7,18 +7,18 @@ use crate::perf::fonts::Tick;
 /// What the sampler has seen so far. Shared, so the parent can read the
 /// settled value off the same series that produced the peak.
 #[derive(Debug, Default)]
-pub(in crate::perf) struct Series {
-    pub(in crate::perf) peak_working_set: u64,
-    pub(in crate::perf) os_peak_working_set: Option<u64>,
-    pub(in crate::perf) peak_private: u64,
-    pub(in crate::perf) job_peak_commit: Option<u64>,
-    pub(in crate::perf) last: Option<Sample>,
+pub(crate) struct Series {
+    pub(crate) peak_working_set: u64,
+    pub(crate) os_peak_working_set: Option<u64>,
+    pub(crate) peak_private: u64,
+    pub(crate) job_peak_commit: Option<u64>,
+    pub(crate) last: Option<Sample>,
     pub(super) first: Option<Sample>,
-    pub(in crate::perf) conditions: Conditions,
+    pub(crate) conditions: Conditions,
     /// Every tick's two memory numbers, on the parent's clock, so a
     /// moment the app names can be read back off the series it was
     /// sampled in (`fonts::FontWalk::weigh`). A few thousand a run.
-    pub(in crate::perf) history: Vec<Tick>,
+    pub(crate) history: Vec<Tick>,
 }
 
 impl Series {

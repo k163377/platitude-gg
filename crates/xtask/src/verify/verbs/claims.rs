@@ -39,7 +39,7 @@ const CLAIMS: &[(&str, Arg, &[&str])] = &[
 ];
 
 /// The claims `run` owes at its app picture.
-pub(in crate::verify) fn claims_for(run: &Typed) -> &'static [&'static str] {
+pub(crate) fn claims_for(run: &Typed) -> &'static [&'static str] {
     CLAIMS
         .iter()
         .find(|(name, when, _)| *name == run.verb && when.answers(run))
