@@ -218,9 +218,9 @@ fn findings(shown: &str, text: &str, modules: &[Module]) -> Vec<String> {
     let (code, unread) = crate::lex::blanked(text, crate::lex::Lang::Qml, false);
     let mut out = Vec::new();
     if let Some(unread) = unread {
-        let line = text.chars().take(unread.at).filter(|c| *c == '\n').count() + 1;
         out.push(format!(
-            "{shown}:{line}: {} — what stands past it is not read for a singleton",
+            "{shown}:{}: {} — what stands past it is not read for a singleton",
+            unread.line(text),
             unread.what
         ));
     }

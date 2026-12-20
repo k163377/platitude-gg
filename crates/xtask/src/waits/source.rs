@@ -116,7 +116,7 @@ pub(super) fn unread(text: &str, lang: Lang) -> Option<(usize, &'static str)> {
     let chars: Vec<char> = text.chars().collect();
     crate::lex::lexemes(&chars, lang)
         .1
-        .map(|u| (line_of(&chars, u.at), u.what))
+        .map(|unread| (unread.line(text), unread.what))
 }
 
 fn view(text: &str, lang: Lang, keep_strings: bool) -> (String, Option<crate::lex::Unread>) {

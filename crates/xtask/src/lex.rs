@@ -57,6 +57,13 @@ pub(crate) struct Unread {
     pub what: &'static str,
 }
 
+impl Unread {
+    /// The line of `text`, from 1, the reading stopped on.
+    pub(crate) fn line(&self, text: &str) -> usize {
+        text.chars().take(self.at).filter(|c| *c == '\n').count() + 1
+    }
+}
+
 /// `chars` cut into comments, literals and the code between them, in
 /// order and without a gap, up to where the reading stops ([`Unread`]).
 pub(crate) fn lexemes(chars: &[char], lang: Lang) -> (Vec<Lexeme>, Option<Unread>) {
@@ -752,9 +759,10 @@ mod tests {
             assert_eq!(unread.map(|u| u.at), Some(at), "{text}");
             assert_eq!(normalized(text, lang), None, "{text}");
         }
+        let text = "a = 1\n} /x/";
         assert_eq!(
-            kinds("a = 1\n} /x/", Lang::Qml).1.map(|u| u.at),
-            Some(8),
+            kinds(text, Lang::Qml).1.map(|u| (u.at, u.line(text))),
+            Some((8, 2)),
             "a `/` after a `}}`: a regular expression, or a division"
         );
         assert_eq!(

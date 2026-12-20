@@ -422,10 +422,11 @@ fn code_of(text: &str) -> Result<String, String> {
     let (code, unread) = crate::lex::blanked(text, crate::lex::Lang::Qml, true);
     match unread {
         None => Ok(code),
-        Some(unread) => {
-            let line = text.chars().take(unread.at).filter(|c| *c == '\n').count() + 1;
-            Err(format!("read short at line {line} ({})", unread.what))
-        }
+        Some(unread) => Err(format!(
+            "read short at line {} ({})",
+            unread.line(text),
+            unread.what
+        )),
     }
 }
 
