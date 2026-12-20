@@ -194,7 +194,7 @@ const CLAIMS: &[(&str, Arg, &[&str])] = &[
     // The worktree row gone with the status the write asked for.
     (
         "rebase-plan-run",
-        Arg::OneOf(&["", "drawn"]),
+        Arg::OneOf(&["", "drawn", "away", "chosen"]),
         &["rebase_plan_ran"],
     ),
     // The commit's landing: the tree emptied, the WIP face left and HEAD's

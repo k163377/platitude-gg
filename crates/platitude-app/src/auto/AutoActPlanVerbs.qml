@@ -163,14 +163,15 @@ AutoActPart {
                 // still reaches it, so its old column stays on the graph (規約 §履歴を合流させる). The landing waits
                 // only once the run went in: one turned away is pressed again on the next beat.
                 //
-                // The plan's second row is being read as it runs, through the two halves a click on it moves
+                // A row of the plan is being read as it runs, through the two halves a click on it moves
                 // (`RebasePlanPane`): origin's own newest, whose old row stays drawn — or, under `drawn`, the tip,
-                // laid one lower first, whose old row goes and leaves another commit standing at its number.
+                // whose old row goes and leaves another commit standing at its number. Every form but the plain one
+                // lays the tip one lower, so the branch ends on the other of the two.
                 const ran = op.input("ran", () => {
                     plan.setAction(plan.stepCount - 1, "drop")
-                    if (planRanTimer.drawnFirst && plan.rowOf(worktree.headOid) === 0)
+                    if (planRanTimer.form !== "" && plan.rowOf(worktree.headOid) === 0)
                         plan.moveStep(0, 1)
-                    plan.selectRow(1)
+                    plan.selectRow(planRanTimer.owedFirst ? 0 : 1)
                     page.activateRow(plan.selectedOid)
                     op.witness("headBefore", worktree.headOid)
                     op.witness("read", page.selectedOid)
@@ -287,12 +288,22 @@ AutoActPart {
     // reader on the commit being read (規約 §履歴を合流させる). `drawn` has the new line on screen ahead of git's
     // answer, as a poll under a replay can draw it: what the commit became is still to be told, and the pass that let
     // it go waits for that (`RepoPage.onStatsChanged`). The read the answer stands behind is held
-    // (`verify::run::slow_git_for`) until the poll's read has drawn the line, then let go.
+    // (`verify::run::slow_git_for`) until the poll's read has drawn the line, then let go. A tag's box goes up in
+    // between on a commit the plan left alone, and a key into it: `box=` is what it holds past the landing, which
+    // follows the tree (`RepoPage.activateRow`'s `followsTree`).
+    //
+    // `away` and `chosen` press a row once the answer is in and the new line not yet drawn — the walk behind the
+    // write held the same way, let go after the press —, and the landing owed by then gives way to the hand
+    // (`RepoPage.dropLandings`): `read=` is the commit of the left menu's `base` row clicked, or `chosen=` the two
+    // commits held by a Ctrl click on that commit's own row, the one being read still the old one (`rewritten=false`).
     PageStage {
         id: planRanTimer
         name: "rebase_plan_ran"
-        readonly property bool drawnFirst: Harness.autoAct === "rebase-plan-run" && Harness.autoActArg === "drawn"
-        order: planRanTimer.drawnFirst ? ["drawn", "released"] : []
+        readonly property string form: Harness.autoAct === "rebase-plan-run" ? Harness.autoActArg : ""
+        readonly property bool drawnFirst: planRanTimer.form === "drawn"
+        readonly property bool owedFirst: planRanTimer.form === "away" || planRanTimer.form === "chosen"
+        order: planRanTimer.drawnFirst ? ["drawn", "boxed", "released"]
+             : planRanTimer.owedFirst ? ["pressed", "released"] : []
         property string headBefore: ""
         property string readBefore: ""
         function begin(head, read) {
@@ -305,6 +316,24 @@ AutoActPart {
             return repoTab.busyCount > 0 && worktree.headOid !== planRanTimer.headBefore
                 && graphModel.rowOf(worktree.headOid) >= 0 && graphModel.rowOf(planRanTimer.headBefore) < 0
                 && !graphModel.loading
+        }
+        /// The press on `base`'s row in the left menu, as a hand's click takes it. False while the row is not built.
+        function clickBase() {
+            const list = navProbe.listOf("branch")
+            if (!list)
+                return false
+            for (let at = 0; at < list.count; at++)
+                if (list.rowFullNameAt(at) === "base")
+                    return list.clickRow(at)
+            return false
+        }
+        /// The Ctrl click on that commit's row of the graph. False while the row is not built.
+        function chooseBase() {
+            const row = graphPane.view.itemAtIndex(graphModel.rowOf(branchesModel.oidOfName("base")))
+            if (row === null)
+                return false
+            row.leftClick(Qt.ControlModifier)
+            return true
         }
         /// The rebase's own answer (`RepoTab.watchedAnswer`), `undefined` until git gave it.
         function answer() {
@@ -335,6 +364,20 @@ AutoActPart {
                 return
             }
             if (op.at("drawn")) {
+                op.input("boxed", () => {
+                    graphPane.startTagging(branchesModel.oidOfName("base"))
+                    Harness.clickKey(Qt.Key_V, Qt.NoModifier, "v")
+                })
+                return
+            }
+            if (op.owedFirst && op.at("start")) {
+                if (!Awaited.all("rebase_plan_owed", { "answered": !!op.answer(), "owed": page.pageLanding,
+                                                       "undrawn": graphModel.rowOf(worktree.headOid) < 0 }))
+                    return
+                op.input("pressed", () => op.form === "away" ? op.clickBase() : op.chooseBase())
+                return
+            }
+            if (op.at("boxed") || op.at("pressed")) {
                 op.input("released", () => Harness.letHookGo(), why => why === "" ? "" : "rebase_plan let go " + why)
                 return
             }
@@ -350,7 +393,9 @@ AutoActPart {
                                 + " error=" + !planRanTimer.answer().landed
                                 + " wip=" + graphModel.wipRow
                                 + " read=" + detailsModel.messageSubject
-                                + " rewritten=" + (page.selectedOid !== planRanTimer.readBefore) })
+                                + " rewritten=" + (page.selectedOid !== planRanTimer.readBefore)
+                                + " chosen=" + page.chosenCount
+                                + " box=" + graphPane.namingText })
         }
     }
     // The asked-for stop, on a clean tree: the report carries what the picture cannot — git's edit marker, the skip's

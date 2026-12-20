@@ -324,14 +324,25 @@ pub(super) const TABLE: &[Verb] = &[
     // `read=` / `rewritten=`: the reader goes on with the commit that was
     // read, as what the run made of it — plain, one whose old row still
     // stands; under `drawn`, one whose old row the poll's pass took away
-    // before git's answer said what it became, another commit at its number.
+    // before git's answer said what it became, another commit at its number,
+    // and `box=`, a name box half typed on another row the landing leaves.
+    // `away` / `chosen`: a row pressed between the answer and the new line
+    // drawn, which the landing owed by then gives way to.
     Verb {
         name: "rebase-plan-run",
-        when: &[(
-            Arg::Is("drawn"),
-            "rebase_plan_ran op=rebase moved=true gone=true stopped=false plan=false error=false \
-             wip=false read=feat: the newest step rewritten=true",
-        )],
+        when: &[
+            (
+                Arg::Is("drawn"),
+                "rebase_plan_ran op=rebase moved=true gone=true stopped=false plan=false \
+                 error=false wip=false read=feat: the newest step rewritten=true chosen=1 box=v",
+            ),
+            (
+                Arg::Is("away"),
+                "rebase_plan_ran op=rebase moved=true gone=true stopped=false plan=false \
+                 error=false wip=false read=feat: the first step",
+            ),
+            (Arg::Is("chosen"), "rewritten=false chosen=2"),
+        ],
         plain: "rebase_plan_ran op=rebase moved=true gone=true stopped=false plan=false error=false \
                 wip=false read=feat: the fourth step rewritten=true",
     },

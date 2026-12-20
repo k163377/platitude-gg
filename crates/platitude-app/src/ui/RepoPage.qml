@@ -2677,10 +2677,11 @@ FocusScope {
     /// its own row. Not on the row it stood on either: a plan moves it, and `--date-order` lifts what is dated now above
     /// another branch's newer commit. Nothing where it became nothing — dropped, folded into another, or on no line
     /// that was rewritten: gone from the graph, it is followed as any commit that vanishes (`followVanishedCommit`). A
-    /// choice of several stays as it is for the pass to settle (`settleChoiceAfterPass`).
+    /// choice of several is left to the pass (`onStatsChanged`).
     ///
-    /// A saved message takes the view along, as the pane's own answer; the others were pressed on another row as a
-    /// rule, and take it only from a commit in sight. Headless: `rebase-plan-run`, `reword`.
+    /// A saved message is asked of the commit being read, so its landing answers the press. The others were pressed on
+    /// another row as a rule: theirs follows the tree, and takes the view only from a commit in sight. Headless:
+    /// `rebase-plan-run`, `reword`.
     function followRewrite(answer) {
         if (page.chosenCount > 1)
             return
@@ -2690,7 +2691,7 @@ FocusScope {
         if (became === "")
             return
         page.pendingWipSelect = false
-        page.oweHead(became, answer.headSeq, answer.reworded || graphPane.rowOnScreen(page.selectedRow))
+        page.oweHead(became, answer.headSeq, answer.reworded, graphPane.rowOnScreen(page.selectedRow))
     }
 
     // The centre shows the graph or a file diff. Kind and path are kept apart: a path may contain colons.
@@ -3957,13 +3958,16 @@ FocusScope {
         page.settleChoice(next)
     }
     /// The one place the set and its tally are written together, so a count and a highlight cannot disagree. **A
-    /// choice back down to one commit is that commit being read** (`activateRow`, with `followsTree` as it is).
+    /// choice back down to one commit is that commit being read** (`activateRow`, with `followsTree` as it is). One of
+    /// several made by the hand stands over a landing still owed, which would take it back to one.
     function settleChoice(next, followsTree) {
         const ids = Object.keys(next)
         if (ids.length === 1) {
             page.activateRow(ids[0], -1, followsTree)
             return
         }
+        if (followsTree !== true)
+            page.dropLandings()
         page.chosenOids = next
         page.chosenCount = ids.length
         page.readChoice(ids)
@@ -4017,7 +4021,7 @@ FocusScope {
     // (`tryPendingHeadSelect`).
     property bool pendingHeadSelect: false
     /// The commit the landing goes to where it is not HEAD — what a rewrite made of the one being read
-    /// (`followRewrite`); empty lands on HEAD. Read only while the landing is owed, as the two below.
+    /// (`followRewrite`); empty lands on HEAD. Read only while the landing is owed, as the three below.
     property string pendingHeadOid: ""
     /// The first report of HEAD that may answer the landing (`WorktreeModel.headSeq`). A write's answer names it
     /// (its `headSeq`): the report in hand at that arming may predate the write, with a stale HEAD that
@@ -4026,21 +4030,27 @@ FocusScope {
     /// already in hand — a tree somebody else emptied, the selected commit vanishing — takes that very report; a tree
     /// this page's own press emptied arms on the write's fence (`takeStashLanding` / `takeCommitLanding`).
     property int pendingHeadFromSeq: 0
-    // Whether the reader asked for the landing, in which case the viewport goes to it too — a commit they meant to make
-    // is no answer off screen. The other ways it is owed happen *to* the window (a terminal commit, a rewrite under the
-    // poll), and those may not move the reader's view: it is the reader's (why `AppListView` sets
-    // `highlightFollowsCurrentItem: false`). A landing already on screen leaves the view be (`GraphPane.showRowSoon`).
+    /// Whether the reader asked for the landing, so that it answers their press as a click on its row does; one nobody
+    /// asked for follows the tree (`activateRow`'s `followsTree`).
     property bool pendingHeadAsked: false
+    // Whether the viewport goes to the landing too: always where it was asked for — a commit they meant to make is no
+    // answer off screen. The other ways it is owed happen *to* the window (a terminal commit, a rewrite under the
+    // poll), and those may not move the reader's view: it is the reader's (why `AppListView` sets
+    // `highlightFollowsCurrentItem: false`) — but for a commit they had in sight as this window rewrote it
+    // (`followRewrite`). A landing already on screen leaves the view be (`GraphPane.showRowSoon`).
+    property bool pendingHeadShown: false
     /// The one way the landing comes to be owed: on `oidHex` (empty for HEAD), off the report `fromSeq` at the
-    /// soonest, `asked` for or not.
-    function oweHead(oidHex, fromSeq, asked) {
+    /// soonest, `asked` for or not, and whether what it follows is `inSight`.
+    function oweHead(oidHex, fromSeq, asked, inSight = false) {
         page.pendingHeadOid = oidHex
         page.pendingHeadFromSeq = fromSeq
         page.pendingHeadAsked = asked
+        page.pendingHeadShown = asked || inSight
         page.pendingHeadSelect = true
     }
-    /// Puts down what is owed, this landing and a stop's (`pendingWipSelect`): the history has been taken somewhere,
-    /// or the tree they were about has been left.
+    /// Puts down what is owed, this landing and a stop's (`pendingWipSelect`): the history has been taken somewhere
+    /// since — by another landing, or by the hand, which the pass that would pay them must not undo —, or the tree
+    /// they were about has been left. Headless: `rebase-plan-run away` / `chosen`.
     function dropLandings() {
         page.pendingHeadSelect = false
         page.pendingWipSelect = false
@@ -4110,11 +4120,10 @@ FocusScope {
             return
         }
         page.pendingHeadSelect = false
-        const asked = page.pendingHeadAsked
+        const shown = page.pendingHeadShown
         graphPane.setCurrentRow(row)
-        // A landing this window's write asked for answers a press; one a tree emptied elsewhere follows the tree.
-        page.activateRow(graphModel.oidAt(row), row, !asked)
-        if (asked)
+        page.activateRow(graphModel.oidAt(row), row, !page.pendingHeadAsked)
+        if (shown)
             graphPane.showRowSoon(row)
     }
     /// What a rewrite made of the commit read, missing from a whole graph that holds where HEAD went after the write
@@ -4200,10 +4209,10 @@ FocusScope {
 
     /// `atRow`: the row, for callers that already know it (a click does); -1 asks the model (`GraphModel.rowOf`, a
     /// binary search of its index), which a landing named only by its commit — the arrows, the search — has to do.
-    /// `followsTree`: the landing follows the tree — it emptied, the commit being read went, a pass took commits off
-    /// the choice — rather than anything pressed in this window, so a standing question stays up and says the tree as
-    /// it now is (`LeaveFlow`), and a name box keeps what is typed in it, or its wait for git's answer. Headless:
-    /// `switch-cleared`, `box-reread graph`.
+    /// `followsTree`: the landing follows the tree — it emptied, the commit being read went or was laid again, a pass
+    /// took commits off the choice — rather than a press that asked for it, so a standing question stays up and says
+    /// the tree as it now is (`LeaveFlow`), and a name box keeps what is typed in it, or its wait for git's answer.
+    /// Headless: `switch-cleared`, `box-reread graph`, `rebase-plan-run drawn`.
     function activateRow(oidHex, atRow, followsTree) {
         // The history moved — by the arrows, the search, a menu or a click: a rename's second click is not one across
         // it (`Hand.acted`; a click's own landing is taken by its target). `jumpToRef` is the other road.
@@ -5085,6 +5094,7 @@ FocusScope {
             page.activateRow(oidHex)
             return
         }
+        page.dropLandings()
         // A commit outside the graph's window has no row to bring into view; its details are read all the same.
         const row = graphModel.rowOf(oidHex)
         if (row >= 0)

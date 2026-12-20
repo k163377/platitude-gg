@@ -245,7 +245,7 @@
 - `plan-loading`(`--preset plan`。行が着く前のプラン面 — 詳細は `AutoActPlanVerbs.qml` の `planLoadingTimer`)
 - `plan-fold-carry`(`--preset plan`。プランの並べ替えを手の形で往復させ、通過で畳みが降格しないこと — 詳細は `AutoActPlanVerbs.qml` の `planOpenTimer`)
 - `plan-menu`(`--preset plan`、引数は段 `<n>`(新しい方から 0)/ `last`(一番古い段)、`:dropped` で下の段を全部 `drop` にしてから。段の動詞のメニュー(overlay.png)— 詳細は `AutoActPlanVerbs.qml` の `planOpenTimer`、判定は `verify/verbs/sequencer.rs`)
-- `rebase-plan-run`(`--preset plan`。HEAD の 2 行下から開き、最古行を `drop` にして `runPlan` まで完走 — 読んでいたコミットの書き換わった先に居ること(`read=` / `rewritten=`)まで言う。`drawn` は同じ着地を、git の答えより先に poll が新しい列を描いた順で — 詳細は `AutoActPlanVerbs.qml` の `planRanTimer`)
+- `rebase-plan-run`(`--preset plan`。HEAD の 2 行下から開き、最古行を `drop` にして `runPlan` まで完走 — 読んでいたコミットの書き換わった先に居ること(`read=` / `rewritten=`)まで言う。`drawn` は同じ着地を、git の答えより先に poll が新しい列を描いた順で、別の行に開いた名前の箱(`box=`)が着地の後も残ることまで。`away` / `chosen` は答えと新しい列の間に左メニューの行をクリック / グラフの行を Ctrl クリックして、着地がその手に譲ること — 詳細は `AutoActPlanVerbs.qml` の `planRanTimer`)
 - `rebase-edit-stop`(`--preset plan`。HEAD の 1 行下から開き、最古行を `edit` にして実行 = **木がきれいなまま止まる停止**の着地 — 詳細は `AutoActPlanVerbs.qml` の `planEditStopTimer`)
 - `plan-reword-verb`(`--preset plan`。**プランが立ったまま**、行 0 の verb を `reword` → `pick` → `reword` と往復させる — 詳細は `AutoActPlanVerbs.qml` の `planRewordTimer`)
 - `plan-reword-out`(`--preset plan`。行 0 を `reword` にして打鍵したまま `Discard` した後の枠 — 詳細は同上)
