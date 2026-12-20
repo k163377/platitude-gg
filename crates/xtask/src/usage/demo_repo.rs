@@ -202,7 +202,8 @@ pub(super) const PRESETS: &str = "  demo-repo <preset> [--at <dir>]
                   (rename-stash)
         postcheckout  basic, with a post-checkout hook that fails: a
                   worktree git makes is kept, its hook's failure the answer
-                  (worktree-add branch:feature/topic-a)
+                  (worktree-add branch:feature/topic-a), and so a move
+                  lands (switch-lands feature/topic-a:2:docs/guide.md)
         prepush-config  a commit to push and a pre-push hook the config
                   names (hook.<name>.event — git 2.54+) that says no (push)
         stage-lock  dirty, with another git holding the index's lock

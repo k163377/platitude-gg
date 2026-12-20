@@ -7,8 +7,11 @@ pub(super) const TABLE: &[Verb] = &[
     // Where a move comes to rest, and whether the carry left an entry
     // behind; the run that stashes nothing is half of the pair.
     //
-    // `log=false` is on every move line here: a move the screen knows git
+    // `log=false` is on the move lines here: a move the screen knows git
     // would refuse is never sent, so no refusal may raise the command log.
+    // `log=true` is a move that went in and then failed behind itself
+    // (`--preset postcheckout`), pressed under an open diff: `diff=false` is
+    // the centre back on the graph, over the tree the move rewrote.
     // The carried half (`--preset switch-carry`): a tree dirty on main is
     // stashed around the move and popped after it; the pop conflicts on
     // `feature/topic-a`, so the entry stays beside the one already there
@@ -16,11 +19,17 @@ pub(super) const TABLE: &[Verb] = &[
     // `session::build` on carrying).
     Verb {
         name: "switch-lands",
-        when: &[(
-            Arg::IsOn("feature/topic-a:2", "switch-carry"),
-            "switch_landed branch=feature/topic-a stashes=2 wanted=2 conflicts=1 log=false",
-        )],
-        plain: "switch_landed branch=feature/clash stashes=0 wanted=0 conflicts=0 log=false",
+        when: &[
+            (
+                Arg::IsOn("feature/topic-a:2", "switch-carry"),
+                "switch_landed branch=feature/topic-a stashes=2 wanted=2 conflicts=1 log=false diff=false",
+            ),
+            (
+                Arg::WithPreset("postcheckout"),
+                "switch_landed branch=feature/topic-a stashes=2 wanted=2 conflicts=1 log=true diff=false",
+            ),
+        ],
+        plain: "switch_landed branch=feature/clash stashes=0 wanted=0 conflicts=0 log=false diff=false",
     },
     // Two presses, and the claim is that the second was turned away: a
     // build that sent both lands the same and adds only a refused

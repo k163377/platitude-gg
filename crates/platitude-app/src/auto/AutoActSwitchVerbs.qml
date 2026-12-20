@@ -59,13 +59,16 @@ AutoActPart {
         } else if (act === "switch-lands") {
             // A move photographed where it comes to rest. `switch` ends on the write barrier, which core answers
             // before the rebuild it asks for (`AfterWrite::Graph`), so its picture is of the branch being left.
-            // The argument is `<branch>[:<stashes>]`: the stash list is read on its own after the move and arrives
-            // last, so its count is waited for too.
+            // The argument is `<branch>[:<stashes>[:<path>]]`: the stash list is read on its own after the move and
+            // arrives last, so its count is waited for too. With an unstaged `path` the move is pressed under that
+            // file's diff, which it closes (`diff=`) — whatever failed behind it, as `feature/topic-a:2:docs/guide.md
+            // --preset postcheckout` has the hook do.
             const landing = arg.split(":")
             switchLandsTimer.branch = landing[0]
             switchLandsTimer.stashes = landing.length > 1 ? Number(landing[1]) : -1
-            // Through the write barrier: the landing is the status the write's settle brings.
-            driver.pressWrite("switch-lands", () => page.switchToRef("branch", landing[0]) === true)
+            switchLandsTimer.path = landing.length > 2 ? landing[2] : ""
+            if (switchLandsTimer.path !== "")
+                page.openDiff("unstaged", switchLandsTimer.path, "")
             switchLandsTimer.start()
         } else if (act === "switch-held") {
             // A branch another worktree holds: the press stands the tab in that worktree and raises nothing
@@ -627,23 +630,40 @@ AutoActPart {
     PageStage {
         id: switchLandsTimer
         name: "switch_lands"
+        order: ["pressed"]
         property string branch: ""
         property int stashes: -1
+        /// The unstaged file whose diff stands over the graph as the move is pressed; `""` for none.
+        property string path: ""
         // `conflicts=` is the status the write's settle brings (`session::write::settle_after`): a pop that conflicted
         // leaves its entry, and the entry lands with the refs before the status does. `log=`: a refused move raises
         // the command log (デザイン規約 §git が言ったことを読む場所), and a shut panel frames like one never raised.
-        onTriggered: switchLandsTimer.complete({
-            "name": "switch_lands_ready",
-            "when": () => ({
-                "written": driver.wroteAndSettled(),
-                "branch": worktree.branch === switchLandsTimer.branch,
-                "stashes": switchLandsTimer.stashes < 0 || stashesModel.total === switchLandsTimer.stashes,
-                "page": PageSettled.settled(page) }),
-            "report": () => "switch_landed branch=" + worktree.branch
-                            + " stashes=" + stashesModel.total
-                            + " wanted=" + switchLandsTimer.stashes
-                            + " conflicts=" + worktree.conflictCount
-                            + " log=" + page.commandsOpen })
+        onTriggered: {
+            const op = switchLandsTimer
+            if (op.at("start")) {
+                if (!Awaited.all("switch_lands_press", {
+                        "diff": op.path === "" || (page.diffPath === op.path && diffPane.diffSettled()) }))
+                    return
+                // Through the write barrier: the landing is the status the write's settle brings.
+                op.input("pressed", () => driver.pressWrite("switch-lands",
+                                                            () => page.switchToRef("branch", op.branch) === true))
+                return
+            }
+            op.complete({
+                "name": "switch_lands_ready",
+                "when": () => ({
+                    "written": driver.wroteAndSettled(),
+                    "branch": worktree.branch === op.branch,
+                    "stashes": op.stashes < 0 || stashesModel.total === op.stashes,
+                    "bar": !page.noticeCard.open || page.noticeCard.settled,
+                    "page": PageSettled.settled(page) }),
+                "report": () => "switch_landed branch=" + worktree.branch
+                                + " stashes=" + stashesModel.total
+                                + " wanted=" + op.stashes
+                                + " conflicts=" + worktree.conflictCount
+                                + " log=" + page.commandsOpen
+                                + " diff=" + page.diffShown })
+        }
     }
     // `landed=` first, then the bar as it stands (`noticeLine`): `open=false` where git set the branch to track the
     // reading, the bar's words where it did not.

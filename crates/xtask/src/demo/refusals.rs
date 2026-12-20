@@ -349,8 +349,8 @@ fn stash_droplock(repo: &mut DemoRepo) -> Result<(), String> {
 }
 
 /// [`basic`] with a `post-checkout` hook that fails — git-lfs's own when
-/// git-lfs is not installed: a worktree git makes is kept, with the hook's
-/// failure as git's answer.
+/// git-lfs is not installed: a worktree git makes is kept, and a move lands,
+/// with the hook's failure as git's answer.
 fn postcheckout(repo: &mut DemoRepo) -> Result<(), String> {
     basic(repo)?;
     install_hook(
