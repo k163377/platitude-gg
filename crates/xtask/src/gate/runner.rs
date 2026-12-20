@@ -30,8 +30,8 @@ fn no_build_log(fake: &str) -> String {
 pub(super) const FAKE_HOLD: &str = "PGGDEV_GATE_FAKE_HOLD";
 
 /// A step `PGGDEV_GATE_FAKE_FAIL` names goes red only once the step this
-/// names has started ([`faked`]): the sides are two threads, and the red
-/// could otherwise end the held step at its door.
+/// names has started ([`faked`]): steps beside each other are threads of
+/// their own, and the red could otherwise end the held step at its door.
 pub(super) const FAKE_FAIL_AFTER: &str = "PGGDEV_GATE_FAKE_FAIL_AFTER";
 
 /// The tests' switch for a tree edited under a running step:
