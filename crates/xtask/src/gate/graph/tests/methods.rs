@@ -214,7 +214,8 @@ fn a_test_trees_methods_are_read_as_far_as_they_can_be_called() {
             (
                 "main.rs",
                 "mod kind;\nmod talk;\nmod user;\n#[cfg(test)]\nmod deep;\n#[cfg(test)]\nmod given;\n\
-                 #[cfg(test)]\nmod near;\n#[cfg(test)]\nmod own;\n#[cfg(test)]\nmod parents;\n#[cfg(test)]\nmod wide;\n\
+                 #[cfg(test)]\nmod near;\n#[cfg(test)]\nmod own;\n\
+                 #[cfg(test)]\nmod parents;\n#[cfg(test)]\nmod wide;\n\
                  fn main() {}\n",
             ),
             ("kind.rs", "pub struct Kind;\n"),
