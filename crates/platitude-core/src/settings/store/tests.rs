@@ -11,6 +11,7 @@ fn stood_in(path: &str) -> TabRecord {
         repo: path.to_string(),
     }
 }
+
 #[test]
 fn round_trips_everything() {
     let dir = crate::temp::dir();
