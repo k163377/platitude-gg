@@ -34,7 +34,7 @@ Item {
     readonly property MenuLines lines: MenuLines {
         menu: remoteRowMenu.menu
         moved: remoteRowMenu.standsOn
-        treeHeld: remoteRowMenu.treeAtAsk !== null
+        treeAtAsk: remoteRowMenu.treeAtAsk
         tab: remoteRowMenu.repoTab
         outRevision: remoteRowMenu.repoTab.writesOutRevision || 0
         onStandAgain: {
@@ -58,7 +58,7 @@ Item {
     readonly property string standsOn: remoteRowMenu.repoTab.markedOrigin + "\n"
                                        + remoteRowMenu.repoTab.remoteNames.join("\n")
     /// The worktree as the write out that may move the tree or HEAD was asked (`RepoPage.treeAtAsk`); null while none
-    /// is. While it stands, the rows keep what they stood on, as every opener's (`MenuLines.treeHeld`); back to null,
+    /// is. While it stands, the rows keep what they stood on, as every opener's (`MenuLines.treeAtAsk`); back to null,
     /// they stand on what the write left.
     property var treeAtAsk: null
 

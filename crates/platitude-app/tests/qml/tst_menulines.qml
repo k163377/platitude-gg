@@ -197,7 +197,7 @@ Item {
             heldMenu.dismiss()
             root.heldLines.release()
             root.outsideApplies = true
-            root.lines.treeHeld = false
+            root.lines.treeAtAsk = null
             root.stood = ""
             root.next = undefined
             root.hiddenStops = []
@@ -518,13 +518,23 @@ Item {
             root.lines.moved = "one"
             tryCompare(root, "stood", "follow")
             root.stood = ""
-            root.lines.treeHeld = true
+            root.lines.treeAtAsk = { "branch": "asked" }
             followCame.clear()
             root.lines.moved = "two"
             tryCompare(followCame, "count", 1)
             compare(root.stood, "", "nothing follows while a command is out")
-            root.lines.treeHeld = false
+            root.lines.treeAtAsk = null
             tryCompare(root, "stood", "follow", undefined, "its end stands the menu on what it left, a turn later")
+        }
+
+        /// Every stand reads the worktree as it is, and, while a write that may move it is out, as it was asked.
+        function test_a_stand_reads_the_tree_as_a_write_out_was_asked() {
+            const worktree = { "reading": { "branch": "now" } }
+            compare(root.lines.treeOf(worktree).branch, "now")
+            root.lines.treeAtAsk = { "branch": "asked" }
+            compare(root.lines.treeOf(worktree).branch, "asked")
+            root.lines.treeAtAsk = null
+            compare(root.lines.treeOf(worktree).branch, "now", "its end gives the reading back")
         }
 
         /// A fresh stand in the turn of a move has read it: the follow the move asked for finds nothing due

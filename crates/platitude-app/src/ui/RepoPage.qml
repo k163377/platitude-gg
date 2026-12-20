@@ -137,7 +137,7 @@ FocusScope {
     /// when it is taken). A write out holds back only the rows and doors that rely on what it may change (`MenuLines`,
     /// `RepoTab.doorWaits`): a push, a fetch, a remote's or a tag's delete leave the tree be, and a menu raised under
     /// them stands on the tree as it is. Null while none is held: a menu standing reads the worktree, and one up as it
-    /// goes null stands again on it (`MenuLines.treeHeld`). Held until what the write left has been read again
+    /// goes null stands again on it (`MenuLines.treeLetGo`). Held until what the write left has been read again
     /// (`RepoTab.settling`): `busyCount` alone ends too early. Taken only as the tab takes or drops it
     /// (`treeAtAskRevision`), never by a binding over the tab's every notify: a reading is built as it is read, and
     /// carries `notCopied`, as long as the pending files a discard cannot copy (`WorktreeModel.reading`).

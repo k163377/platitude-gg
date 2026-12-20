@@ -19,7 +19,8 @@ Item {
     required property RepoTab repoTab
     required property WorktreeModel worktree
     /// The worktree as it stood when the write out that may move the tree or HEAD was asked (`RepoPage.treeAtAsk`);
-    /// null while none is. Back to null with the menu up, the rows stand on what the write left (`MenuLines.treeHeld`).
+    /// null while none is. Back to null with the menu up, the rows stand on what the write left
+    /// (`MenuLines.treeLetGo`).
     property var treeAtAsk: null
     /// What the rows are read off, set by the door that stands them: the worktree's `reading` — or, for a menu raised
     /// under a command, `treeAtAsk`. Null before the first door, as `CommitMenuState.tree`.
@@ -41,7 +42,7 @@ Item {
     readonly property MenuLines lines: MenuLines {
         menu: fileMenu
         moved: fileRowMenu.readRevision
-        treeHeld: fileRowMenu.treeAtAsk !== null
+        treeAtAsk: fileRowMenu.treeAtAsk
         tab: fileRowMenu.repoTab
         outRevision: fileRowMenu.repoTab.writesOutRevision || 0
         onStandAgain: again => {
@@ -50,7 +51,7 @@ Item {
                 return
             }
             // On the tree as the write out that may move it was asked, as at the opening (`RefRowMenu.standAgain`).
-            fileRowMenu.tree = fileRowMenu.treeAtAsk !== null ? fileRowMenu.treeAtAsk : fileRowMenu.worktree.reading
+            fileRowMenu.tree = fileRowMenu.lines.treeOf(fileRowMenu.worktree)
             fileRowMenu.standOn(again === "follow")
         }
     }
@@ -79,7 +80,7 @@ Item {
     function offer(bucket) {
         fileRowMenu.lines.release()
         fileRowMenu.bucket = bucket
-        fileRowMenu.tree = fileRowMenu.treeAtAsk !== null ? fileRowMenu.treeAtAsk : fileRowMenu.worktree.reading
+        fileRowMenu.tree = fileRowMenu.lines.treeOf(fileRowMenu.worktree)
         fileRowMenu.standOn(false)
         fileMenu.offer()
         fileRowMenu.offered(bucket)

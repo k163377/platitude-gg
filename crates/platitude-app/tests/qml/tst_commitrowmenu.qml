@@ -254,7 +254,7 @@ Item {
         function cleanup() {
             menu.menu.dismiss()
             menu.heldReason = ""
-            root.lines.treeHeld = false
+            root.lines.treeAtAsk = null
             root.lines.release()
             stood.clear()
         }

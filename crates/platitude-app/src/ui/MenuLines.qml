@@ -59,10 +59,16 @@ QtObject {
     /// `moved` moved since the menu last stood: a follow is still to come. Any stand reads what moved and settles it,
     /// so a command's end landing in the turn of its move stands the menu once.
     property bool followDue: false
-    /// A write that may move the tree or HEAD is out (`RepoPage.treeAtAsk` set): the rows stand on the tree as it was
-    /// asked — the opener's `standAgain` reads that, whatever stands the menu again —, follow no reading that moves
-    /// meanwhile (`moved`), and stand again when it ends (`treeLetGo`).
-    property bool treeHeld: false
+    /// The worktree as it stood when the write out that may move the tree or HEAD was asked (`RepoPage.treeAtAsk`),
+    /// bound by the opener; null while none is. While it stands (`treeHeld`) the rows stand on it, whatever stands the
+    /// menu again (`treeOf`), and follow no reading that moves meanwhile (`moved`); its end stands the menu again
+    /// (`treeLetGo`).
+    property var treeAtAsk: null
+    readonly property bool treeHeld: menuLines.treeAtAsk !== null
+    /// What every stand reads its rows off: the worktree's `reading` as it is, or the one a write out was asked on.
+    function treeOf(worktree) {
+        return menuLines.treeHeld ? menuLines.treeAtAsk : worktree.reading
+    }
     /// The tab whose writes the menu stands under (`RepoTab`); null — or one that keeps no writes (a test's) —: none,
     /// and no row waits.
     property var tab: null

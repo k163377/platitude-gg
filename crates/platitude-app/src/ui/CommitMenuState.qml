@@ -15,7 +15,7 @@ QtObject {
     required property RepoTab repoTab
     required property WorktreeModel worktree
     /// The worktree as it stood when the write out that may move the tree or HEAD was asked (`RepoPage.treeAtAsk`);
-    /// null while none is. Back to null with the menu up, the rows stand on what the write left (`MenuLines.treeHeld`)
+    /// null while none is. Back to null with the menu up, the rows stand on what the write left (`MenuLines.treeLetGo`)
     /// — a menu up as it ran, waiting for it or not.
     property var treeAtAsk: null
     /// What the rows are read off, set by the door that stands them: the worktree's `reading` — or, for a menu raised
@@ -67,7 +67,7 @@ QtObject {
     readonly property MenuLines lines: MenuLines {
         id: lines
         moved: menuState.readRevision
-        treeHeld: menuState.treeAtAsk !== null
+        treeAtAsk: menuState.treeAtAsk
         tab: menuState.repoTab
         outRevision: menuState.repoTab.writesOutRevision || 0
         onStandAgain: again => menuState.standAgain(again)
@@ -99,7 +99,7 @@ QtObject {
     function openCarriedMenu(path, name) {
         const menu = menuState.menu
         menu.standFresh("carried")
-        menuState.tree = menuState.treeAtAsk !== null ? menuState.treeAtAsk : menuState.worktree.reading
+        menuState.tree = menuState.lines.treeOf(menuState.worktree)
         menu.carriedPath = path
         menu.carriedName = name
         const carried = menuState.graphModel.carriedAt(menuState.carriedRow())
@@ -122,7 +122,7 @@ QtObject {
 
     function openRowMenu(oidHex) {
         menuState.menu.standFresh(menuState.graphModel.stashRefOf(oidHex) !== "" ? "stash" : "commit")
-        menuState.tree = menuState.treeAtAsk !== null ? menuState.treeAtAsk : menuState.worktree.reading
+        menuState.tree = menuState.lines.treeOf(menuState.worktree)
         const facts = menuState.standRow(oidHex, oidHex)
         if (facts === null) {
             menuState.menu.offerStash()
@@ -149,7 +149,7 @@ QtObject {
                 menu.withdraw()
                 return
             }
-            menuState.tree = menuState.treeAtAsk !== null ? menuState.treeAtAsk : menuState.worktree.reading
+            menuState.tree = menuState.lines.treeOf(menuState.worktree)
             menuState.standCarried()
             return
         }
@@ -170,7 +170,7 @@ QtObject {
             return
         }
         // On the tree as the write out that may move it was asked, as at the opening (`RefRowMenu.standAgain`).
-        menuState.tree = menuState.treeAtAsk !== null ? menuState.treeAtAsk : menuState.worktree.reading
+        menuState.tree = menuState.lines.treeOf(menuState.worktree)
         const facts = menuState.standRow(menuState.menuOid, aimAt)
         if (facts !== null)
             menu.standCards(facts, aimAt, again)

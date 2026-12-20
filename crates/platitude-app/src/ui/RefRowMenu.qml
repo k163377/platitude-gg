@@ -20,7 +20,8 @@ Item {
     required property RepoTab repoTab
     required property WorktreeModel worktree
     /// The worktree as it stood when the write out that may move the tree or HEAD was asked (`RepoPage.treeAtAsk`);
-    /// null while none is. Back to null with the menu up, the rows stand on what the write left (`MenuLines.treeHeld`).
+    /// null while none is. Back to null with the menu up, the rows stand on what the write left
+    /// (`MenuLines.treeLetGo`).
     property var treeAtAsk: null
     /// What the rows are read off, set by the door that stands them: the worktree's `reading` — or, for a menu raised
     /// under a command, `treeAtAsk`. Handed to `GitFacts` as it is, never built here. Null before the first door, as
@@ -67,7 +68,7 @@ Item {
         id: lines
         menu: refMenu
         moved: refRowMenu.readRevision
-        treeHeld: refRowMenu.treeAtAsk !== null
+        treeAtAsk: refRowMenu.treeAtAsk
         tab: refRowMenu.repoTab
         outRevision: refRowMenu.repoTab.writesOutRevision || 0
         onStandAgain: again => refRowMenu.standAgain(again)
@@ -198,7 +199,7 @@ Item {
                 return refRowMenu.offerOn("branch", worktree.branch, worktree.branch, oidHex, full)
         }
         lines.release()
-        refRowMenu.tree = refRowMenu.treeAtAsk !== null ? refRowMenu.treeAtAsk : refRowMenu.worktree.reading
+        refRowMenu.tree = refRowMenu.lines.treeOf(refRowMenu.worktree)
         const facts = refRowMenu.standOn(kind, name, full, oidHex, worktreePath, aim)
         // The same links the graph row's menu offers on the commit the ref points at and its name; only as the menu
         // opens, as there (`CommitRowMenu.standGithub`).
@@ -231,7 +232,7 @@ Item {
         const oidHex = refRowMenu.oidNow(refRowMenu.kind, full)
         // On the tree as the write out that may move it was asked, as at the opening: a write it does not wait for
         // settling ahead of it stands the menu again, and the tree read under that write is partway.
-        refRowMenu.tree = refRowMenu.treeAtAsk !== null ? refRowMenu.treeAtAsk : refRowMenu.worktree.reading
+        refRowMenu.tree = refRowMenu.lines.treeOf(refRowMenu.worktree)
         refRowMenu.standOn(refRowMenu.kind, refRowMenu.refName, full, oidHex, refRowMenu.openedFor,
                            refRowMenu.openedAim, again)
     }
