@@ -164,8 +164,8 @@ Rectangle {
             width: Theme.iconMd
             height: captionLabel.implicitHeight
         }
-        // An all-capitals heading is centred on its capitals, not on its line box: the box keeps the descenders'
-        // room under the baseline, which a caption in capitals never uses, and the words would sit low in the band.
+        // An all-capitals heading is centred on its capitals, not on its line box: the UI faces keep more room over
+        // the capitals (accents, kanji) than under the baseline, so a centred box stands the words low in the band.
         PlainTextLabel {
             id: captionLabel
             transform: Translate { y: header.capsLift }
