@@ -418,15 +418,7 @@ fn a_landing_with_nothing_to_land_ends_the_seats_place_and_the_next_goes_on() {
     let seat_b = sb.roster_tree("b", "worktree-b");
     sb.write_refs(&seat_b, 31);
     sb.commit_all(&seat_b, "feat(core): thirty-one", &[]);
-    hook(
-        &sb,
-        "prompt-submit",
-        &format!(
-            "{{\"session_id\":\"other\",\"cwd\":\"{}\",\
-             \"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"/land\"}}",
-            forward(&seat_b)
-        ),
-    );
+    other_lands(&sb, &seat_b);
     // Refused behind the landing that asked first, named by its branch.
     let (ok, text) = sb.land_as("worktree-b", "other");
     assert!(!ok && text.contains("worktree-a"), "{text}");
