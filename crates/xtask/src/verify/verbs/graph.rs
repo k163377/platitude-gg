@@ -87,17 +87,17 @@ pub(super) const TABLE: &[Verb] = &[
     // rows read of it `tests/qml/tst_commitrowmenu.qml`'s; these two runs
     // are pictures.
     // The history rows read how the branch HEAD is on has the row's commit,
-    // off the graph as drawn (`merge_why=` / `rebase_why=` / `pick_why=`,
-    // `GraphModel.commitStand`): on `--preset tags` the row under HEAD is down
-    // a straight line — merge and rebase grey, saying the branch has it, and
-    // the cherry-pick stays live, what git makes of it being in the lines
-    // since —, while squash and drop on the row itself say it is pushed; on
-    // `--preset rewrite-merge` `side` is past the merge, where the rebase
-    // lays the branch again and stays live; `feature/topic-a` and
-    // `origin/feature/remote-only` are off it. `rebase_warning=` the warning a
-    // live rebase wears, read off the row as drawn — the page's wiring
-    // included: topic's range holds pushed commits, remote-only's HEAD's
-    // own alone.
+    // off the commits read for the graph (`merge_why=` / `rebase_why=` /
+    // `pick_why=`, `GraphModel.commitStand`): on `--preset tags` the row
+    // under HEAD is down a straight line — merge and rebase grey, saying the
+    // branch has it, and the cherry-pick stays live, what git makes of it
+    // being in the lines since —, while squash and drop on the row itself say
+    // it is pushed; on `--preset rewrite-merge` `side` is past the merge,
+    // where the rebase lays the branch again and stays live;
+    // `feature/topic-a` and `origin/feature/remote-only` are off it.
+    // `rebase_warning=` the warning a live rebase wears, read off the row as
+    // drawn — the page's wiring included: topic's range holds pushed commits,
+    // remote-only's HEAD's own alone.
     Verb {
         name: "commit-menu",
         when: &[

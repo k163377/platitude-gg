@@ -139,7 +139,7 @@ Item {
             // `rebase` row wears its warning, read off the row as drawn — the page's wiring from
             // `CommitMenuState.menuRebasePublished` to the menu included. `merge_why=` / `rebase_why=` / `pick_why=`
             // why the type greys those rows (`menu::Why::word`), empty where they can be pressed — how the branch
-            // HEAD is on has the commit, read off the graph as drawn (`GraphModel.commitStand`).
+            // HEAD is on has the commit, off the commits read for the graph (`GraphModel.commitStand`).
             driver.reportAtCompletion(() => {
                 const whyOf = code => {
                     for (let i = 0; i < commitMenu.count; i++) {
