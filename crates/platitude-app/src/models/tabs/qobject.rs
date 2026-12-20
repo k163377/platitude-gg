@@ -128,11 +128,9 @@ impl TabsModel {
     /// from its page (`RepoPage.openRepositoryPathRequested`); a refusal is
     /// that page's to say (`worktree_not_opened`).
     #[qslot]
-    fn open_worktree_path(&mut self, tab_id: i32, path: String) {
-        let Some(tab) = self.items.iter().find(|tab| tab.tab_id == tab_id) else {
-            return;
-        };
-        let repo = tab.repo_path.clone();
+    pub(super) fn open_worktree_path(&mut self, tab_id: i32, path: String) {
+        let repo = Hub::with(|hub| hub.listed_home(tab_id)).flatten();
+        let repo = repo.map(|home| crate::urlpath::shown_path(&home));
         self.ask(path, AskedFrom::Page { tab_id, repo });
     }
 

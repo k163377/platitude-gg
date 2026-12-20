@@ -141,7 +141,7 @@ impl NavSectionModel {
             // The same stamp as the refs', for the listing a removed worktree
             // waits on.
             crate::hub::listing_applied(self.tab_id, &self.section, list.looked);
-            let refusals = crate::hub::refusals_listed(self.tab_id, &list.entries);
+            let refusals = crate::hub::worktrees_drawn(self.tab_id, &list.entries);
             moved |= self.take_refusals(refusals);
             // A bare entry has no working tree to show.
             let list: Vec<_> = list.entries.into_iter().filter(|w| !w.bare).collect();

@@ -49,12 +49,12 @@ pub use msg::{
     TabMsg, WorktreeList, own_status_bytes,
 };
 pub use prefs::AvatarUrls;
-pub use refusals::{Refusals, refusals_listed, refusals_of, worktree_opened, worktree_refused};
+pub use refusals::{Refusals, refusals_of, worktree_opened, worktree_refused};
 pub use tabs::{
     LetGo, branch_push_spec, diff_asked, diff_drawn, diff_parts, drawn_branches, drawn_reading,
     drawn_tree, from_session, head_push_spec, listing_applied, refs_drawn, stage_ahead, stand_in,
     stand_let_go, stand_opened, stands_down, status_drawn, status_picture, tree_drawn,
-    tree_forgotten, with_session,
+    tree_forgotten, with_session, worktrees_drawn,
 };
 
 /// The commit message typed into a tab and not committed yet — kept past
@@ -98,8 +98,12 @@ struct Tab {
     path: PathBuf,
     /// The repository's own worktree, where a tab whose worktree will not
     /// open is stood back (`Hub::home_worktree`). Equal to `path` when there
-    /// is nowhere further back to go.
+    /// is nowhere further back to go, and where git would not say whose the
+    /// worktree is as the tab was opened (`Hub::rehome_tab`).
     home: PathBuf,
+    /// The same by git's listing, as the sidebar last drew it
+    /// (`Hub::listed_home`).
+    listed_home: Option<String>,
     feeds: Arc<Feeds>,
     /// The session's door into `feeds`, kept so a release or close can
     /// shut it (`BridgeSink::retired`): a write the close lets run on

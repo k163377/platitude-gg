@@ -57,6 +57,9 @@ pub struct TabItem {
     /// The repository's own worktree: what the tab is named after and
     /// what says whether two folders are one repository
     /// (`repo::Place::repo`). Not what git is run in — that is `worktree_path`.
+    /// Where git would not say whose the worktree is as the tab was opened,
+    /// that worktree stands for itself here, until the tab goes to another of
+    /// its worktrees (`TabsModel::learn_repository`).
     repo_path: String,
     /// The worktree the tab stands in (`repo_path` or one of its
     /// linked worktrees): what the session opens, and what the hover shows
@@ -87,6 +90,13 @@ impl TabItem {
             worktree_path: worktree,
             current: false,
         }
+    }
+
+    /// Names the repository this row's worktree is of
+    /// (`TabsModel::learn_repository`).
+    fn belong_to(&mut self, repo: String) {
+        self.worktree_name = worktree_name_of(&repo, &self.worktree_path);
+        self.repo_path = repo;
     }
 
     /// Stands this row in another worktree of the same repository
@@ -126,9 +136,11 @@ struct Ask {
 enum AskedFrom {
     /// The folder picker: back to it, through the dialog.
     Picker,
-    /// The page of tab `tab_id`, for a worktree of the repository it shows,
-    /// `repo`: a notice over that page, the strip staying as it stands.
-    Page { tab_id: i32, repo: String },
+    /// The page of tab `tab_id`, for a worktree of the repository it shows: a
+    /// notice over that page, the strip staying as it stands. `repo` is that
+    /// repository by git's listing (`Hub::listed_home`), `None` before one has
+    /// come.
+    Page { tab_id: i32, repo: Option<String> },
     /// A bare path — a clone just made, `_PGG_AUTO_OPEN`: a tab of its own,
     /// on its failure screen.
     Path,

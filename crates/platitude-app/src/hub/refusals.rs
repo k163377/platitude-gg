@@ -46,7 +46,7 @@ impl Refusals {
     /// `.git`, and with one the listing before had so, its `.git` put back
     /// since; and, said of a folder gone, wherever git looks. What git made
     /// of a `.git` that is there stays the refusal's to say.
-    fn listed(&mut self, entries: &[WorktreeEntry]) {
+    pub(super) fn listed(&mut self, entries: &[WorktreeEntry]) {
         let now = entries
             .iter()
             .filter(|entry| entry.prunable)
@@ -99,18 +99,6 @@ pub fn worktree_opened(tab_id: i32, path: &str) {
             });
         }
     });
-}
-
-/// The refusals of tab `tab_id` brought to the listing its worktrees' list has
-/// just taken ([`Refusals::listed`]); none for a tab not open.
-pub fn refusals_listed(tab_id: i32, entries: &[WorktreeEntry]) -> Refusals {
-    Hub::with(|hub| {
-        let tab = hub.tabs.get_mut(&tab_id)?;
-        tab.refusals.listed(entries);
-        Some(tab.refusals.clone())
-    })
-    .flatten()
-    .unwrap_or_default()
 }
 
 /// The refusals of tab `tab_id` now; none for a tab not open.

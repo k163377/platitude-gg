@@ -36,15 +36,30 @@ impl TabsModel {
             .position(|t| platitude_core::repo::open_key(&t.worktree_path) == key)
     }
 
+    /// Whether the tab at `position`, standing in the folder asked for, is the
+    /// answer to an ask that came `from` there ([`Self::ask`]).
+    fn answers(&self, position: usize, from: &AskedFrom) -> bool {
+        let AskedFrom::Page { repo, .. } = from else {
+            return true;
+        };
+        let key = platitude_core::repo::open_key;
+        repo.as_ref()
+            .zip(self.items.get(position))
+            .is_some_and(|(repo, tab)| key(repo) == key(&tab.repo_path))
+    }
+
     /// Takes a folder somebody asked for: moves to it where the strip
     /// already stands in it, and asks git where it opens otherwise
     /// (`Hub::place_repo`).
     ///
     /// Only the same folder is answered without git: a folder deeper in a
     /// tree or a linked worktree looks like nothing in the strip until git has
-    /// placed it. Every road in comes through here and waits — the picker, a
-    /// WORKTREES row, another worktree's pill, `_PGG_AUTO_OPEN` — and the
-    /// queue (`asking`) is all that keeps `_PGG_AUTO_OPEN=a;b;c` in its order.
+    /// placed it. A worktree a page asks for is that folder only in a tab of
+    /// the page's repository: one of another repository standing there is what
+    /// [`Self::land`] refuses. Every road in comes through here and waits —
+    /// the picker, a WORKTREES row, another worktree's pill, `_PGG_AUTO_OPEN` —
+    /// and the queue (`asking`) is all that keeps `_PGG_AUTO_OPEN=a;b;c` in its
+    /// order.
     pub(super) fn ask(&mut self, path: String, from: AskedFrom) {
         // Trimmed and spelled once here, so the tab keeps the string it was
         // compared by and the hover reads (デザイン規約 §パスの区切り).
@@ -52,7 +67,9 @@ impl TabsModel {
         if path.is_empty() {
             return;
         }
-        if let Some(position) = self.position_of(&path) {
+        if let Some(position) = self.position_of(&path)
+            && self.answers(position, &from)
+        {
             self.show(position);
             return;
         }
@@ -101,24 +118,30 @@ impl TabsModel {
                 let shown =
                     |path: &std::path::Path| crate::urlpath::shown_path(&path.to_string_lossy());
                 let worktree = shown(&place.info.workdir);
-                // Where git would not say whose the worktree is, it is the
-                // repository's whose page listed it; off no page, it stands
-                // for itself.
-                let repo = match (&place.repo, &ask.from) {
-                    (Some(repo), _) => shown(repo),
-                    (None, AskedFrom::Page { repo, .. }) => repo.clone(),
-                    (None, AskedFrom::Picker | AskedFrom::Path) => worktree.clone(),
-                };
-                if let AskedFrom::Page { tab_id, repo: own } = &ask.from
-                    && worktree_no_more(own, &ask.path, &worktree, &repo)
-                {
-                    self.refuse_worktree(*tab_id, &ask.path, NOT_A_WORKTREE);
-                    return;
+                let repo = place
+                    .repo
+                    .as_deref()
+                    .map(shown)
+                    .or_else(|| self.repository_asked_from(&ask.from))
+                    .unwrap_or_else(|| worktree.clone());
+                let mut asker = None;
+                if let AskedFrom::Page { tab_id, repo: own } = &ask.from {
+                    if worktree_no_more(own.as_deref(), &ask.path, &worktree, &repo) {
+                        self.refuse_worktree(*tab_id, &ask.path, NOT_A_WORKTREE);
+                        return;
+                    }
+                    asker = self.items.iter().position(|tab| tab.tab_id == *tab_id);
                 }
-                match landing_for(&self.items, &worktree, &repo) {
-                    Landing::Show(at) => self.show(at),
-                    Landing::Switch(at) => self.switch_worktree(at, worktree),
-                    Landing::New => self.open_new(worktree, repo),
+                match (landing_for(&self.items, &worktree, &repo), asker) {
+                    (Landing::Show(at), _) => self.show(at),
+                    (Landing::Switch(at), _) => self.switch_worktree(at, worktree),
+                    // That page shows the repository, though its tab was
+                    // never told so.
+                    (Landing::New, Some(at)) => {
+                        self.learn_repository(at, repo);
+                        self.switch_worktree(at, worktree);
+                    }
+                    (Landing::New, None) => self.open_new(worktree, repo),
                 }
             }
             OpenMsg::Refused {
@@ -146,6 +169,33 @@ impl TabsModel {
                 AskedFrom::Path => self.open_new(ask.path.clone(), ask.path.clone()),
             },
         }
+    }
+
+    /// Whose worktree an ask that came `from` there is about, where git
+    /// would not say: the repository's whose page listed it; `None` off no
+    /// page, where the worktree stands for itself.
+    fn repository_asked_from(&self, from: &AskedFrom) -> Option<String> {
+        let AskedFrom::Page { tab_id, repo } = from else {
+            return None;
+        };
+        let asker = || self.items.iter().find(|tab| tab.tab_id == *tab_id);
+        repo.clone()
+            .or_else(|| asker().map(|tab| tab.repo_path.clone()))
+    }
+
+    /// The tab at `at`, opened where git would not say whose its worktree was
+    /// (`TabItem::repo_path`), is the repository `repo`'s: named after it, found
+    /// by it and stood back to it from here on. Ahead of the stand in another
+    /// of its worktrees ([`Self::switch_worktree`]), whose session is the first
+    /// opened on that repository (`Hub::rehome_tab`).
+    fn learn_repository(&mut self, at: usize, repo: String) {
+        let Some(item) = self.items.get_mut(at) else {
+            return;
+        };
+        Hub::with(|hub| hub.rehome_tab(item.tab_id, std::path::PathBuf::from(&repo)));
+        item.belong_to(repo);
+        self.notify_runs(std::iter::once(at..=at));
+        self.settle_titles();
     }
 
     /// Says that the worktree at `path`, which `tab_id`'s page sent the tab
@@ -546,14 +596,16 @@ pub(super) fn landing_for(items: &[TabItem], worktree: &str, repo: &str) -> Land
     Landing::New
 }
 
-/// Whether the folder at `asked`, which the page showing the repository
-/// `own` listed as a worktree of it, is one no more by git's answer, the
-/// worktree `worktree` of the repository `repo`: a repository of its own
-/// stands there (user decision — ask before changing: refused, not opened
-/// beside), or git climbed out of it ([`climbed_out_of`]).
-fn worktree_no_more(own: &str, asked: &str, worktree: &str, repo: &str) -> bool {
+/// Whether the folder at `asked`, which a page listed as a worktree of its
+/// repository `own`, is one no more by git's answer, the worktree `worktree`
+/// of the repository `repo`: a repository of its own stands there (user
+/// decision — ask before changing: refused, not opened beside), or git climbed
+/// out of it ([`climbed_out_of`]). `own` is git's listing's word, `None` where
+/// none has come: what the tab was opened as may be the worktree standing for
+/// itself (`TabItem::repo_path`), which tells no repository from another.
+fn worktree_no_more(own: Option<&str>, asked: &str, worktree: &str, repo: &str) -> bool {
     let key = platitude_core::repo::open_key;
-    key(own) != key(repo) || climbed_out_of(asked, worktree, repo)
+    own.is_some_and(|own| key(own) != key(repo)) || climbed_out_of(asked, worktree, repo)
 }
 
 /// Whether git, asked about the worktree at `asked`, climbed out of it: its

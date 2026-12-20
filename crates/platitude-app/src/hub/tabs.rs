@@ -321,6 +321,7 @@ impl Hub {
                 drawn: None,
                 path,
                 home,
+                listed_home: None,
                 feeds: Arc::new(Feeds::default()),
                 sink: None,
                 drafts: HashMap::new(),
@@ -349,6 +350,24 @@ impl Hub {
     pub fn home_worktree(&self, id: i32) -> Option<String> {
         let tab = self.tabs.get(&id)?;
         (tab.home != tab.path).then(|| tab.home.to_string_lossy().into_owned())
+    }
+
+    /// The repository's own worktree as the tab's WORKTREES rows name it
+    /// ([`worktrees_drawn`]): whose worktree a row is, also where the opening
+    /// could not say (`Tab::home`). `None` before a listing has come.
+    pub fn listed_home(&self, id: i32) -> Option<String> {
+        self.tabs.get(&id)?.listed_home.clone()
+    }
+
+    /// Tells tab `id`, opened where git would not say whose its worktree
+    /// was, the repository's own worktree (`TabsModel::learn_repository`).
+    /// Ahead of the stand that opens its next session, and of nothing else:
+    /// the one it has was opened on the rules of the worktree that stood for
+    /// itself (`hub::hiding`).
+    pub fn rehome_tab(&mut self, id: i32, home: PathBuf) {
+        if let Some(tab) = self.tabs.get_mut(&id) {
+            tab.home = home;
+        }
     }
 
     /// Stands a tab in another worktree of the repository it shows:
@@ -836,6 +855,25 @@ pub fn listing_applied(tab_id: i32, section: &str, at: u64) {
         return;
     };
     stand_in(tab_id, |gone| gone.listing_applied(row, at));
+}
+
+/// Tab `tab_id`'s worktrees' list draws `entries`, git's newest listing:
+/// whose worktrees they are is kept (`Hub::listed_home`), and the tab's
+/// refusals, which the rows are drawn by, come back brought to it
+/// (`Refusals::listed`) — none for a tab not open.
+pub fn worktrees_drawn(
+    tab_id: i32,
+    entries: &[platitude_core::worktrees::WorktreeEntry],
+) -> Refusals {
+    Hub::with(|hub| {
+        let tab = hub.tabs.get_mut(&tab_id)?;
+        let home = entries.iter().find(|entry| entry.main);
+        tab.listed_home = home.map(|entry| entry.path.clone());
+        tab.refusals.listed(entries);
+        Some(tab.refusals.clone())
+    })
+    .flatten()
+    .unwrap_or_default()
 }
 
 /// Moves a tab's delete along and answers with the rows it leaves showing

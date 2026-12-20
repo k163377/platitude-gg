@@ -175,19 +175,34 @@ fn reopening_a_window_with_no_tab_does_nothing() {
     assert_eq!(model.current_tab, None);
 }
 
-/// A strip of one tab, its session held by the hub: the repository `repo`,
-/// standing in its linked worktree `repo/stood`.
-fn standing_in_a_worktree() -> (i32, TabsModel) {
+/// A strip of one tab, its session held by the hub, opened as the repository
+/// `repo` standing in `worktree`.
+fn strip_of_one(repo: &str, worktree: &str) -> (i32, TabsModel) {
     let front = testkit::installed_tab();
     let mut model = TabsModel::default();
     model.items.push(TabItem::standing(
         front,
-        "repo".into(),
-        "repo".into(),
-        "repo/stood".into(),
+        super::title_of(repo),
+        repo.into(),
+        worktree.into(),
     ));
     model.current_tab = Some(front);
     model.settle_current();
+    (front, model)
+}
+
+/// The page of the tab `tab` lists the worktrees of the repository `repo`.
+fn lists_worktrees_of_repo(tab: i32) {
+    let listing = b"worktree repo\0detached\0\0worktree repo/beside\0detached\0\0";
+    let entries = platitude_core::worktrees::parse_worktrees(listing).expect("a listing");
+    crate::hub::worktrees_drawn(tab, &entries);
+}
+
+/// [`strip_of_one`]: the repository `repo`, standing in its linked worktree
+/// `repo/stood`, its worktrees listed.
+fn standing_in_a_worktree() -> (i32, TabsModel) {
+    let (front, model) = strip_of_one("repo", "repo/stood");
+    lists_worktrees_of_repo(front);
     (front, model)
 }
 
@@ -265,7 +280,7 @@ fn placed(worktree: &str, repo: &str) -> OpenMsg {
 fn pressed_on(front: i32) -> AskedFrom {
     AskedFrom::Page {
         tab_id: front,
-        repo: "repo".into(),
+        repo: Some("repo".into()),
     }
 }
 
@@ -358,4 +373,78 @@ fn a_worktree_git_would_not_place_is_the_repositorys_that_listed_it() {
     );
     assert_eq!(ids(&model), [front]);
     assert_eq!(worktrees(&model), ["repo/beside"]);
+}
+
+/// Sends the tab `tab` to the worktree at `path` from its page, the slot
+/// the page's presses call; answers the ask git is left to place, `None`
+/// where the strip answered by itself.
+fn pressed(model: &mut TabsModel, tab: i32, path: &str) -> Option<Ask> {
+    // No Qt object stands behind the strip for the answers to wake.
+    model.attached = true;
+    model.open_worktree_path(tab, path.into());
+    model.asking.pop_front()
+}
+
+/// A worktree's folder another repository stands in, that one open in a tab
+/// of its own: the press is still about the worktree, and refused on the tab
+/// that asked.
+#[test]
+fn a_worktree_turned_into_a_repository_open_beside_is_refused_where_it_was_pressed() {
+    let (front, mut model) = standing_in_a_worktree();
+    let beside = front + 1;
+    model.items.push(TabItem::standing(
+        beside,
+        "beside".into(),
+        "repo/beside".into(),
+        "repo/beside".into(),
+    ));
+
+    let ask = pressed(&mut model, front, "repo/beside").expect("git is asked");
+    model.land(&ask, placed("repo/beside", "repo/beside"));
+
+    assert_eq!(model.current_tab, Some(front), "and the strip stays");
+    assert_eq!(worktrees(&model), ["repo/stood", "repo/beside"]);
+    assert_eq!(
+        crate::hub::refusals_of(front).why("repo/beside"),
+        Some(crate::hub::NOT_A_WORKTREE)
+    );
+}
+
+/// The worktree the tab stands in: nothing is asked of git.
+#[test]
+fn a_press_on_the_worktree_stood_in_stays() {
+    let (front, mut model) = standing_in_a_worktree();
+    assert!(pressed(&mut model, front, "repo/stood").is_none());
+    assert_eq!(model.current_tab, Some(front));
+}
+
+/// A tab opened where git would not say whose its worktree was, which stands
+/// for itself: another worktree is no stranger for that. The tab goes there,
+/// and is the repository's from then on — the one its list names, or the one
+/// git answers with where no list has come.
+#[test]
+fn a_tab_whose_repository_was_never_said_learns_it_from_the_worktree_it_goes_to() {
+    for listed in [true, false] {
+        let (front, mut model) = strip_of_one("repo/topic", "repo/topic");
+        if listed {
+            lists_worktrees_of_repo(front);
+        }
+
+        let ask = pressed(&mut model, front, "repo/beside").expect("git is asked");
+        model.land(&ask, placed("repo/beside", "repo"));
+
+        assert_eq!(ids(&model), [front], "listed: {listed}");
+        assert_eq!(worktrees(&model), ["repo/beside"]);
+        assert_eq!(crate::hub::refusals_of(front).why("repo/beside"), None);
+        let tab = &model.items[0];
+        assert_eq!(
+            [&tab.repo_path, &tab.title, &tab.worktree_name],
+            ["repo", "repo", "beside"]
+        );
+        assert_eq!(
+            Hub::with(|hub| hub.home_worktree(front)).flatten(),
+            Some("repo".to_string()),
+            "and where it is stood back to"
+        );
+    }
 }
