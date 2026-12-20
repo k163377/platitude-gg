@@ -688,7 +688,8 @@ Rectangle {
             // a confirmed menu row: a frame around one word in a heading reads as a box come loose. `Discard hunk`
             // stays the word: what goes is the hunk as this diff shows it, from the working tree alone
             // (`platitude_core::stage::discard_partial`, no `--cached`), so what is partly staged survives
-            // (`stage_integration::discard_a_single_hunk` holds "the index is untouched"). The hunk is the only unit.
+            // (`stage_integration::discard_a_single_hunk` holds "the index is untouched"). The hunk is the only unit,
+            // whatever lines are picked in it (user decision — ask before changing).
             ActionButton {
                 id: discardHunkButton
                 /// The plain delete's ink and count — the hunk comes back from the discard record, and a hunk is the

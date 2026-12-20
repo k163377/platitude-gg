@@ -380,7 +380,9 @@ Item {
     }
     /// Opens the chip's names on the chip's own seat: the first row lands exactly on the chip, and the card always
     /// grows right, into the graph (user decision — ask before changing; `RefListPopup`) — picking a side by name
-    /// length would open the same chip differently on different rows.
+    /// length would open the same chip differently on different rows. Only where the list fits under the chip: one that
+    /// does not is raised until its foot is on the page's (`seatRefList`), off the chip's seat — which of the two gives
+    /// way is an open question (P3-確認事項 §app).
     function openRefList(target) {
         host.seatRefList(target)
         host.builtRefList().open()

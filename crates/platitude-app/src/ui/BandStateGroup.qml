@@ -18,7 +18,9 @@ import platitude.ui.words
 //   1. While there is room, the words whole: the group's ceiling is the natural width of the words standing.
 //   2. Short of it, the whole group narrows together to its first letters and a `…`, on the tab names' max-min share
 //      (`BandStateShare.cap`: only the long give, and those giving come out at one width) — floored in characters as
-//      a tab is, but lower (`stateMinChars`).
+//      a tab is, but lower (`stateMinChars`). `NO LFS` narrows to `NO …`, what is missing left to the card (user
+//      decision — ask before changing): words that open with what is missing (`LFS MISSING`) are longer, and the group
+//      would narrow sooner.
 //   3. Under that floor, or once the tabs are cramped (`BandStateShare.folded`), the whole group folds into one `…`.
 // Tuned on shapes an ordinary setup stands in: `OLD GIT` goes once git is replaced, and fitting the giving way to it
 // would fit it to what most windows never have. So: with one tab the group does not narrow (the one name asks for no

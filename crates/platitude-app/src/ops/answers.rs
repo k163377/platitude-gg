@@ -508,6 +508,11 @@ impl Answers {
     /// the same changes in a terminal empties the tree the same way, over
     /// the message the reader is still writing.
     ///
+    /// For a commit that status may be the one worked out at git's answer
+    /// (`session::foretold`). A read behind it that finds the tree filled
+    /// again — a hook of the commit's touched it — takes no landing back:
+    /// the page stays on the commit, the uncommitted row back beside it.
+    ///
     /// Either half may arrive first (the two feeds are drained apart): the
     /// page asks from both sides of the pair.
     pub fn taken(&mut self, kind: Kind, seen: u64, emptied: bool) -> Option<u64> {
