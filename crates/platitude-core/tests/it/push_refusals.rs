@@ -557,7 +557,7 @@ async fn a_push_that_is_only_out_of_date_reports_gits_own_advice() {
     assert_eq!(report.name, "main");
     assert!(
         report.fact.is_empty(),
-        "the line under the heading is the screen's own (`Words.writeReportedWhy`), and git's \
+        "the line under the heading is the screen's own (`ReportWords.writeReportedWhy`), and git's \
          advice — written for somebody at a terminal — is read in the log with the command it \
          came from. Carried: {}",
         report.fact
