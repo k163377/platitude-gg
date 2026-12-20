@@ -23,32 +23,32 @@ pub(super) const ENTRIES: &str =
       not clippy; taken out, it owes what still names it. A module one
       system alone compiles owes the other side nothing. The always-steps
       (structure, waits, versions, docs, wrap, relied-messages check,
-      verbs, fmt) run every time and first; a build input that changed
-      (Cargo.toml, Cargo.lock, the toolchain, cargo's configuration, a
-      vendored crate) makes the reach the whole tree, the Dockerfile the
-      container's side of it, clippy.toml every crate's clippy, and a TOML
-      change to comments alone nothing. Then host and container sides run
-      in parallel; each step is stamped by the object ids of what it
-      reads, so a second run of one commit runs nothing and a rebase
-      reruns only what main's move touched. The verify-ui verbs of a side
-      share nothing but the release the first of them builds, so they run
-      several at a time; other steps run one at a time per group, groups
-      side by side. The first red stops the run on both sides: nothing
-      more starts, what is running is ended (a container step of its own
-      is left to finish), and each step kept from running or ended is
-      filed as halted, owed again by the next run. A commit whose every
-      step is green is stamped while the tree is still its own, and the
-      reference-transaction hook lets a session's git move main onto
-      stamped commits only; a git the user runs carries no session's mark,
-      and the hook lets it pass (gate::hooks). The steps read the tree and
-      the stamps name the commit, so the two are compared before anything
-      runs, as a step's green is stamped (an input edited by then makes
-      that step red) and as the commit is (any difference leaves it
-      unstamped, and the gate is red with every step green). A component
-      no registered line shows stops the gate by name: name it on the row
-      of the line whose run brings it up. A tree holds one gate at a time:
-      a second one there is refused with the first's pid (a dry run holds
-      nothing).
+      verbs, fmt) run every time, first and beside each other; a build
+      input that changed (Cargo.toml, Cargo.lock, the toolchain, cargo's
+      configuration, a vendored crate) makes the reach the whole tree, the
+      Dockerfile the container's side of it, clippy.toml every crate's
+      clippy, and a TOML change to comments alone nothing. Then host and
+      container sides run in parallel; each step is stamped by the object
+      ids of what it reads, so a second run of one commit runs nothing and
+      a rebase reruns only what main's move touched. The verify-ui verbs
+      of a side share nothing but the release the first of them builds, so
+      they run several at a time; its other steps run one at a time per
+      group, groups side by side. The first red stops the run on both
+      sides: nothing more starts, what is running is ended (a container
+      step of its own is left to finish), and each step kept from running
+      or ended is filed as halted, owed again by the next run. A commit
+      whose every step is green is stamped while the tree is still its
+      own, and the reference-transaction hook lets a session's git move
+      main onto stamped commits only; a git the user runs carries no
+      session's mark, and the hook lets it pass (gate::hooks). The steps
+      read the tree and the stamps name the commit, so the two are
+      compared before anything runs, as a step's green is stamped (an
+      input edited by then makes that step red) and as the commit is
+      (any difference leaves it unstamped, and the gate is red with
+      every step green). A component no registered line shows stops the
+      gate by name: name it on the row of the line whose run brings it
+      up. A tree holds one gate at a time: a second one there is refused
+      with the first's pid (a dry run holds nothing).
       options:
         --related     the daily tier, before a change is reported: the
                       host side, and of the verbs only the lines that show

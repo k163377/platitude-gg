@@ -134,11 +134,12 @@ pub(super) fn run_sides(
     Ok(failures)
 }
 
-/// The always-steps, all at once: each reads the tree and builds nothing,
-/// so they take as long as the longest. A red among them raises the halt
-/// whatever was asked: the ones still running are ended, and every step of
-/// both sides is filed at its own door ([`run_one`]). What came back red is
-/// in the plan's order.
+/// The always-steps, all at once, so they take as long as the longest: none
+/// builds, and the one file of the tree any of them writes — `structure`'s
+/// baseline, when a pinned file shrank — no other reads. A red among them
+/// raises the halt whatever was asked: the ones still running are ended, and
+/// every step of both sides is filed at its own door ([`run_one`]). What came
+/// back red is in the plan's order.
 fn always_steps(ground: &Ground<'_>, steps: &[&Required]) -> Vec<String> {
     std::thread::scope(|scope| {
         let running: Vec<_> = steps
