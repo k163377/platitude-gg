@@ -125,7 +125,7 @@ impl TabsModel {
     }
 
     /// Stands the tab holding `tab_id` in the worktree at `path`, asked for
-    /// from its page (`RepoPage.openRepositoryPathRequested`); a refusal is
+    /// from its page (`RepoPage.openWorktreeRequested`); a refusal is
     /// that page's to say (`worktree_not_opened`).
     #[qslot]
     pub(super) fn open_worktree_path(&mut self, tab_id: i32, path: String) {
@@ -150,10 +150,11 @@ impl TabsModel {
     /// when first selected.
     ///
     /// A tab whose worktree is no longer a directory stands in the
-    /// repository's own (`TabsModel::stand_home`); with that one gone too it
-    /// is dropped (and logged) — out of the reader's hands. A folder still
-    /// there but no longer a repository keeps its tab and shows its failure —
-    /// worth showing.
+    /// repository's own (`TabsModel::stand_home`), and that worktree's row
+    /// says why (`hub::worktree_refused`); with the repository's own gone too
+    /// the tab is dropped (and logged) — out of the reader's hands. A folder
+    /// still there but no longer a repository keeps its tab and shows its
+    /// failure — worth showing.
     ///
     /// Each tab's own folders are asked after here, on the Qt thread: one on a
     /// share that does not answer holds the start until the system gives up,
@@ -170,7 +171,8 @@ impl TabsModel {
         for (position, saved_tab) in saved.tabs.iter().enumerate() {
             let there = |path: &str| std::path::Path::new(path).is_dir();
             let repo = Folder::at(&saved_tab.repo);
-            let worktree = if there(&saved_tab.path) {
+            let stands = there(&saved_tab.path);
+            let worktree = if stands {
                 Folder::at(&saved_tab.path)
             } else if there(&saved_tab.repo) {
                 repo.clone()
@@ -205,6 +207,9 @@ impl TabsModel {
             }) else {
                 continue;
             };
+            if !stands {
+                crate::hub::worktree_refused(tab_id, &saved_tab.path, crate::hub::FOLDER_GONE);
+            }
             self.push(TabItem::standing(tab_id, title, repo, worktree));
         }
         // Once the whole strip stands: a name settled against half of it

@@ -278,6 +278,25 @@ fn a_restored_tab_falls_back_to_its_repository_and_goes_with_it() {
     assert_eq!(flags(&model), [true, false]);
 }
 
+/// A tab put back in the repository's own worktree since the folder it stood
+/// in is gone: that one is refused to it, which is all that marks the row of
+/// a locked worktree — git's listing does not look for its folder
+/// (`hub::Refusals::listed`). One put back where it stood was refused
+/// nothing.
+#[test]
+fn the_worktree_a_restored_tab_fell_back_from_is_refused_to_it() {
+    let repo = crate::urlpath::shown_path(env!("CARGO_MANIFEST_DIR"));
+    let gone = format!("{repo}/no-such-folder/linked");
+    let there = format!("{repo}/src");
+    let why = |worktree: &str| {
+        let model = restored([(worktree, &repo)], 0);
+        crate::hub::refusals_of(model.items[0].tab_id).why(worktree)
+    };
+
+    assert_eq!(why(&gone), Some(crate::hub::FOLDER_GONE));
+    assert_eq!(why(&there), None);
+}
+
 /// A repository saved twice comes back as the first of its two. The tab in
 /// front stays the one it was: that first one where the second was in front,
 /// and one saved after them a row further up, another standing where it was.

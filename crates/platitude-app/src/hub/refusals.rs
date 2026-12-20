@@ -1,4 +1,4 @@
-//! The worktrees that would not open when a tab was sent to them, and why:
+//! The worktrees that would not open when a tab was to stand in them, and why:
 //! what the WORKTREES rows of the tab's repository wear the `!` by
 //! (`NavSectionModel::wont_open`; user decision — ask before changing: the
 //! row of every worktree that did not open wears it). git's listing tells
@@ -78,7 +78,7 @@ impl Tab {
     }
 }
 
-/// Tab `tab_id` was sent to the worktree at `path`, which would not open:
+/// Tab `tab_id` was to stand in the worktree at `path`, which would not open:
 /// `why` as in `OpenMsg::Refused::worktree_why`.
 pub fn worktree_refused(tab_id: i32, path: &str, why: &'static str) {
     Hub::with(|hub| {
