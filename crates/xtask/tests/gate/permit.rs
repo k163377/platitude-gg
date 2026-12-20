@@ -354,6 +354,37 @@ fn a_landing_runs_on_the_users_message_until_one_moves_main_and_not_on_the_next(
     assert_eq!(lands(&sb), "");
 }
 
+/// A landing the hook never read, on a message main already moved on, is
+/// refused ahead of its turn, the permit's message quoted: with the landed
+/// place still written, and once a reading of the line took it away.
+#[test]
+fn a_landing_on_a_spent_permit_is_answered_by_the_permit_ahead_of_its_turn() {
+    let sb = Sandbox::new("permit-spent");
+    sb.write_refs(&sb.seat, 39);
+    sb.commit_all(&sb.seat, "feat(core): thirty-nine", &[]);
+    says(&sb, "/land ここまで");
+    let (ok, text) = sb.land_as("worktree-a", SESSION);
+    assert!(ok, "{text}");
+    sb.write_refs(&sb.seat, 40);
+    sb.commit_all(&sb.seat, "feat(core): forty", &[]);
+    let before = sb.main_sha();
+    let refused = |place: &str| {
+        let (ok, text) = sb.land_as("worktree-a", SESSION);
+        assert!(!ok, "{place}: {text}");
+        assert!(text.contains("「/land ここまで」"), "{place}: {text}");
+        // The landing's record: no phase done, the first one being all that
+        // stands ahead of the turn.
+        assert!(text.contains("land: unfinished "), "{place}: {text}");
+    };
+    let entry = sb.repo.join(".permits").join(format!("{SESSION}.line"));
+    refused("the place written");
+    assert!(entry.exists(), "nothing has read the line since main moved");
+    other_lands(&sb, &sb.roster_tree("b", "worktree-b"));
+    assert!(!entry.exists(), "the other session's /land read the line");
+    refused("the place taken away");
+    assert_eq!(sb.main_sha(), before);
+}
+
 /// Permit or no permit, whatever prefixes the line; the refusal names the
 /// landing verb.
 #[test]

@@ -50,8 +50,9 @@ fn named(args: &[String]) -> Result<(std::path::PathBuf, Option<String>), String
 /// user's to settle, and their next `/land` puts the seat back at the end
 /// (`line::leave`) — unless the user's latest `/land` came after this
 /// landing began: the place is that `/land`'s. A refusal ahead of the turn
-/// — a dirty seat, a gate running in it, a branch checked out nowhere — is
-/// the session's to put right and land again; a branch with nothing to land
+/// takes no place away: a dirty seat, a gate running in it, a branch checked
+/// out nowhere are the session's to put right and land again, and a permit
+/// no longer open has no place to give up; a branch with nothing to land
 /// ends its place too (`preflight`).
 fn land(args: &[String], phases: &mut Phases) -> Result<(), String> {
     let (root, branch) = named(args)?;
@@ -98,9 +99,10 @@ struct Ready {
 
 /// Everything ahead of the turn. A refusal here — a dirty seat, a gate
 /// running in it, a branch checked out nowhere, a seat behind the head —
-/// is the session's to put right and land again. None is a branch with
-/// nothing to land: its place in the line ends there, with the permit
-/// unspent.
+/// is the session's to put right and land again, but for a permit no longer
+/// open and a seat the line has no place for: those wait for the user's next
+/// `/land`. None is a branch with nothing to land: its place in the line ends
+/// there, with the permit unspent.
 fn preflight(
     root: &std::path::Path,
     here: &str,
@@ -164,6 +166,10 @@ fn preflight(
     let began = crate::hook::permit::asked(here, &me.session);
     // A landing that waits moves nothing.
     approval::awaited(here, &listing, &branch)?;
+    // Ahead of the line, which holds a place for an open permit alone: a
+    // landing whose permit is spent, closed or moved on is told so, and not
+    // that its seat has no place.
+    still_the_ask(here, me, began.as_ref())?;
     // The line of landings: only its head lands (`line`).
     line::must_be_head(here, me)?;
     settle_the_tree(&trees[seat_at].path)?;
@@ -289,16 +295,16 @@ fn through(
     Ok(())
 }
 
-/// The permit read again: a landing that runs in the background outlives
-/// the user's next message. One that is not `/land` closes the permit. A
-/// `/land` after the one this landing `began` on says more — the landing
-/// stops short of main, so that the session takes it in and lands again,
-/// and the seat stays in the line where that `/land` put it: at its place
-/// when the seat stood there as it was said, at the end after any other
-/// message (`line::enter`). A message the conversation took under another
-/// session id ends this landing whatever it asks for: the permit it opens
-/// is that id's. A session with no permit on record — a hand run — is not
-/// asked.
+/// The permit, read ahead of the turn and again past it: a landing that
+/// runs in the background outlives the user's next message. One that is not
+/// `/land` closes the permit. A `/land` after the one this landing `began`
+/// on says more — the landing stops short of main, so that the session takes
+/// it in and lands again, and the seat stays in the line where that `/land`
+/// put it: at its place when the seat stood there as it was said, at the end
+/// after any other message (`line::enter`). A message the conversation took
+/// under another session id ends this landing whatever it asks for: the
+/// permit it opens is that id's. A session with no permit on record — a hand
+/// run — is not asked.
 fn still_the_ask(
     here: &str,
     me: &Identity,
