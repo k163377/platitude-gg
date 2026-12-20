@@ -112,8 +112,11 @@ pub fn run(args: &[String]) -> Result<(), String> {
 /// Every file in one `qmltestrunner` (`--together`): a red here that the
 /// files' own processes do not show says the files are not independent of
 /// each other — state one leaves in the process for the next, or Qt's
-/// process-wide type registration and plugin bookkeeping. The red names
-/// where the run first broke; its cause is the record's to pursue
+/// process-wide type registration and plugin bookkeeping. One form of it
+/// is known: from one file onwards every file fails its `compile()` with
+/// `Cannot install element '…' into protected module 'QtQuick'`, and each
+/// is green on its own. The red names where the run first broke; its
+/// cause is the record's to pursue
 /// (internal-docs/P3-確認事項.md §開発環境(QtTest の run)).
 fn all_together(setup: &Setup, tests: &[String], runs: &Mutex<Vec<Ran>>) -> Result<(), String> {
     let said = match runner(
