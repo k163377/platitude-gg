@@ -238,7 +238,6 @@ whole	nav-rename-box tag:v1.0.0:away --preset manytags	nav-branch-box tag:v1.0.0
 whole	nav-tip branch:0	nav-tip branch:2 --preset nested	picture: Judged subset of the twin on the same hoverText arm; verbs.md keeps it as the design picture, and 反映前テストの機械化.md already names it the candidate.
 whole	nav-unfold --preset manytags	diff-fold-by-hand b.txt --preset dirty	picture: Completion non-causal and nothing judges the restored list; value is the picture over 2000 tags.
 whole	old-git-card	old-git-fold ; badges-hover-early --preset conflict	other: Each judged half is asserted before a merge elsewhere; the old-git row of the card (rows=) is not judged. Value is the card picture.
-whole	open-again	-	held: With one tab (default preset) it cannot tell 'went to the tab it had' from 'did nothing'; it only shows no new tab, which strip.rs asserts.
 whole	open-bare	open-unreadable ; open-dialog-sweep	git: The same dialog on the same line, judged before a merge on another kind (open-unreadable: up, no tab made; open-dialog-sweep: kind=plain); what differs is git's answer that the folder is bare, core's exec::open_rejects_a_bare_repository_as_bare.
 whole	open-fail-tab	open-fail-sweep	picture: The same screen on the same folder, its kind judged before a merge by open-fail-sweep; what is left is its picture at rest.
 whole	open-fail-tab-bare	open-fail-tab-unreadable ; open-fail-sweep	git: The same screen, its kind judged before a merge on two others; what differs is git's answer that the folder is bare, core's exec::open_rejects_a_bare_repository_as_bare.

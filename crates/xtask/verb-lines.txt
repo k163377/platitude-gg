@@ -668,7 +668,7 @@ op-exit --preset rebase-staged	ChangeIcon GraphRowChips GraphRowDelegate NameCel
 op-exit-go quit --preset rebase-conflict	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 op-exit-lands continue --preset rebase-staged	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 op-exit-lands quit --preset rebase-staged	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
-open-again	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
+open-again --preset basic --preset stashes	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 open-bare	AppCardFace ChangeIcon DialogActions GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpenFailedDialog OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 open-dialog-sweep	AppCardFace ChangeIcon DialogActions GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpenFailedDialog OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 open-fail-sweep	OpenFailedScreen OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate

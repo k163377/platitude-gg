@@ -948,21 +948,18 @@ Item {
                 })
                 return
             }
-            // Tab 0 asked from a strip standing on another has somewhere to arrive; else "went to its tab" and "did
-            // nothing" report the same.
-            if (pageRepeater.count !== op.witnessed("beforeCount")
-                    || tabsModel.currentIndex < 0
-                    || (op.wantIndex >= 0
-                        && tabsModel.currentIndex !== op.wantIndex)
-                    // The strip is read back below (`middle-close` above).
-                    || tabProbe.tabItemCount() !== pageRepeater.count)
-                return
-            // And the front tab showing its repository (`middle-close` above, same baseline).
+            // Tab 0 asked from a strip standing on another has somewhere to arrive (`front`); else "went to its tab"
+            // and "did nothing" report the same. The strip is read back by the report, and the front tab shows its
+            // repository (`middle-close` above, same baseline).
             op.complete({
                 "name": "open_again_landed",
                 "when": () => {
                     const front = window.curPage
-                    return { "open": front !== null && front.pageTab.state === "open",
+                    return { "count": pageRepeater.count === op.witnessed("beforeCount"),
+                             "front": tabsModel.currentIndex >= 0
+                                      && (op.wantIndex < 0 || tabsModel.currentIndex === op.wantIndex),
+                             "strip": tabProbe.tabItemCount() === pageRepeater.count,
+                             "open": front !== null && front.pageTab.state === "open",
                              "page": front !== null && PageSettled.settled(front) }
                 },
                 "report": () => "open_again tabs=" + pageRepeater.count

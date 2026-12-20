@@ -825,6 +825,14 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "card=true rows=op,conflicts,identity,stale,lfs,old-git level=true",
     },
+    // A path the strip already holds, asked for again: from another tab,
+    // the strip goes to the tab it has and makes none; with an argument, one
+    // folder under another spelling is the one tab.
+    Verb {
+        name: "open-again",
+        when: &[(Arg::Is(""), "open_again tabs=2 active=0")],
+        plain: "open_again tabs=1",
+    },
     // The picker is the platform's own window and stands in neither
     // photograph (`popups=0`), so the line is the whole evidence. It comes
     // up beside the repository already open (`RepoTab`'s `picker_folder_url`).
