@@ -8,9 +8,9 @@ import platitude.ui
 /// repository as a terminal would (`Harness.runGit`), or a file written as an editor saves it (`Harness.writeFile`).
 /// The window hears it only by reading the tree again. The menu stays up and follows the tree as it is
 /// (`MenuLines.moved`; デザイン規約 §メニュー「今の内容」): the names its rows say, the notes,
-/// and the rows that no longer apply greyed where they stand. Over `--preset replay`, on `base`, the branch that is not
+/// and the rows that no longer apply greyed where they stand — and closes where what it was raised on is gone. Over `--preset replay`, on `base`, the branch that is not
 /// the one checked out; the forms that reach over there over `--preset others-behind`, on `feature/mine` (ahead of
-/// `origin/feature/mine`) and that reading's own row.
+/// `origin/feature/mine`) and that reading's own row; a file row's menu over `--preset dirty`.
 // `Item` because `QtObject` has no default property to hold the sampler below.
 Item {
     id: acts
@@ -35,6 +35,9 @@ Item {
     readonly property var refWorktreeCard: driver.refWorktreeCard
     readonly property var refGithubCard: driver.refGithubCard
     readonly property var worktreesModel: driver.worktreesModel
+    readonly property var wipPane: driver.wipPane
+    readonly property var fileRowMenu: driver.fileRowMenu
+    readonly property var fileMenu: driver.fileMenu
 
     /// Runs `act` if it is this family's, and says whether it was (`AutoActDriver` asks each family in turn).
     function run(act, arg) {
@@ -45,7 +48,8 @@ Item {
         // that raises the menu, which is sent again until it takes.
         if (followTimer.form === "remote-moved")
             acts.driver.openFoldsOver(followTimer.reading)
-        followTimer.order = followTimer.withdraws ? ["raised", "changed", "tipped"] : ["raised", "changed"]
+        followTimer.order = followTimer.withdraws ? ["raised", "changed", "tipped"]
+                          : followTimer.stages ? ["raised", "changed", "emptied"] : ["raised", "changed"]
         followTimer.start()
         return true
     }
@@ -99,13 +103,17 @@ Item {
     // (`AppBackend.readIdentityAgain`): that read lands alone, nothing else read moves, and the `cherry-pick` row
     // greys for the committer git no longer has (`RepoPage.menuIdentitySeen`) — `pick=` the row's why as the menu
     // went up, and now (`live` for none).
+    // `menu-follow staged` (`--preset dirty`): a file row's menu on two files chosen in UNSTAGED, staged outside one
+    // after the other (`git add`). Nothing a menu reads of the tree moves — the same files differ from HEAD —, only
+    // the lists: the menu stands on the one left once the first went (`counts=`, as it went up and then), and closes
+    // once no file it was raised on is left (`open=false`).
     PageStage {
         id: followTimer
         name: "menu_follow"
         order: ["raised", "changed"]
         /// `rename`, `detach`, `detach-ref`, `renamed`, `renamed-ref`, `dirty`, `written`, `remote-moved`,
-        /// `far-moved`, `upstream-moved`, `upstream-unset`, `worktree-moved`, `worktree-removed`, `hidden-moved` or
-        /// `identity`, as above.
+        /// `far-moved`, `upstream-moved`, `upstream-unset`, `worktree-moved`, `worktree-removed`, `hidden-moved`,
+        /// `identity` or `staged`, as above.
         property string form: "rename"
         /// What the `cherry-pick` row of the menu says now: its why, `live` for none.
         function pickWhy() {
@@ -119,6 +127,10 @@ Item {
         }
         /// The branch that form hides and moves.
         readonly property string hiddenName: "feature/topic-a"
+        /// The form that stages the files its menu was raised on, and those files: each with a change only unstaged, the
+        /// second staged before it too.
+        readonly property bool stages: followTimer.form === "staged"
+        readonly property var staged: ["b.txt", "c.txt"]
         /// The form whose change is the window's own write.
         readonly property bool writes: followTimer.form === "written"
         /// The forms that reach over there, on `--preset others-behind`.
@@ -163,8 +175,9 @@ Item {
             return null
         }
         /// The level the menu opens as: the graph row's, or the left menu's — its BRANCH card for the form that takes
-        /// the upstream off.
+        /// the upstream off —, or a file row's.
         readonly property var level: followTimer.form === "upstream-unset" ? acts.refBranchCard
+                                   : followTimer.stages ? acts.fileMenu
                                    : followTimer.leftMenu ? acts.refMenu : acts.commitMenu
         /// What that menu's rows were read off (`CommitMenuState.tree` / `RefRowMenu.tree`).
         function stoodOn() {
@@ -184,6 +197,17 @@ Item {
         /// False while the row has no delegate to answer. The `dirty` form opens the `reset` card too. The forms over
         /// there raise the left menu on `feature/mine`, or on its reading's own row with that remote's fold opened.
         function raise() {
+            if (followTimer.stages) {
+                const [first, second] = followTimer.staged
+                if (followTimer.staged.some(path => acts.wipPane.rowIn("unstaged", path) === null))
+                    return false
+                acts.wipPane.chooseOnly("unstaged", first)
+                acts.wipPane.applyClick("unstaged", second, Qt.ControlModifier)
+                acts.page.openFileMenu("unstaged", first)
+                followTimer.witness("rows", followTimer.level.offeredRows)
+                followTimer.witness("count", acts.fileRowMenu.count)
+                return true
+            }
             if (followTimer.form === "hidden-moved") {
                 const name = followTimer.hiddenName
                 const at = acts.branchesModel.oidOfName(name)
@@ -280,6 +304,7 @@ Item {
             // would: a fetch of the page's — the opening's, the interval's — still out as it goes reads over there
             // before it and writes the old reading back as it lands.
             const args = followTimer.form === "rename" ? ["branch", "-m", "main", "trunk"]
+                       : followTimer.stages ? ["add", "--", followTimer.staged[0]]
                        : followTimer.renames ? ["branch", "-m", "base", "base-two"]
                        : followTimer.form === "upstream-moved" ? ["branch", "-u", followTimer.movedTo, "feature/mine"]
                        : followTimer.form === "upstream-unset" ? ["branch", "--unset-upstream", "feature/mine"]
@@ -288,8 +313,16 @@ Item {
                        : ["switch", "-q", "--detach"]
             return Harness.runGit(repo, args.join("\n")).startsWith("0 ")
         }
+        /// The file staged last is out of UNSTAGED, and no follow of it is still to come (`MenuLines.followDue`).
+        function leftTheList() {
+            const last = followTimer.staged[followTimer.at("emptied") ? 1 : 0]
+            return acts.wipPane.rowIndexOf(GitFacts.fileKey("unstaged", last)) < 0
+                   && !acts.fileRowMenu.lines.followDue
+        }
         /// The tree read again with the change in it, and the menu standing on that reading.
         function followed() {
+            if (followTimer.stages)
+                return followTimer.leftTheList()
             if (followTimer.form === "hidden-moved") {
                 const at = acts.branchesModel.oidOfName(followTimer.hiddenName)
                 // No `history` for a commit not read: the menu stood again once for the branch's move, and is to again
@@ -374,7 +407,8 @@ Item {
                    + " open=" + level.visible
                    + " same=" + (level.offeredRows === followTimer.witnessed("rows"))
                    + " withdrawn=" + followTimer.withdrawn()
-                   + " named=" + named
+                   + (followTimer.stages ? " counts=" + followTimer.witnessed("count") + ","
+                                           + followTimer.witnessed("left") : " named=" + named)
                    + (followTimer.withdraws ? " tip=" + followTimer.tipSays() : "")
                    + (followTimer.renames ? " aimed=" + followTimer.aimed() : "")
                    + (followTimer.form === "renamed-ref"
@@ -433,9 +467,19 @@ Item {
                 })
                 return
             }
+            if (op.stages && op.at("changed")) {
+                if (!Awaited.all("menu_follow_one_left", { "followed": op.followed() }))
+                    return
+                op.input("emptied", () => {
+                    op.witness("left", acts.fileRowMenu.count)
+                    return Harness.runGit(acts.repoTab.repoPath, ["add", "--", op.staged[1]].join("\n"))
+                                  .startsWith("0 ")
+                })
+                return
+            }
             op.complete({
                 "name": "menu_follow_stood",
-                "when": () => ({ "followed": op.followed(), "menu": op.renames || op.level.visible,
+                "when": () => ({ "followed": op.followed(), "menu": op.renames || op.stages || op.level.visible,
                                  "tip": !op.withdraws || op.tipSays() === "again",
                                  "written": !op.writes || acts.driver.wroteAndSettled(),
                                  "page": PageSettled.settled(acts.page) }),

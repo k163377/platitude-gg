@@ -147,7 +147,8 @@ FocusScope {
     onTreeAtAskSeenChanged: page.treeAtAsk = repoTab.treeHeld ? repoTab.treeAtAsk() : null
     /// Bumped each time something a menu's rows stand on has been read again and moved: what the menus read of the
     /// worktree (`WorktreeModel.readingRevision`), a list's rows (`NavSectionModel.changed`, said as they move and as a
-    /// fold or the filter shows them otherwise — a stand that finds nothing moved writes nothing), a graph pass
+    /// fold or the filter shows them otherwise — a stand that finds nothing moved writes nothing; the left menu's
+    /// sections, and the uncommitted files a file row's menu acts on, which that reading does not name), a graph pass
     /// (`GraphModel.finishCount`), the commits only a hidden branch reaches (`GraphModel.undrawnRevision`) and the
     /// identity's answers (`menuIdentitySeen`). A menu standing follows it while nothing runs — its rows stand again on
     /// the tree as it is, keeping their shape (`MenuLines.moved`; デザイン規約 §メニュー); under a command it waits on
@@ -192,6 +193,24 @@ FocusScope {
     }
     Connections {
         target: stashesModel
+        function onChanged() {
+            page.menuReadRevision++
+        }
+    }
+    Connections {
+        target: conflictsModel
+        function onChanged() {
+            page.menuReadRevision++
+        }
+    }
+    Connections {
+        target: unstagedModel
+        function onChanged() {
+            page.menuReadRevision++
+        }
+    }
+    Connections {
+        target: stagedModel
         function onChanged() {
             page.menuReadRevision++
         }

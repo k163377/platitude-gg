@@ -271,7 +271,10 @@ pub(super) const TABLE: &[Verb] = &[
     // row does: the branch is still there, but what was clicked is gone.
     // A branch the rules hide moved outside (`hidden-moved`), no row of the
     // graph changes, and the menu still follows what only that branch
-    // reaches: its `rebase` warned, and no longer does (`warning=`).
+    // reaches: its `rebase` warned, and no longer does (`warning=`). A file
+    // row's menu follows the lists it was raised on (`staged`): one of its
+    // two files staged outside, it stands on the one left (`counts=`); both,
+    // it closes.
     Verb {
         name: "menu-follow",
         when: &[
@@ -340,6 +343,10 @@ pub(super) const TABLE: &[Verb] = &[
                 Arg::Is("identity"),
                 "menu_follow form=identity open=true same=true withdrawn=none named=main \
                  pick=live,no-identity",
+            ),
+            (
+                Arg::Is("staged"),
+                "menu_follow form=staged open=false same=true withdrawn=none counts=2,1",
             ),
         ],
         plain: "menu_follow form=rename open=true same=true withdrawn=none named=trunk",
