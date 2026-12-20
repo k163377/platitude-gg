@@ -412,6 +412,23 @@ impl NavSectionModel {
         }
     }
 
+    /// Where branch `name` goes or is measured by the opening of the question
+    /// that asks it — contract on the `question_opens_on` slot.
+    pub(super) fn place_first_asked(
+        &self,
+        upstream: &str,
+        fallback: String,
+        name: String,
+    ) -> RemoteBranch {
+        match self.tracked(upstream) {
+            Some(row) => row.far().clone(),
+            None => RemoteBranch {
+                remote: fallback,
+                branch: name,
+            },
+        }
+    }
+
     /// The name a branch called `name` is listed under on the remote the
     /// row `full` is on (`TrackedBranch::beside`) — contract on the
     /// `remote_ref_beside` slot; empty where no one remote owns `full`.

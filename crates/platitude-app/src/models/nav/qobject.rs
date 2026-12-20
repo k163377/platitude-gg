@@ -897,6 +897,25 @@ impl NavSectionModel {
         One::new(self.far_side_of(full))
     }
 
+    /// The remote and the branch over there the question of branch `name`'s
+    /// place opens on, its first push's (`PublishFlow.startPublishAsk`) and
+    /// its upstream's (`UpstreamFlow.startAsk`) alike
+    /// (`place_first_asked`): `upstream` — the remote branch it is configured
+    /// for, fetched or not, empty for none — on the remote here that owns the
+    /// name, by its refspec (a remote's own name may contain `/`), and else
+    /// `fallback` (`RepoTab.defaultRemote`) under `name` itself: with no
+    /// upstream, and with one no remote here owns, which neither question's
+    /// chooser holds. Asked of the remotes section.
+    #[qslot]
+    pub(super) fn question_opens_on(
+        &self,
+        upstream: String,
+        fallback: String,
+        name: String,
+    ) -> One<RemoteBranch> {
+        One::new(self.place_first_asked(&upstream, fallback, name))
+    }
+
     /// The name a branch called `name` is listed under on the remote the
     /// row `full` is on (`origin/main`, `renamed` → `origin/renamed`) — the
     /// new side a replace, or a rename carried over, shows and checks

@@ -410,6 +410,31 @@ fn a_remote_rows_far_side_is_on_the_remote_that_owns_it() {
     assert_eq!(model.listed_beside("gone/feature/x", "renamed"), "");
 }
 
+/// The question of a branch's place over there opens on its upstream where a
+/// remote here owns that name, fetched or not, and on the fallback under the
+/// branch's own name else: with no upstream, and with one no remote here
+/// owns.
+#[test]
+fn a_branchs_place_is_asked_from_its_upstream_where_a_remote_here_owns_it() {
+    let model = section(
+        "remotes",
+        Source::Remotes(named(Vec::new(), &["origin", "my/fork"])),
+    );
+    let opens = |upstream: &str| {
+        let place = model.question_opens_on(upstream.into(), "origin".into(), "topic".into());
+        (place.remote.clone(), place.branch.clone())
+    };
+    let pair = |remote: &str, branch: &str| (remote.to_string(), branch.to_string());
+    assert_eq!(opens("my/fork/feature/x"), pair("my/fork", "feature/x"));
+    assert_eq!(opens(""), pair("origin", "topic"), "no upstream");
+    assert_eq!(
+        opens("gone/feature/x"),
+        pair("origin", "topic"),
+        "no remote here owns it"
+    );
+    assert_eq!(opens("topic"), pair("origin", "topic"), "no slash");
+}
+
 /// Same tags, no model reset.
 #[test]
 fn a_republished_snapshot_moves_nothing() {

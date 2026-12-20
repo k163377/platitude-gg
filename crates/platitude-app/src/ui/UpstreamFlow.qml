@@ -94,11 +94,9 @@ Item {
     function startAsk(branch, oidHex, counterpart, unsettable) {
         upstreamFlow.branch = branch
         upstreamFlow.unsettable = unsettable
-        // The remote that owns the ref, by its refspec — a remote's own name may contain `/`
-        // (`NavSectionModel.remoteBranchOf`).
-        const from = upstreamFlow.remotesModel.remoteBranchOf(counterpart)
-        upstreamFlow.remote = from.remote !== "" ? from.remote : upstreamFlow.repoTab.defaultRemote
-        upstreamFlow.branchName = from.remote !== "" ? from.branch : branch
+        const place = upstreamFlow.remotesModel.questionOpensOn(counterpart, upstreamFlow.repoTab.defaultRemote, branch)
+        upstreamFlow.remote = place.remote
+        upstreamFlow.branchName = place.branch
         upstreamFlow.settleTarget()
         upstreamFlow.askRequested(oidHex, upstreamFlow.heading, upstreamFlow.pill, upstreamFlow.answer, upstreamForm)
         // After the bar is up: raising it resets the properties the `asking` bindings below own, and a

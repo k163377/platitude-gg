@@ -372,15 +372,13 @@ Item {
     /// for the answer just given, and throw it away. Right after `UpstreamFlow` took a name not here, this opens on it.
     /// Otherwise the field defaults to the branch's own name. Net: `publish-upstream`.
     function startPublishAsk(branch, upstream, oidHex) {
-        // Open on the upstream where there is one, even with no tracking ref — but only on a remote still configured:
-        // a name no configured remote owns reads as on no remote (`remoteBranchOf`), and the chooser holds no such row.
-        // A gone branch here (`remote = .`) names no remote either and falls back to the guess: a plain `git push`
-        // refuses that shape too, so the row's `to…` says "not in one go; decide where it goes again".
-        const far = publishFlow.remotesModel.remoteBranchOf(upstream)
-        const tracked = far.remote !== "" && publishFlow.publishRemotes.indexOf(far.remote) >= 0
+        // On the upstream where a remote here owns its name, else on the default remote and the branch's own name. A gone
+        // branch here (`remote = .`) names no remote and opens on that guess: a plain `git push` refuses that shape too,
+        // so the row's `to…` says "not in one go; decide where it goes again".
+        const place = publishFlow.remotesModel.questionOpensOn(upstream, publishFlow.repoTab.defaultRemote, branch)
         publishFlow.publishLocal = branch
-        publishFlow.publishRemote = tracked ? far.remote : publishFlow.repoTab.defaultRemote
-        publishFlow.publishBranch = tracked ? far.branch : branch
+        publishFlow.publishRemote = place.remote
+        publishFlow.publishBranch = place.branch
         // `push` untranslated (the command's spelling); `%1` is left for the bar to draw the name in its ref colour —
         // the worktree's own branch's blue, any other's plain ink (デザイン規約 §ref の種別).
         publishFlow.askRequested(
