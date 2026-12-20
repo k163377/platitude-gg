@@ -287,6 +287,11 @@ fn launcher() -> String {
     format!("{}/{}", "crates/xtask/src", "linux")
 }
 
+/// The file of [`launcher`] whose closure is what starting a run compiles.
+fn launcher_run() -> String {
+    format!("{}.rs", launcher())
+}
+
 /// What a QML test run reads, by the boundary it reaches the run across —
 /// each a set of the step's inputs.
 #[derive(Default)]
@@ -329,7 +334,7 @@ fn qmltest_reads(g: &Graph, dir: &Path) -> QmlTestReads {
     let mut process = loaded.paths;
     process.extend([ui, tests]);
     let module = launcher();
-    let entry = format!("{module}.rs");
+    let entry = launcher_run();
     // A directory node is another reader's data, not a file compiled in.
     let mut container: BTreeSet<String> = g
         .built_inputs(std::slice::from_ref(&entry))
@@ -932,10 +937,9 @@ fn verify_run() -> String {
     format!("{}/{}", harness()[0], "run.rs")
 }
 
-/// An xtask command's own file under `crates/xtask/src`, spelled in pieces
-/// as [`shot_check`] is.
-fn entry_of(file: &str) -> String {
-    format!("{}/{}", "crates/xtask/src", file)
+/// The `shipped` command's entry, spelled in pieces as [`shot_check`] is.
+fn shipped_run() -> String {
+    format!("{}/{}", "crates/xtask/src", "shipped.rs")
 }
 
 /// The Rust a run of the command at `entry` compiles and calls — beyond
@@ -978,7 +982,7 @@ fn binary_steps(
     let binary_inputs = cargo_inputs(&[&app(), &core()]);
     if qml_moved {
         let mut shipped = binary_inputs.clone();
-        shipped.extend(driven_by(g, &entry_of("shipped.rs")));
+        shipped.extend(driven_by(g, &shipped_run()));
         steps.push(step(
             "shipped",
             Side::Host,
@@ -1021,7 +1025,7 @@ fn binary_steps(
     let mut verb_inputs = binary_inputs.clone();
     verb_inputs.extend(harness());
     verb_inputs.extend(driven_by(g, &verify_run()));
-    let launcher = driven_by(g, &entry_of("linux.rs"));
+    let launcher = driven_by(g, &launcher_run());
     for line in &lines {
         let contract = format!(
             "promises={}\n{}",
@@ -1253,6 +1257,26 @@ mod tests {
         assert!(raised.iter().all(|s| !s.id.contains("together")));
     }
 
+    /// A key is the closure walked from an entry named here, and a name no
+    /// file stands under walks nowhere: the step would keep its green over
+    /// every change to the code it runs.
+    #[test]
+    fn every_entry_a_key_is_walked_from_stands_in_the_tree() {
+        let root = crate::tree::workspace_root();
+        let entries = [
+            super::QMLTEST.to_string(),
+            super::xtask_main(),
+            super::launcher_run(),
+            super::shipped_run(),
+            super::verify_run(),
+            super::shot_check(),
+            super::records_check(),
+        ];
+        for entry in entries.into_iter().chain(super::record_of_a_wedge()) {
+            assert!(root.join(&entry).is_file(), "{entry}");
+        }
+    }
+
     /// The boundaries as this tree draws them: the runner as built holds
     /// Qt's selection and its pin and none of the product's Rust, which
     /// only what its tests read leads to; the tests load the harness's
@@ -1299,14 +1323,14 @@ mod tests {
         let harness = format!("crates/{}/src/auto", "platitude-app");
         assert!(reads.process.contains(&harness), "{:?}", reads.process);
         let module = super::launcher();
-        assert!(reads.container.contains(&format!("{module}.rs")));
+        assert!(reads.container.contains(&super::launcher_run()));
         assert!(reads.container.contains(&format!("{module}/container.rs")));
         assert!(!reads.container.contains(&format!("{module}/tests.rs")));
         let outside: Vec<&String> = reads
             .container
             .iter()
             .filter(|f| !super::under(f, &module) && !super::IMAGE.contains(&f.as_str()))
-            .filter(|f| **f != format!("{module}.rs"))
+            .filter(|f| **f != super::launcher_run())
             .collect();
         assert!(outside.is_empty(), "{outside:?}");
     }
