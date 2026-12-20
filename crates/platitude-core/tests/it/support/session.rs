@@ -832,6 +832,11 @@ pub fn is_status_spawn(event: &SessionEvent) -> bool {
     matches!(event, SessionEvent::CommandStarted { display, .. } if display.starts_with("git status"))
 }
 
+/// The graph's walk, told from the other `git log`s by its order.
+pub fn is_walk_spawn(event: &SessionEvent) -> bool {
+    matches!(event, SessionEvent::CommandStarted { display, .. } if display.starts_with("git log -z --date-order"))
+}
+
 /// The refs listing, told from the walk's narrower one by what it lists.
 pub fn is_refs_spawn(event: &SessionEvent) -> bool {
     matches!(

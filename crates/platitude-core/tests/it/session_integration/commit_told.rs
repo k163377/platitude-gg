@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use crate::support::remote::origin_and_clone;
 use crate::support::session::{
-    CaptureSink, install_todo_editor, is_refs_spawn, is_status_spawn, open_with_doors, opened,
-    poll_landed, write_answer, write_settled,
+    CaptureSink, install_todo_editor, is_refs_spawn, is_status_spawn, is_walk_spawn,
+    open_with_doors, opened, poll_landed, write_answer, write_settled,
 };
 use crate::support::wait::bounded;
 use crate::support::{TestRepo, oid};
@@ -959,11 +959,6 @@ async fn a_status_that_looked_before_the_commit_records_nothing_over_what_it_lef
         );
     }
     session.close_and_wait().await;
-}
-
-/// The graph's walk, told from the other `git log`s by its order.
-fn is_walk_spawn(event: &SessionEvent) -> bool {
-    matches!(event, SessionEvent::CommandStarted { display, .. } if display.starts_with("git log -z --date-order"))
 }
 
 /// A stage pressed over the rows a commit left, while the reads behind the
