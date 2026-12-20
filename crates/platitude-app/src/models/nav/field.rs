@@ -142,12 +142,13 @@ impl NavSectionModel {
                 _ => "",
             }),
             Role::OrigPath => Value::Said(match of {
-                // Where a rename came from, which only the staged side of
-                // one knows.
+                // A staged rename's old name, which its diff is asked for by
+                // beside the new one; a copy has none
+                // (`StatusItem::renamed_from`).
                 Entry::File {
-                    item: platitude_core::status::StatusItem::Tracked { orig_path, .. },
+                    item,
                     bucket: Bucket::Staged,
-                } => orig_path.as_deref().unwrap_or(""),
+                } => item.renamed_from().unwrap_or(""),
                 // A worktree row's words for its state: the lock's reason,
                 // or git's sentence for why it would be pruned. Empty on
                 // an ordinary checkout and on a lock given no reason.
@@ -162,9 +163,10 @@ impl NavSectionModel {
                 }
                 _ => "",
             }),
-            // The same source, cut the way this row cuts its name: the
-            // folders above spell `from` bytes of the new path, and a
-            // source sharing them drops them too (`encode::rename_source`).
+            // Where a staged rename or copy came from, cut the way this row
+            // cuts its name: the folders above spell `from` bytes of the new
+            // path, and a source sharing them drops them too
+            // (`encode::rename_source`).
             Role::OrigName => Value::Said(match of {
                 Entry::File {
                     item: platitude_core::status::StatusItem::Tracked { orig_path, .. },

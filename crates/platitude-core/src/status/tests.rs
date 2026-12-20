@@ -204,6 +204,13 @@ fn parses_rename_with_following_orig_path() {
         }
         other => panic!("expected rename entry, got {other:?}"),
     }
+    assert_eq!(s.items[0].renamed_from(), Some("old name.txt"));
+}
+
+#[test]
+fn a_copy_is_renamed_from_nothing() {
+    let copy = tracked('C', '.', "dup.txt", Some("src.txt"));
+    assert_eq!(copy.renamed_from(), None);
 }
 
 #[test]

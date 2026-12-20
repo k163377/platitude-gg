@@ -412,6 +412,42 @@ fn a_file_row_reads_out_of_the_status() {
     assert_eq!(model.change_of("src/b.txt".to_string()), "M");
     assert_eq!(model.change_of("a.txt".to_string()), "UU");
 }
+
+/// Under `status.renames=copies` git names a staged copy's source as it
+/// names a rename's. Handed to the diff, it would put that file's own staged
+/// hunks above the copy's, each with a press that writes the other file.
+#[test]
+fn a_staged_copy_says_its_source_and_its_diff_is_its_own() {
+    use platitude_core::details::DiffTarget;
+    use platitude_core::status::{StatusItem, WorktreeStatus};
+    let copy = StatusItem::Tracked {
+        staged: 'C',
+        unstaged: '.',
+        path: "dup.txt".to_string(),
+        orig_path: Some("src.txt".to_string()),
+    };
+    let mut model = section(
+        "files",
+        Source::files(WorktreeStatus {
+            items: vec![copy, tracked('M', '.', "src.txt")],
+            ..Default::default()
+        }),
+    );
+    model.tree_view = false;
+    model.arrange();
+
+    assert_eq!(says(&model, 0, Role::Full), "dup.txt");
+    assert_eq!(says(&model, 0, Role::OrigName), "src.txt");
+    let source = says(&model, 0, Role::OrigPath);
+    assert_eq!(
+        crate::encode::Routing::Staged.diff_target("dup.txt", &source),
+        DiffTarget::Staged {
+            path: "dup.txt".to_string(),
+            orig_path: None,
+        }
+    );
+}
+
 #[test]
 fn the_short_sections_read_out_of_what_arrived() {
     let mut model = section(

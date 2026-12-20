@@ -29,11 +29,11 @@ pub struct NavItem {
     /// the group-prefixed fold key, and the hover of an elided chain
     /// needs the path itself.
     pub(super) orig_path: String,
-    /// The rename source cut the way the row cuts names
+    /// A rename's or a copy's source cut the way the row cuts names
     /// (`encode::rename_source`). A made row never carries one; the field
     /// exists so the derive spells this role's name for the test in
-    /// `role.rs`. Only for drawing: `orig_path` stays whole beside it, and
-    /// the cut name handed to a write would name another file.
+    /// `role.rs`. Only for drawing: a rename's `orig_path` stays whole
+    /// beside it, and the cut name handed to a write would name another file.
     pub(super) orig_name: String,
     pub(super) is_head: bool,
     pub(super) has_remote: bool,

@@ -101,14 +101,7 @@ pub fn runs_on(press: Press, item: &StatusItem) -> impl Iterator<Item = &str> {
         (Press::Stash, _) => (stages_content(item), head_put_back(item)),
         (Press::Unstage | Press::DiscardUnstaged | Press::DiscardStaged, _) => (false, false),
     };
-    let head_path = match item {
-        StatusItem::Tracked {
-            staged: 'R',
-            orig_path: Some(old),
-            ..
-        } => old.as_str(),
-        _ => item.path(),
-    };
+    let head_path = item.renamed_from().unwrap_or(item.path());
     [own.then_some(item.path()), head.then_some(head_path)]
         .into_iter()
         .flatten()

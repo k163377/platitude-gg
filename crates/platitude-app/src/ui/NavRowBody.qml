@@ -112,8 +112,8 @@ RowLayout {
         // branch put there — with `showName: false` this cell does not stretch, the slack is shared by preferred
         // widths, and the branch stands a third of the way along.
         name: body.shownName
-        // A staged rename's source, as the commit's file list shows it. Not `orig_path`, which a folder row uses for
-        // its own path.
+        // A staged rename's or copy's source, as the commit's file list shows a rename's. Not `orig_path`, which a
+        // folder row uses for its own path.
         origPath: body.row.orig_name
         // Where the ref is, as a chip says it: grey when only remote, `hereTone` where the reader stands
         // (デザイン規約 §ref の種別). Open, a tag whose copy here stands apart from the remote its lines are read against

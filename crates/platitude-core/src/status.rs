@@ -39,6 +39,22 @@ impl StatusItem {
             | StatusItem::Untracked { path } => path,
         }
     }
+
+    /// The old name of a staged rename, which its diff and its undoing name
+    /// beside the new one. None for a copy (`C`, under
+    /// `status.renames=copies`), though git names its source the same way:
+    /// that is a live file with rows of its own, and a command given its name
+    /// reads or writes that file too.
+    pub fn renamed_from(&self) -> Option<&str> {
+        match self {
+            StatusItem::Tracked {
+                staged: 'R',
+                orig_path,
+                ..
+            } => orig_path.as_deref(),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

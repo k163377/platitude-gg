@@ -14,7 +14,7 @@ use crate::error::GitError;
 use crate::process::{GitCommand, GitExecutor, literal_pathspec, path_batches};
 use crate::refs;
 use crate::report::ReportKind;
-use crate::status::{self, StatusItem};
+use crate::status;
 
 use super::refusal::locked_out;
 
@@ -285,17 +285,11 @@ pub async fn with_old_names(
         return Ok(rows);
     }
     let current = status::load_tracked(executor, workdir, cancel).await?;
-    // Renames only: a copy (`C`) carries `orig_path` too, but its source is
-    // a live file with rows of its own — pulling it in would reset a file
-    // the user never chose.
-    rows.extend(current.staged().filter_map(|item| match item {
-        StatusItem::Tracked {
-            path,
-            orig_path: Some(orig),
-            staged: 'R',
-            ..
-        } if chosen.contains(path.as_str()) => Some((orig.clone(), DiscardSide::Staged)),
-        _ => None,
+    rows.extend(current.staged().filter_map(|item| {
+        let old = item.renamed_from()?;
+        chosen
+            .contains(item.path())
+            .then(|| (old.to_string(), DiscardSide::Staged))
     }));
     Ok(rows)
 }

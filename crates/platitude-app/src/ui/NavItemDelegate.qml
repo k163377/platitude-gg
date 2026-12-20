@@ -23,8 +23,8 @@ Item {
     required property string change
     required property string bucket
     required property string orig_path
-    /// `orig_path` written the way this row writes names; `orig_path` stays whole because it addresses a diff
-    /// (`models::nav`).
+    /// Where a staged rename or copy came from, written the way this row writes names; a rename's `orig_path` stays
+    /// whole because it addresses a diff (`models::nav`).
     required property string orig_name
     required property bool is_head
     required property bool has_remote
@@ -189,7 +189,7 @@ Item {
     /// Right-click on a remote's own row, the only folder row with anything behind it (デザイン規約 §左メニューの所作).
     /// Its own signal because a remote is configuration and opens a different menu.
     signal remoteMenuRequested(string name)
-    /// Right-click on a worktree file row. The menu reads a rename's two names off the chosen rows (`orig_path`).
+    /// Right-click on a worktree file row.
     signal fileMenuRequested(string bucket, string path)
 
     /// A row's height of ground at this row's foot for the stand-in of a current branch a fold closed over
