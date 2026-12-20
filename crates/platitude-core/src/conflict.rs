@@ -11,6 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::error::GitError;
 use crate::integrate::InProgress;
+use crate::opstate;
 use crate::process::{GitCommand, GitExecutor, literal_pathspec};
 use crate::status::{StatusItem, WorktreeStatus};
 
@@ -130,9 +131,9 @@ pub async fn sides(
         // Either backend may hold the rebase (one begun at the command line
         // may be `apply`).
         let either = |name: &str| {
-            let merge = git_file(git_dir, &format!("rebase-merge/{name}"));
+            let merge = opstate::git_file(git_dir, &format!("rebase-merge/{name}"));
             if merge.is_empty() {
-                git_file(git_dir, &format!("rebase-apply/{name}"))
+                opstate::git_file(git_dir, &format!("rebase-apply/{name}"))
             } else {
                 merge
             }
@@ -156,16 +157,6 @@ pub async fn sides(
         ours,
         theirs: name_of(executor, workdir, pseudo_ref, cancel).await,
     }
-}
-
-/// Reads a file of the worktree's own git directory, trimmed, empty
-/// when it is not there. Only for the per-worktree state a stopped operation
-/// keeps (`opstate`'s module doc): what lives in the common directory —
-/// config, refs, hooks — is not under a linked worktree's `git_dir`.
-pub(crate) fn git_file(git_dir: &Path, rel: &str) -> String {
-    std::fs::read_to_string(git_dir.join(rel))
-        .map(|s| s.trim().to_string())
-        .unwrap_or_default()
 }
 
 /// The branch name a commit is reachable by (`main~3` for an older one),

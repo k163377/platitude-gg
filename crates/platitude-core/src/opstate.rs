@@ -79,11 +79,21 @@ pub async fn sequence_pending(
 /// [`crate::conflict::sides`].
 #[must_use]
 pub fn merge_heads(git_dir: &Path) -> Option<Vec<crate::oid::Oid>> {
-    let heads: Vec<crate::oid::Oid> = crate::conflict::git_file(git_dir, "MERGE_HEAD")
+    let heads: Vec<crate::oid::Oid> = git_file(git_dir, "MERGE_HEAD")
         .lines()
         .filter_map(|line| crate::oid::Oid::from_hex_str(line.trim()).ok())
         .collect();
     (!heads.is_empty()).then_some(heads)
+}
+
+/// Reads a file of the worktree's own git directory, trimmed, empty
+/// when it is not there. Only for the per-worktree state a stopped operation
+/// keeps (the module doc): what lives in the common directory — config,
+/// refs, hooks — is not under a linked worktree's `git_dir`.
+pub(crate) fn git_file(git_dir: &Path, rel: &str) -> String {
+    std::fs::read_to_string(git_dir.join(rel))
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default()
 }
 
 /// Detects in-progress operations without a process, for a caller holding

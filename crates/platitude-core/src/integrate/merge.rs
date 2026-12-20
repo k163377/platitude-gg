@@ -177,7 +177,7 @@ pub fn refused_over_work(error: &GitError) -> bool {
 /// `git_dir` is the worktree's own (`RepoInfo::git_dir`).
 #[must_use]
 pub fn stopped_message(git_dir: &Path) -> String {
-    let raw = crate::conflict::git_file(git_dir, "MERGE_MSG");
+    let raw = opstate::git_file(git_dir, "MERGE_MSG");
     let kept: Vec<&str> = raw.lines().filter(|l| !l.starts_with('#')).collect();
     kept.join("\n").trim().to_string()
 }
