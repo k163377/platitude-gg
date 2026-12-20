@@ -114,9 +114,10 @@ Item {
         }
     }
 
-    // Only the picker's own failures come here, and the way on is the picker again. Every other failed open (a
-    // restored tab, a worktree row, _PGG_AUTO_OPEN) keeps its tab and its failure screen — a modal on startup is
-    // answered before it can be read.
+    // Only the picker's own failures come here, and the way on is the picker again. A worktree's, asked for from a
+    // tab's page, is that page's notice (`RepoPage.refuseWorktree`); every other failed open (a restored tab, a clone's
+    // folder, _PGG_AUTO_OPEN) keeps its tab and its failure screen — a modal on startup is answered before it can be
+    // read.
     Loader {
         id: openFailedLoader
         anchors.fill: parent
