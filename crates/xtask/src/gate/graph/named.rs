@@ -15,6 +15,8 @@ use super::text::{is_ident, string_bodies};
 /// ([`bin_exe_names`]); and what resolved nowhere.
 #[derive(Default)]
 pub(super) struct Named {
+    /// The paths themselves, as [`paths_in`] reads them.
+    pub(super) paths: Vec<Vec<String>>,
     pub(super) read: BTreeSet<String>,
     pub(super) bound: BTreeSet<String>,
     pub(super) data: Vec<String>,
@@ -37,8 +39,9 @@ impl Named {
 pub(super) fn named_in(g: &Graph, root: &Path, file: &str, raw: &str, code: &str) -> Named {
     let mut named = Named::default();
     let bare = bare_roots(g, file, code);
-    for segments in paths_in(code, &g.crate_roots, &bare) {
-        let targets = resolve(g, file, &segments, 0);
+    named.paths = paths_in(code, &g.crate_roots, &bare);
+    for segments in &named.paths {
+        let targets = resolve(g, file, segments, 0);
         if targets.is_empty() {
             named.unresolved.push(segments.join("::"));
         }
@@ -85,11 +88,29 @@ fn bare_roots(g: &Graph, file: &str, code: &str) -> BTreeMap<String, Vec<String>
     for child in g.children.get(file).into_iter().flatten() {
         bare.insert(child.clone(), vec!["self".to_string(), child.clone()]);
     }
+    for segments in globs_in(code) {
+        for target in resolve(g, file, &segments, 0).all() {
+            for child in g.children.get(target).into_iter().flatten() {
+                let mut path = segments.clone();
+                path.push(child.clone());
+                bare.entry(child.clone()).or_insert(path);
+            }
+            for name in g.reexports.get(target).into_iter().flat_map(BTreeMap::keys) {
+                let mut path = segments.clone();
+                path.push(name.clone());
+                bare.entry(name.clone()).or_insert(path);
+            }
+        }
+    }
+    bare
+}
+
+/// What the glob imports of `code` stand on: `super` for `use super::*;`,
+/// which inside an inline module is the file itself.
+pub(super) fn globs_in(code: &str) -> Vec<Vec<String>> {
     let inline = inline_modules(code);
-    let mut from = 0;
-    while let Some(at) = code[from..].find("::*") {
-        let at = from + at;
-        from = at + 3;
+    let mut globs = Vec::new();
+    for (at, _) in code.match_indices("::*") {
         let head = &code[..at];
         let start = head
             .rfind(|c: char| !(is_ident(c) || c == ':'))
@@ -105,20 +126,9 @@ fn bare_roots(g: &Graph, file: &str, code: &str) -> BTreeMap<String, Vec<String>
         if first == "super" && inline.iter().any(|(open, close)| at > *open && at < *close) {
             *first = "self".to_string();
         }
-        for target in resolve(g, file, &segments, 0).all() {
-            for child in g.children.get(target).into_iter().flatten() {
-                let mut path = segments.clone();
-                path.push(child.clone());
-                bare.entry(child.clone()).or_insert(path);
-            }
-            for name in g.reexports.get(target).into_iter().flat_map(BTreeMap::keys) {
-                let mut path = segments.clone();
-                path.push(name.clone());
-                bare.entry(name.clone()).or_insert(path);
-            }
-        }
+        globs.push(segments);
     }
-    bare
+    globs
 }
 
 #[cfg(test)]

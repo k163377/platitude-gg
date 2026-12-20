@@ -1,15 +1,16 @@
 //! The graph drawn off a tree's sources: every module's own names first,
-//! then the edges they resolve into, the snapshots, the QML and the
-//! directories somebody reads.
+//! then the edges they resolve into, the files that hold methods of a type,
+//! the snapshots, the QML and the directories somebody reads.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use super::built;
+use super::built::{self, Built};
 use super::files::collect;
+use super::methods::{self, Spelled};
 use super::model::Graph;
 use super::modules::roots_of;
-use super::named::{defines_tests, named_in};
+use super::named::{defines_tests, globs_in, named_in};
 use super::paths::reexports_in;
 use super::qml::{qml, qobject_names};
 use super::text::strip_comments;
@@ -36,7 +37,7 @@ pub(crate) fn build(root: &Path) -> Result<Graph, String> {
         // Spelled in pieces: a whole path here would be read as this
         // file reading everything under the app.
         if file.starts_with(&format!("crates/{}/", "platitude-app")) {
-            for name in qobject_names(&code) {
+            for name in qobject_names(&code, "impl") {
                 g.app_types.entry(name).or_insert_with(|| file.clone());
             }
         }
@@ -48,9 +49,11 @@ pub(crate) fn build(root: &Path) -> Result<Graph, String> {
         }
         texts.insert(file.clone(), (raw, code));
     }
+    let mut spelled: BTreeMap<String, Spelled> = BTreeMap::new();
     for file in &files {
         let (raw, code) = &texts[file];
         let named = named_in(&g, root, file, raw, code);
+        let built = Built::of(raw);
         for path in &named.unresolved {
             g.unresolved.push((file.clone(), path.clone()));
         }
@@ -65,10 +68,19 @@ pub(crate) fn build(root: &Path) -> Result<Graph, String> {
         for target in named.data.iter().chain(&named.bins) {
             g.data_edge(file, target);
         }
-        if let Some(only) = built::test_only(&g, root, file, raw, &named) {
+        if let Some(only) = built
+            .as_ref()
+            .and_then(|built| built::test_only(&g, root, file, built, &named))
+        {
             g.test_only.insert(file.clone(), only);
         }
+        let built = built.as_ref().map(|built| built.code.as_str());
+        spelled.insert(
+            file.clone(),
+            Spelled::of(code, built, named.paths, globs_in(code)),
+        );
     }
+    methods::draw(&mut g, &spelled);
     // Every module is compiled as its package's manifest and build script
     // say — features, lints, what the script hands rustc and the linker —
     // so a change to either is a change to each.

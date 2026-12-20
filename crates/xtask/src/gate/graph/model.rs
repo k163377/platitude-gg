@@ -60,6 +60,10 @@ pub(crate) struct Graph {
     /// compare against. No build of the reader reads them
     /// ([`Graph::built_inputs`]).
     pub(crate) test_only: BTreeMap<String, BTreeSet<String>>,
+    /// module file -> the path of the module its test tree starts at, for
+    /// a file a test build alone compiles: the outermost of the modules it
+    /// stands in, itself among them, that `#[cfg(test)]` declares.
+    pub(super) test_trees: BTreeMap<String, Vec<String>>,
     pub unresolved: Vec<(String, String)>,
     /// `#[qobject]` type names the app defines -> file.
     pub(super) app_types: BTreeMap<String, String>,
@@ -121,6 +125,16 @@ fn as_data(file: &str, reader: &str) -> bool {
     is_product(file) && !is_product(reader)
 }
 
+/// `file` taken out of what `marks` holds of `reader`'s reads.
+fn unmark(marks: &mut BTreeMap<String, BTreeSet<String>>, reader: &str, file: &str) {
+    if let Some(files) = marks.get_mut(reader) {
+        files.remove(file);
+        if files.is_empty() {
+            marks.remove(reader);
+        }
+    }
+}
+
 impl Graph {
     /// `from` reads `to` as code; a read as data of the same file gives way.
     pub(super) fn edge(&mut self, from: &str, to: &str) {
@@ -131,11 +145,26 @@ impl Graph {
             .entry(from.to_string())
             .or_default()
             .insert(to.to_string());
-        if let Some(data) = self.read_as_data.get_mut(from) {
-            data.remove(to);
-            if data.is_empty() {
-                self.read_as_data.remove(from);
-            }
+        unmark(&mut self.read_as_data, from, to);
+    }
+
+    /// `to` holds methods of a type `from` defines ([`super::methods`]): a
+    /// read as code, over whatever less `from` reads `to` as beside it.
+    /// With `tests_alone` a test build alone has the methods, and a read
+    /// that already stands is the more.
+    pub(super) fn methods_edge(&mut self, from: &str, to: &str, tests_alone: bool) {
+        if from == to || (tests_alone && self.reads_as_code(from, to)) {
+            return;
+        }
+        self.edge(from, to);
+        if tests_alone {
+            self.test_only
+                .entry(from.to_string())
+                .or_default()
+                .insert(to.to_string());
+        } else {
+            unmark(&mut self.bindings, from, to);
+            unmark(&mut self.test_only, from, to);
         }
     }
 
@@ -155,7 +184,7 @@ impl Graph {
             .insert(to.to_string());
     }
 
-    fn reads_as_code(&self, reader: &str, file: &str) -> bool {
+    pub(super) fn reads_as_code(&self, reader: &str, file: &str) -> bool {
         self.deps
             .get(reader)
             .is_some_and(|read| read.contains(file))

@@ -18,7 +18,26 @@ use crate::lex::{Kind, Lang, lexemes};
 /// The attribute that leaves its item out of every build but a test's,
 /// spaces aside. Any other predicate naming `test` (`any(test, …)`) keeps
 /// its item.
-const TEST_ONLY: &str = "#[cfg(test)]";
+pub(super) const TEST_ONLY: &str = "#[cfg(test)]";
+
+/// A file as a build that is not a test's reads it: `raw` as its text
+/// stands less its `#[cfg(test)]` items, and the `code` of that
+/// ([`strip_comments`]).
+pub(super) struct Built {
+    raw: String,
+    pub(super) code: String,
+}
+
+impl Built {
+    /// `None` for a file that holds no such item: it is read as it stands.
+    pub(super) fn of(text: &str) -> Option<Self> {
+        let raw = without_test_items(text);
+        (raw != text).then(|| Self {
+            code: strip_comments(&raw),
+            raw,
+        })
+    }
+}
 
 /// What only `file`'s `#[cfg(test)]` items name, out of what the whole
 /// file names (`named`); `None` where that is nothing.
@@ -26,14 +45,10 @@ pub(super) fn test_only(
     g: &Graph,
     root: &Path,
     file: &str,
-    raw: &str,
+    built: &Built,
     named: &Named,
 ) -> Option<BTreeSet<String>> {
-    let built = without_test_items(raw);
-    if built == raw {
-        return None;
-    }
-    let kept = named_in(g, root, file, &built, &strip_comments(&built));
+    let kept = named_in(g, root, file, &built.raw, &built.code);
     let kept: BTreeSet<&String> = kept.all().collect();
     let only: BTreeSet<String> = named.all().filter(|t| !kept.contains(t)).cloned().collect();
     (!only.is_empty()).then_some(only)
@@ -43,7 +58,7 @@ pub(super) fn test_only(
 /// attribute included and the line ends kept. Read by the language's
 /// lexer (`crate::lex`), so an attribute or a bracket in a comment or a
 /// literal counts for nothing; a file it cannot read whole is kept whole.
-pub(super) fn without_test_items(text: &str) -> String {
+fn without_test_items(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let (pieces, unread) = lexemes(&chars, Lang::Rust);
     if unread.is_some() {

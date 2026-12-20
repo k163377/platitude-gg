@@ -2,10 +2,11 @@
 
 use super::model::Graph;
 
-/// What the graph says is wrong with the tree it was read from: a path that
-/// resolves nowhere (an edge not drawn, so every selection through it is
-/// short), and a crate root somebody reads (the hub every change reaches
-/// everything through — .claude/rules/structure.md §分割「クレート root」).
+/// What the graph says is wrong with the tree it was read from: a path, or
+/// the type an `impl` is on ([`super::methods`]), that resolves nowhere (an
+/// edge not drawn, so every selection through it is short), and a crate
+/// root somebody reads (the hub every change reaches everything through —
+/// .claude/rules/structure.md §分割「クレート root」).
 ///
 /// Neither is the change's fault nor a step's to answer, so the gate reads
 /// this on every run; a test would sit in only some selections.

@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use super::built::TEST_ONLY;
 use super::files::{rel, stem_of};
 use super::model::{Graph, Module};
 use super::text::is_ident;
@@ -117,6 +118,7 @@ fn walk_modules(root: &Path, file: &str, module: Module, g: &mut Graph) -> Resul
     };
     let mut explicit: Option<String> = None;
     let mut gated: Vec<String> = Vec::new();
+    let mut tested = false;
     for line in text.lines() {
         let line = line.trim();
         if let Some(rest) = line.strip_prefix("#[path = \"") {
@@ -132,15 +134,18 @@ fn walk_modules(root: &Path, file: &str, module: Module, g: &mut Graph) -> Resul
             continue;
         }
         if line.starts_with("#[") {
+            tested |= line == TEST_ONLY;
             continue;
         }
         let Some(child) = mod_declaration(line) else {
             explicit = None;
             gated.clear();
+            tested = false;
             continue;
         };
         let mut only_on = g.only_on.get(file).cloned().unwrap_or_default();
         only_on.append(&mut gated);
+        let tested = std::mem::take(&mut tested);
         let candidates: Vec<std::path::PathBuf> = match explicit.take() {
             Some(named) => vec![lexical(&parent.join(named))],
             None => vec![
@@ -154,6 +159,8 @@ fn walk_modules(root: &Path, file: &str, module: Module, g: &mut Graph) -> Resul
         let found = found.display().to_string().replace('\\', "/");
         let mut path = module.path.clone();
         path.push(child.to_string());
+        let tree = g.test_trees.get(file).cloned();
+        let tree = tree.or_else(|| tested.then(|| path.clone()));
         let sub = Module {
             path,
             ..module.clone()
@@ -163,11 +170,18 @@ fn walk_modules(root: &Path, file: &str, module: Module, g: &mut Graph) -> Resul
             .or_default()
             .insert(child.to_string());
         // A file two trees declare is compiled wherever either does: under
-        // another condition, the graph reads it as compiled everywhere.
-        if !g.modules.contains_key(&found) && !only_on.is_empty() {
+        // another condition, the graph reads it as compiled everywhere, and
+        // under a test's declaration and another, as no test's alone.
+        let first = !g.modules.contains_key(&found);
+        if first && !only_on.is_empty() {
             g.only_on.insert(found.clone(), only_on);
         } else if g.only_on.get(&found).is_none_or(|first| *first != only_on) {
             g.only_on.remove(&found);
+        }
+        match tree {
+            None => _ = g.test_trees.remove(&found),
+            Some(tree) if first => _ = g.test_trees.insert(found.clone(), tree),
+            Some(_) => {}
         }
         walk_modules(root, &found, sub, g)?;
     }
@@ -221,7 +235,7 @@ pub(super) fn lexical(path: &Path) -> std::path::PathBuf {
 
 /// The name in `mod x;` / `pub mod x;` / `pub(crate) mod x;`, if the line
 /// is one.
-fn mod_declaration(line: &str) -> Option<&str> {
+pub(super) fn mod_declaration(line: &str) -> Option<&str> {
     let line = line.strip_suffix(';')?;
     let words: Vec<&str> = line.split_whitespace().collect();
     if !(words.first() == Some(&"mod") || words.first().is_some_and(|w| w.starts_with("pub"))) {

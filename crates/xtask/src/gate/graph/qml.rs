@@ -7,8 +7,9 @@ use super::files::{collect, stem_of};
 use super::model::Graph;
 use super::text::{is_ident, strip_comments};
 
-/// The type each `#[qobject]` block is for: the `impl X` under it.
-pub(super) fn qobject_names(code: &str) -> Vec<String> {
+/// The type each `#[qobject]` is for, of those whose item opens with
+/// `keyword`: the `impl` of a model, or the `type` a bridge declares.
+pub(super) fn qobject_names(code: &str, keyword: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut armed = false;
     for line in code.lines() {
@@ -21,8 +22,12 @@ pub(super) fn qobject_names(code: &str) -> Vec<String> {
             continue;
         }
         armed = false;
-        if let Some(rest) = line.strip_prefix("impl ") {
-            let name: String = rest.chars().take_while(|c| is_ident(*c)).collect();
+        if let Some(rest) = line.strip_prefix(keyword) {
+            let name: String = rest
+                .trim_start()
+                .chars()
+                .take_while(|c| is_ident(*c))
+                .collect();
             if !name.is_empty() {
                 out.push(name);
             }
