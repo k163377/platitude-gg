@@ -232,15 +232,17 @@ pub(crate) fn verdict(dir: &Path, old: &str, new: &str) -> Result<(), String> {
         eprintln!("gate: {SKIP}=1 — main moves without a gate (the user's own call)");
         return Ok(());
     }
+    // Ahead of the equality below: git says zero for an old value it was
+    // not given, so a deletion naming none reads as no move at all.
+    if is_zero(new) {
+        return Err("deleting refs/heads/main is not a landing".into());
+    }
     // git runs the transaction for a ref written back to its own value
     // too (`git reset --hard HEAD` on main); that moves nothing.
     if old == new {
         return Ok(());
     }
     let short: String = new.chars().take(10).collect();
-    if new.chars().all(|c| c == '0') {
-        return Err("deleting refs/heads/main is not a landing".into());
-    }
     let store = Store::open(dir)?;
     let Some(found) = store.commit(new) else {
         return Err(format!(
@@ -265,9 +267,7 @@ pub(crate) fn verdict(dir: &Path, old: &str, new: &str) -> Result<(), String> {
         ));
     }
     let here = dir.display().to_string();
-    if !old.chars().all(|c| c == '0')
-        && git_query(&here, &["merge-base", "--is-ancestor", old, new]).is_none()
-    {
+    if !is_zero(old) && git_query(&here, &["merge-base", "--is-ancestor", old, new]).is_none() {
         return Err(format!(
             "refs/heads/main may not move onto {short}: not a fast-forward from {} — main moved \
              since this commit was gated, or this is a rewind. `cargo xtask land` rebases and gates \
@@ -277,6 +277,12 @@ pub(crate) fn verdict(dir: &Path, old: &str, new: &str) -> Result<(), String> {
     }
     eprintln!("gate: {short} carries a full, on-main stamp — main may move onto it");
     Ok(())
+}
+
+/// Whether git says no object here: a ref made or deleted, or an old value
+/// the update did not name.
+fn is_zero(oid: &str) -> bool {
+    oid.chars().all(|c| c == '0')
 }
 
 #[cfg(test)]

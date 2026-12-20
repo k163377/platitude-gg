@@ -120,6 +120,28 @@ fn a_codex_sessions_git_moves_main_only_onto_a_gated_commit() {
     assert_eq!(sb.main_sha(), tip);
 }
 
+/// git tells the hook of a deletion by the old value it was given, and one
+/// given none reads as a move from nothing to nothing: main stays either
+/// way, also where no tree has it out and git itself would let it go.
+#[test]
+fn a_sessions_git_does_not_delete_main() {
+    let sb = Sandbox::new("hook-delete");
+    let main_before = sb.main_sha();
+    sb.git_ok(&sb.repo, &["switch", "-q", "--detach"]);
+    for deletion in [
+        &["branch", "-D", "main"][..],
+        &["update-ref", "-d", "refs/heads/main"],
+        &["update-ref", "-d", "refs/heads/main", &main_before],
+    ] {
+        let refused = sb.git(&sb.repo, deletion, &[]);
+        assert!(
+            refused.as_ref().is_err_and(|e| e.contains("deleting")),
+            "{deletion:?}: {refused:?}"
+        );
+        assert_eq!(sb.main_sha(), main_before, "{deletion:?}");
+    }
+}
+
 /// A second install finds the hook it put there and changes nothing.
 #[test]
 fn a_second_install_changes_nothing() {
