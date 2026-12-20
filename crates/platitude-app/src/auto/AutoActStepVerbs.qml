@@ -6,24 +6,9 @@ import platitude.ui
 
 /// Walking the lists with the arrow keys — the graph, the changed files, the diff — and the folds the walk runs
 /// into. Each reads where it arrived.
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: naming its type would be a cycle — the driver is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var graphModel: driver.graphModel
-    readonly property var detailsModel: driver.detailsModel
-    readonly property var branchesModel: driver.branchesModel
-    readonly property var unstagedModel: driver.unstagedModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var detailsPane: driver.detailsPane
-    readonly property var diffPane: driver.diffPane
-    readonly property var wipPane: driver.wipPane
-
-    /// Runs `act` if it is one of this family's, and says whether it was.
     function run(act, arg) {
         if (act === "graph-step" || act === "graph-step-edge"
             || act === "graph-step-far" || act === "graph-step-named"
@@ -291,7 +276,7 @@ Item {
     /// (app-ui.md §UI 自動化).
     property int holdReads: 0
     Connections {
-        target: driver.graphPane
+        target: graphPane
         function onRowActivated(oidHex) { acts.holdReads++ }
     }
     // The file list's arrows: the light and the diff move together, one file per press (`FileRowWalk`).

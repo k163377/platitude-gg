@@ -6,30 +6,13 @@ import platitude.ui
 
 /// Moving HEAD, and what a branch is measured against: switching to a ref, the questions a switch can stop on,
 /// and setting an upstream. Built by `AutoActDriver` only when a verb was given.
-// An `Item` only because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`, because naming the driver's type would be a circle: it is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var worktree: driver.worktree
-    readonly property var branchesModel: driver.branchesModel
-    readonly property var remotesModel: driver.remotesModel
-    readonly property var stashesModel: driver.stashesModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var sidebarPane: driver.sidebarPane
-    readonly property var refMenu: driver.refMenu
-    readonly property var refBranchCard: driver.refBranchCard
     readonly property var refUpstreamItem: driver.refUpstreamItem
     readonly property var refSwitchItem: driver.refSwitchItem
     readonly property var upstreamFlow: driver.upstreamFlow
-    readonly property var writeBarrier: driver.barrierWrite
-    readonly property var wipPane: driver.wipPane
 
-    /// Runs `act` if it is this family's and says whether it was; each verb belongs to one family (`AutoActDriver`).
     function run(act, arg) {
         if (act === "switch") {
             // Over a stopped operation or a tree with conflicts nothing is written, and the run waits out the
@@ -416,7 +399,7 @@ Item {
             if (op.at("start")) {
                 op.input("opened", () => {
                     if (op.stands === "box") {
-                        graphPane.startTagging(driver.graphModel.headRowOid)
+                        graphPane.startTagging(graphModel.headRowOid)
                         graphPane.view.namingText = op.typed
                     } else {
                         page.startUpstreamAsk(worktree.branch, "", false)
@@ -1085,7 +1068,7 @@ Item {
         property bool goes: false
         /// The card the run stands up: the entrance's own BRANCH card.
         function card() {
-            return unsetUpstreamTimer.onChip ? driver.commitBranchCard : refBranchCard
+            return unsetUpstreamTimer.onChip ? commitBranchCard : refBranchCard
         }
         /// The upstream the listing names for the branch now, listed or gone; empty for none.
         function upstream() {
@@ -1111,7 +1094,7 @@ Item {
                     const oid = branchesModel.oidOfName(op.branch)
                     if (op.onChip) {
                         page.openRowMenu(oid, { "kind": "branch", "name": op.branch })
-                        driver.commitMenu.openSub(driver.commitBranchCard)
+                        commitMenu.openSub(commitBranchCard)
                     } else {
                         page.openRefMenu("branch", op.branch, op.branch, oid)
                         refMenu.openSub(refBranchCard)

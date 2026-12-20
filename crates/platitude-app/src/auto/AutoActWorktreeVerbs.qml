@@ -25,25 +25,15 @@ import platitude.ui.hover
 /// (`feature/clash`, held by the rebase stopped here) and `--preset worktree-places` (places taken or recorded, a free
 /// one, a folder long enough to be cut, a branch held by a worktree stopped mid-rebase; and the box's refusals on
 /// `commit:row:0=<name>`). What each answers is its row in `verify/verbs/nav.rs`.
-// An `Item` only because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var` because naming its type would be a cycle: the driver is the file that builds this one.
-    required property var driver
+    readonly property var commitWorktreeCard: driver.commitWorktreeCard
+    readonly property var refWorktreeHereItem: driver.refWorktreeHereItem
+    readonly property var refWorktreeAddItem: driver.refWorktreeAddItem
+    readonly property var commitWorktreeHereItem: driver.commitWorktreeHereItem
+    readonly property var commitWorktreeAddItem: driver.commitWorktreeAddItem
 
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var graphModel: driver.graphModel
-    readonly property var branchesModel: driver.branchesModel
-    readonly property var remotesModel: driver.remotesModel
-    readonly property var tagsModel: driver.tagsModel
-    readonly property var worktreesModel: driver.worktreesModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var sidebarPane: driver.sidebarPane
-    readonly property var navProbe: driver.navProbe
-
-    /// Runs `act` if it is this family's and says whether it was (`AutoActDriver`).
     function run(act, arg) {
         const modes = {
             "worktree-add-menu": "menu",
@@ -76,7 +66,7 @@ Item {
             // it still greys the row (`RowLead::card_changed`).
             const go = arg.endsWith(":go")
             const hidden = arg.endsWith(":hidden")
-            worktreeMenuTimer.worktree = go ? arg.slice(0, -3) : hidden ? arg.slice(0, -7) : arg
+            worktreeMenuTimer.folder = go ? arg.slice(0, -3) : hidden ? arg.slice(0, -7) : arg
             worktreeMenuTimer.hidden = hidden
             worktreeMenuTimer.onGraph = act === "worktree-graph"
             worktreeMenuTimer.press = act === "worktree-remove" || go || act === "worktree-held"
@@ -121,11 +111,11 @@ Item {
     }
     /// The menu a row's right-click raises: the graph row's, or the left menu row's.
     function menuOn(onGraph) {
-        return onGraph ? acts.driver.commitMenu : acts.driver.refMenu
+        return onGraph ? acts.commitMenu : acts.refMenu
     }
     /// The WORKTREE card on that menu.
     function worktreeCardOn(onGraph) {
-        return onGraph ? acts.driver.commitWorktreeCard : acts.driver.refWorktreeCard
+        return onGraph ? acts.commitWorktreeCard : acts.refWorktreeCard
     }
     /// Puts a menu a verb just raised where a hand's right-click would have: headless, the pointer never leaves the
     /// screen's origin, and `popup()` opens there (rules-refs/app-ui.md「ヘッドレスの窓には手が乗っている」).
@@ -165,10 +155,10 @@ Item {
             return acts.worktreeCardOn(worktreeTimer.onGraph)
         }
         function hereItem() {
-            return worktreeTimer.onGraph ? acts.driver.commitWorktreeHereItem : acts.driver.refWorktreeHereItem
+            return worktreeTimer.onGraph ? acts.commitWorktreeHereItem : acts.refWorktreeHereItem
         }
         function addItem() {
-            return worktreeTimer.onGraph ? acts.driver.commitWorktreeAddItem : acts.driver.refWorktreeAddItem
+            return worktreeTimer.onGraph ? acts.commitWorktreeAddItem : acts.refWorktreeAddItem
         }
         /// The word the window's tip stands the tree mark in front of, read off the ask it stands on as the tip reads
         /// it (`TipAsk.markWordNow`, else the folder among the names it seats itself, `marksNow`). Empty while it is
@@ -420,7 +410,7 @@ Item {
             // git turns the worktree down: the bar is the answer, in the gesture's yellow, and the log stays shut
             // (`write_notice log=`; user decision — ask before changing).
             if (op.mode === "refused")
-                acts.driver.barrierNotice.start()
+                acts.noticeBarrier.start()
         }
     }
 
@@ -644,7 +634,7 @@ Item {
     PageStage {
         id: worktreeMenuTimer
         name: "worktree_menu"
-        property string worktree: ""
+        property string folder: ""
         property bool onGraph: false
         property bool press: false
         property bool holding: false
@@ -654,7 +644,7 @@ Item {
         readonly property var card: acts.worktreeCardOn(worktreeMenuTimer.onGraph)
         /// The worktree's path, empty while the listing does not hold it.
         function full() {
-            const at = acts.rowOf("worktree", worktreeMenuTimer.worktree)
+            const at = acts.rowOf("worktree", worktreeMenuTimer.folder)
             return at < 0 ? "" : worktreesModel.fullAt(at)
         }
         /// Whether the graph draws the worktree's uncommitted row.
@@ -664,7 +654,7 @@ Item {
         }
         /// Raises the menu, through the row's own door. False while the row is not there yet.
         function raise() {
-            const at = acts.rowOf("worktree", worktreeMenuTimer.worktree)
+            const at = acts.rowOf("worktree", worktreeMenuTimer.folder)
             if (at < 0)
                 return false
             if (!worktreeMenuTimer.onGraph) {
@@ -687,7 +677,7 @@ Item {
         }
         /// Whether the menu stands on the branch the worktree has out, which brings the BRANCH card.
         function branchCard() {
-            return worktreeMenuTimer.onGraph ? driver.commitBranchCard.applies : driver.refBranchCard.applies
+            return worktreeMenuTimer.onGraph ? commitBranchCard.applies : refBranchCard.applies
         }
         /// The menu up, and not greyed: the row's gate is read as the menu opens (`RefWorktreeMenu.standOn`) —
         /// opened while a write runs, the rows it may change wait until it settles (`MenuLines`).
@@ -706,7 +696,7 @@ Item {
         }
         function menuLine() {
             const row = worktreeMenuTimer.card.removeWorktreeItem
-            return "worktree_menu worktree=" + worktreeMenuTimer.worktree
+            return "worktree_menu worktree=" + worktreeMenuTimer.folder
                    + " card=" + worktreeMenuTimer.card.opened
                    + " offered=" + row.offered
                    + " blocked=" + row.blocked
@@ -749,7 +739,7 @@ Item {
                 op.complete({
                     "name": "worktree_menu_open",
                     "when": () => op.menuUp(),
-                    "report": () => "worktree_menu worktree=" + op.worktree + " card=false"
+                    "report": () => "worktree_menu worktree=" + op.folder + " card=false"
                                     + " branch=" + op.branchCard() })
                 return
             }
@@ -820,11 +810,11 @@ Item {
                     const list = navProbe.listOf("branch")
                     const at = branch === "" ? -1 : branchesModel.rowOfName(branch)
                     const row = at < 0 || !list ? null : list.itemAtIndex(at)
-                    return "worktree_held row=" + acts.rowOf("worktree", worktreeMenuTimer.worktree)
+                    return "worktree_held row=" + acts.rowOf("worktree", worktreeMenuTimer.folder)
                            + " chips=" + graphModel.goneChips.join(",")
                            + " branch=" + branch
                            + " mark=" + (row === null ? "" : row.change)
-                           + " worktree=" + worktreeMenuTimer.worktree
+                           + " worktree=" + worktreeMenuTimer.folder
                 } })
         }
     }
@@ -837,9 +827,9 @@ Item {
             worktreeGoneTimer.complete({
                 "name": "worktree_gone_ready",
                 "when": () => ({ "ready": !(!driver.wroteAndSettled() || repoTab.goneWorktree.length > 0) }),
-                "report": () => "worktree_gone row=" + acts.rowOf("worktree", worktreeMenuTimer.worktree)
+                "report": () => "worktree_gone row=" + acts.rowOf("worktree", worktreeMenuTimer.folder)
                                 + " log=" + page.commandsOpen
-                                + " worktree=" + worktreeMenuTimer.worktree
+                                + " worktree=" + worktreeMenuTimer.folder
                                 + " total=" + worktreesModel.total })
         }
     }

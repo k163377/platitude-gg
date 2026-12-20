@@ -6,22 +6,10 @@ import platitude.ui
 
 /// The interactive-rebase plan: opening one over a row, dressing its rows with verbs, running it, the stop a run
 /// asks for, and what the right pane's boxes do while a plan owns them or just after one lets go.
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var worktree: driver.worktree
-    readonly property var graphModel: driver.graphModel
-    readonly property var wipPane: driver.wipPane
     readonly property var planPane: driver.planPane
-    readonly property var detailsPane: driver.detailsPane
-    readonly property var detailsModel: driver.detailsModel
-    readonly property var commitMenu: driver.commitMenu
 
     /// The plan's run, pressed: whether it went in. `run_plan` turns a run away without a word (a locked or clean
     /// plan, no tip to pin, the gate), and a run it takes closes the plan.
@@ -32,7 +20,6 @@ Item {
         return open && !plan.active
     }
 
-    /// Runs `act` if it is this family's and says whether it was; `AutoActDriver` asks each family in turn.
     function run(act, arg) {
         if (act === "rebase-plan" || act === "rebase-plan-run" || act === "rebase-edit-stop"
             || act === "rebase-edit-stop-out" || act === "plan-reword-verb"
@@ -91,9 +78,9 @@ Item {
             // read at the completion: the row keeps what the menu's stand on this commit drew, and a menu down stands
             // nowhere again (`MenuLines.again`).
             driver.noticeSaysPlan()
-            driver.reportAtCompletion(() => "plan_off_branch row=" + driver.commitRowMenu.rebaseInteractiveItem.why
+            driver.reportAtCompletion(() => "plan_off_branch row=" + commitRowMenu.rebaseInteractiveItem.why
                                              + " " + driver.noticeLine(true))
-            driver.barrierNotice.start()
+            noticeBarrier.start()
         } else if (act === "plan-reword-face") {
             // A plan opened from the row the argument names, that row its oldest (`planFaceTimer`).
             planFaceTimer.from = driver.autoActOid(arg)
@@ -195,7 +182,7 @@ Item {
                 })
                 op.stop()
                 driver.noticeSaysPlan()
-                driver.barrierNotice.start()
+                noticeBarrier.start()
             } else if (op.act === "plan-details-held") {
                 // The walk starts from the screen a reader gets: the opened row selected and the right pane on it
                 // (`RepoPage.onPlanActiveChanged`), no verb dressed.
@@ -361,7 +348,7 @@ Item {
                    + " button=" + wipPane.commitBlock.commitSeat.visible
                    // The stop leaves HEAD on no branch, so the main worktree's WORKTREES row is named by its folder
                    // again (デザイン規約 §左メニューの所作) — once the listing behind the write is in.
-                   + " home=" + driver.navProbe.homeWorktreeName()
+                   + " home=" + navProbe.homeWorktreeName()
                    + " op=" + worktree.opText
         }
         onTriggered: {

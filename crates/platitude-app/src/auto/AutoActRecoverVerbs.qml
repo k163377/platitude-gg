@@ -13,15 +13,8 @@ import platitude.ui
 /// `--preset discards-deep` one entry past the graph's window, `--preset discards-ceilings` the entries that reach
 /// what the band can hold (numbered in the same place). The loading ring and how a row opens are
 /// `tests/qml/tst_recoverpane.qml`'s, the words `tst_recoverwords.qml`'s.
-// `Item` because `QtObject` has no default property to hold the samplers below.
-Item {
+AutoActPart {
     id: acts
-
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var sidebarPane: driver.sidebarPane
 
     /// Whether the run is this family's, and whether it opens the list.
     readonly property bool ours: Harness.autoAct === "recover" || Harness.autoAct === "recover-open"
@@ -79,13 +72,13 @@ Item {
     function handItem() {
         const graph = page.pageGraph
         return acts.hand[1] !== "passed"
-            ? (graph.provisionalTipRow >= 0 ? acts.driver.graphPane.view.itemAtIndex(graph.provisionalTipRow) : null)
+            ? (graph.provisionalTipRow >= 0 ? acts.graphPane.view.itemAtIndex(graph.provisionalTipRow) : null)
             : acts.passedItem()
     }
     /// The first row built that the entry leaves dim with a name on it, null until there is one.
     function passedItem() {
         const graph = page.pageGraph
-        const view = acts.driver.graphPane.view
+        const view = acts.graphPane.view
         for (let row = 0; row < view.count; row++) {
             const item = view.itemAtIndex(row)
             if (item !== null && !graph.provisionalAt(row) && item.nameChip !== null)
@@ -98,8 +91,8 @@ Item {
     /// a right-click whether a menu does, with which rows, whether the selection stayed where the press found it, and
     /// whether a move to the row's branch went out. The menu's seat is empty on a run no menu ever opened in.
     function handLine() {
-        const view = acts.driver.graphPane.view
-        const box = " box=" + (view.namingOid !== "") + " ask=" + acts.driver.graphPane.asking
+        const view = acts.graphPane.view
+        const box = " box=" + (view.namingOid !== "") + " ask=" + acts.graphPane.asking
         const named = " named=" + recoverTimer.witnessed("named")
         if (acts.gesture === "again")
             return named + " armed=" + recoverTimer.witnessed("armed")
@@ -109,7 +102,7 @@ Item {
                    + (acts.awayWanted
                       ? " swapped=" + ["asked", "askLeft", "told", "toldLeft"]
                                       .map(swap => recoverTimer.witnessed(swap)).join(",") : "")
-        const held = driver.commitRowMenu
+        const held = commitRowMenu
         const standing = held !== null && held.showing
         const words = []
         for (let i = 0; standing && i < held.menu.count; i++) {
@@ -132,7 +125,7 @@ Item {
     }
     /// Whether the graph's place is kept through the frame being drawn.
     function graphKept() {
-        return acts.driver.graphPane.view.placeKeep.keeping
+        return acts.graphPane.view.placeKeep.keeping
     }
     /// Whether this run frames the first answer, the whole read held — and whether it then lets the whole land.
     readonly property bool firstWanted: acts.opens && acts.looks.indexOf("first") >= 0
@@ -190,7 +183,6 @@ Item {
     readonly property var scrolls: acts.opens ? acts.looks.filter(look => look.startsWith("scroll:")) : []
     readonly property int scrollRows: acts.scrolls.length > 0 ? Number(acts.scrolls[0].substring("scroll:".length)) : -1
 
-    /// Runs `act` if it is this family's and says whether it was; `AutoActDriver` asks each family in turn.
     function run(act, arg) {
         if (act === "recover-escape") {
             page.toggleRecover()
@@ -235,7 +227,7 @@ Item {
     /// The run's line, read off the seat, the list, the graph and the tab as they stand.
     function frameLine() {
         const graph = page.pageGraph
-        const view = acts.driver.graphPane.view
+        const view = acts.graphPane.view
         // A log never opened was never built (`SidebarPane.recoverLog`): it lists nothing and has nothing out.
         const log = sidebarPane.autoRecover
         return "recover open=" + page.recoverOpen
@@ -264,12 +256,12 @@ Item {
                + " reach=" + page.recoverReach.join("/")
                // The restores this tab answered, and how the last one's work came back (`whole` / `unstaged` /
                // `stash`).
-               + " restores=" + driver.repoTab.restoreSeq
-               + " how=" + driver.repoTab.restoreHow
+               + " restores=" + repoTab.restoreSeq
+               + " how=" + repoTab.restoreHow
                // Whether git turned down the restore this run pressed — its own answer, not a fetch's after it.
                + " refused=" + driver.wroteRefused()
                // The fetches in a row that could not reach their remote — a remote put back that has gone since.
-               + " fetchFails=" + driver.repoTab.fetchFailures
+               + " fetchFails=" + repoTab.fetchFailures
                + " lit=" + page.recoverLit
                // How many times the seat lit since a `blink` began it.
                + " blinks=" + acts.blinks
@@ -289,7 +281,7 @@ Item {
     function floorStood() {
         const window = page.Window.window
         const noticed = acts.looks.indexOf("notice") >= 0
-        const ask = acts.driver.graphPane.askCard
+        const ask = acts.graphPane.askCard
         return { "floor": window.width === Math.ceil(window.floorWidth)
                           && window.height === Math.ceil(window.floorHeight),
                  "log": page.commandsOpen,
@@ -340,7 +332,7 @@ Item {
         /// A question a gesture raised has come all the way down (`AskBar.settled`), and the band it gave the middle
         /// back to is at its own height again; nothing to wait for where neither stands.
         function askStood() {
-            const pane = acts.driver.graphPane
+            const pane = acts.graphPane
             const band = page.pageLayout.recoverBand
             return { "asked": !pane.asking || pane.askCard.settled,
                      "band": !page.recoverBandStands || band.implicitHeight === band.ownHeight }
@@ -402,7 +394,7 @@ Item {
                         op.witness("pickWas", page.recoverPick)
                         op.witness("keyWas", page.recoverPicked !== null ? page.recoverPicked.key : "")
                         return driver.pressWrite("create-tag", () => {
-                            driver.repoTab.createTag("recover-open-reread", page.pageGraph.headRowOid)
+                            repoTab.createTag("recover-open-reread", page.pageGraph.headRowOid)
                             return true
                         })
                     })
@@ -412,8 +404,8 @@ Item {
                     if (!Awaited.all("recover_reread_made", { "settled": driver.wroteAndSettled() }))
                         return
                     op.input("deleted", () => driver.pressWrite("delete-tag", () => {
-                        driver.repoTab.deleteTag("recover-open-reread",
-                                                 driver.tagsModel.oidOfName("recover-open-reread"))
+                        repoTab.deleteTag("recover-open-reread",
+                                          tagsModel.oidOfName("recover-open-reread"))
                         return true
                     }))
                     return
@@ -440,7 +432,7 @@ Item {
                 // The tab's count of restores as the press goes out: a restore that brought something back moves it,
                 // one git refused does not (`restoreTimer`).
                 const pressed = op.input("pressed", () => {
-                    op.witness("restoresBefore", driver.repoTab.restoreSeq)
+                    op.witness("restoresBefore", repoTab.restoreSeq)
                     return driver.pressWrite("restore", () => page.restoreRecover(acts.restorePart))
                 })
                 if (!pressed)
@@ -477,17 +469,17 @@ Item {
                     if (acts.gesture === "dbl") {
                         const fromList = acts.hand[1] === "list"
                         if (fromList)
-                            driver.refList.picked(item.nameChip, item.oid_hex)
+                            refList.picked(item.nameChip, item.oid_hex)
                         const height = page.pageLayout.recoverBand.height
                         op.witness("dbl", fromList ? "-" : item.doubleClick())
-                        op.witness("asked", acts.swapped(acts.driver.graphPane.askCard, height,
+                        op.witness("asked", acts.swapped(acts.graphPane.askCard, height,
                                                          !page.recoverBandStands) && acts.graphKept())
                         return
                     }
                     // Where the keyboard stands, as a right-click finds it: the press may leave it, or not.
-                    op.witness("rowBefore", acts.driver.graphPane.view.currentIndex)
+                    op.witness("rowBefore", acts.graphPane.view.currentIndex)
                     item.askMenu()
-                    const held = driver.commitRowMenu
+                    const held = commitRowMenu
                     if (held !== null && held.showing) {
                         op.witness("dbl", "-")
                         return
@@ -497,7 +489,7 @@ Item {
                     // answers (`RefListPopup.rightClick`, `RefListPopup.doubleClick`).
                     page.openRowMenu(item.oid_hex, item.nameChip, true)
                     if (item.nameChip !== null)
-                        driver.refList.picked(item.nameChip, item.oid_hex)
+                        refList.picked(item.nameChip, item.oid_hex)
                     // Read where it is set: a run does not wait on a move it should never have sent.
                     op.witness("moved", page.moveLanding !== "")
                 })
@@ -507,7 +499,7 @@ Item {
             // Each bar is left once it has come to its own height; a dismissal is what Escape runs on the bar holding
             // it (`AskBar.escapes` / `NoticeBar.escapes`).
             if (acts.awayWanted && !op.at("read")) {
-                const ask = acts.driver.graphPane.askCard
+                const ask = acts.graphPane.askCard
                 const notice = page.noticeCard
                 const band = page.pageLayout.recoverBand
                 if (!Awaited.all("recover_swaps", Object.assign(op.askStood(), {
@@ -550,7 +542,7 @@ Item {
                     op.witness("armed", item.renameArmed)
                     // Inside the window that click opened: only a second click on the same row is half a double-click.
                     other.leftClick(Qt.NoModifier)
-                    op.witness("quick", acts.driver.graphPane.view.currentIndex === other.index)
+                    op.witness("quick", acts.graphPane.view.currentIndex === other.index)
                 })
                 return
             }
@@ -624,7 +616,7 @@ Item {
                 if (Awaited.all("recover_escape_shown", op.shown()))
                     op.input("reloaded", () => {
                         op.witness("resets", graph.resetCount)
-                        driver.repoTab.refreshAll()
+                        repoTab.refreshAll()
                     })
             } else if (op.at("reloaded")) {
                 // Its own stream, which took the rows: an older pass landing moves the finish count as well.
@@ -632,8 +624,8 @@ Item {
                 reloaded["streamed"] = graph.resetCount !== op.witnessed("resets") && !graph.loading
                 if (Awaited.all("recover_escape_reloaded", reloaded))
                     op.input("escaped", () => {
-                        acts.driver.graphPane.takeKeyboard()
-                        op.witness("hand", acts.driver.graphPane.view.activeFocus)
+                        acts.graphPane.takeKeyboard()
+                        op.witness("hand", acts.graphPane.view.activeFocus)
                         op.witness("took", page.escapePressed())
                         op.witness("list", sidebarPane.autoRecover.keysHeld)
                     })
@@ -667,7 +659,7 @@ Item {
                                     + " shown=" + page.pageGraph.provisionalOn
                                     + " open=" + page.recoverOpen
                                     + " listKeys=" + sidebarPane.autoRecover.keysHeld
-                                    + " graphKeys=" + acts.driver.graphPane.view.activeFocus
+                                    + " graphKeys=" + acts.graphPane.view.activeFocus
                                     + " notLoaded=" + acts.notLoaded })
             }
         }
@@ -692,7 +684,7 @@ Item {
         /// each is out from its ask to its settle (`RepoTab.writesOutIds`), so a `busyCount` of 0 between the two is
         /// not the end. Refused: the band stands as it was, with the write's error on the page.
         function restored() {
-            const tab = driver.repoTab
+            const tab = repoTab
             const brought = tab.restoreSeq !== recoverTimer.witnessed("restoresBefore")
             return {
                 "ready": !!tab.watchedAnswer() && !(brought && page.recoverFetches.length > 0)

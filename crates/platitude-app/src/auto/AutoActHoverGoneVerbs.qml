@@ -9,22 +9,8 @@ import platitude.ui.hover
 /// chip renamed (`list-reread`), the line-ending card over a warning that changed (`eol-change`), the worktree's rows
 /// read again under the hand (`wip-reread`), and a row's tip over rows that moved under a still hand (`tip-slide`). A
 /// run stops at the moment its argument names (verify-ui スキル「board は上から下へ、載せた順に読む」).
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
-
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var graphModel: driver.graphModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var wipPane: driver.wipPane
-    readonly property var diffPane: driver.diffPane
-    readonly property var detailsPane: driver.detailsPane
-    readonly property var detailsModel: driver.detailsModel
-    readonly property var refList: driver.refList
 
     function run(act, arg) {
         const cut = arg.indexOf(":")
@@ -181,7 +167,7 @@ Item {
                     if (!Awaited.all("list_reread_named", { "names": named }))
                         return
                     op.input("menu_closed", () => {
-                        driver.commitMenu.close()
+                        commitMenu.close()
                         // The names the list opens with are counted from what the chip had before the branch.
                         op.witness("namesBefore", graphModel.headLabels.length - 1)
                     })

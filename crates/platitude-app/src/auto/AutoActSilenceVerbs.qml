@@ -10,22 +10,9 @@ import platitude.ui
 /// opening's walks land, and every one behind the commit this verb makes, whose subject says `silent`, is held
 /// (`xtask::verify::git_shim`) — the order a repository whose storage stops answering in the middle of a walk leaves.
 /// `--preset dirty` has something staged to commit.
-// `Item` because `QtObject` has no default property to hold the sampler below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var worktree: driver.worktree
-    readonly property var graphModel: driver.graphModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var wipPane: driver.wipPane
-    readonly property var commitMenu: driver.commitMenu
-
-    /// Runs `act` if it is this family's, and says whether it was (`AutoActDriver` asks each family in turn).
     function run(act, arg) {
         if (act !== "walk-silent")
             return false

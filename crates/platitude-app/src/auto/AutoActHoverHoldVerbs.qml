@@ -10,23 +10,10 @@ import platitude.ui.input
 /// own rows (`peek-hold`), what stands behind a menu (`menu-block`), and the author row's cards one at a time
 /// (`author-swap`). A run stops at the moment its argument names and is photographed there, so the moments laid side
 /// by side on the board read as the behaviour (verify-ui スキル「board は上から下へ、載せた順に読む」).
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var worktree: driver.worktree
-    readonly property var graphModel: driver.graphModel
-    readonly property var branchesModel: driver.branchesModel
-    readonly property var tagsModel: driver.tagsModel
-    readonly property var sidebarPane: driver.sidebarPane
-    readonly property var navProbe: driver.navProbe
-    readonly property var wipPane: driver.wipPane
-    readonly property var detailsPane: driver.detailsPane
-    readonly property var diffPane: driver.diffPane
+    readonly property var commitFileMenu: driver.commitFileMenu
 
     function run(act, arg) {
         const cut = arg.indexOf(":")
@@ -147,7 +134,7 @@ Item {
                 // The hold lets go as the reader's Escape takes it: the menu closing by itself, the box dropped.
                 op.input("let_go", () => {
                     if (op.how === "menu")
-                        driver.refMenu.close()
+                        refMenu.close()
                     else
                         sidebarPane.stopEdit()
                 })
@@ -200,7 +187,7 @@ Item {
             if (owner === "eol" || owner === "eol-key")
                 return "path=" + (wipPane.eolCardOpen ? wipPane.eolHoverCard.path : "")
                        + (menuBlockTimer.stage === "back-item"
-                          ? " copied=" + driver.clipboard.lastCopied.replace(/^.*[\\/]/, "") : "")
+                          ? " copied=" + clipboard.lastCopied.replace(/^.*[\\/]/, "") : "")
             if (owner === "author" || owner === "author-files")
                 return "author=" + detailsPane.authorCards.authorCardOpen
                        + " mates=" + detailsPane.authorCards.matesCardOpen
@@ -284,10 +271,10 @@ Item {
         function menuItself() {
             const owner = menuBlockTimer.display
             if (owner === "eol" || owner === "eol-key")
-                return driver.fileMenu
+                return fileMenu
             if (owner === "author-files")
-                return driver.commitFileMenu.menu
-            return driver.commitMenu
+                return commitFileMenu.menu
+            return commitMenu
         }
         function askOther() {
             const owner = menuBlockTimer.display

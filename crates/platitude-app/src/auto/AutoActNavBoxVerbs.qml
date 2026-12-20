@@ -9,29 +9,9 @@ import platitude.ui.hover
 /// The name boxes: the left menu's — renaming a branch, a tag or a stash, replacing a remote branch, a new branch or
 /// tag on a row — and the graph row's (the ways out of its box), with what a rename's write brings back. The rows'
 /// tooltips and the lines they open are `AutoActNavOpenVerbs`'.
-// An `Item` only because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var` because naming its type would be a cycle: the driver is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var worktree: driver.worktree
-    readonly property var graphModel: driver.graphModel
-    readonly property var branchesModel: driver.branchesModel
-    readonly property var remotesModel: driver.remotesModel
-    readonly property var stashesModel: driver.stashesModel
-    readonly property var tagsModel: driver.tagsModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var sidebarPane: driver.sidebarPane
-    readonly property var navProbe: driver.navProbe
-    readonly property var refMenu: driver.refMenu
-    readonly property var writeBarrier: driver.barrierWrite
-
-    /// Runs `act` if it is this family's and says whether it was; `AutoActDriver` asks each family in turn, so a verb
-    /// belongs to one.
     function run(act, arg) {
         if (act === "nav-rename-far") {
             // A box on a row the list had scrolled away from: the list has to bring it back (デザイン規約 §左メニューの所作).

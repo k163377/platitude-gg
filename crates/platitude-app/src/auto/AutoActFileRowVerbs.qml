@@ -8,28 +8,11 @@ import platitude.ui.hover
 /// The file rows of the worktree: the menu a row opens, the whole-bucket moves, a row's own stage press ahead of git
 /// and what waits on it (`stageAheadTimer`), where the open diff lands as presses outrun git (`walkTimer`), and the
 /// reads an opening fires.
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    // The driver's own names, read once so the verbs can name them bare.
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var worktree: driver.worktree
-    readonly property var graphModel: driver.graphModel
-    readonly property var branchesModel: driver.branchesModel
-    readonly property var stashesModel: driver.stashesModel
-    readonly property var wipPane: driver.wipPane
-    readonly property var fileRowMenu: driver.fileRowMenu
-    readonly property var fileMenu: driver.fileMenu
     readonly property var fileDiscardItem: driver.fileDiscardItem
-    readonly property var diffPane: driver.diffPane
-    readonly property var detailsPane: driver.detailsPane
 
-    /// Runs `act` if it is one of this family's, and says whether it was.
     function run(act, arg) {
         if (act === "stage-all" || act === "unstage-all" || act === "resolve-all") {
             page.showWip()
@@ -204,7 +187,7 @@ Item {
                 return
             }
             if (act === "stage-refused") {
-                driver.barrierNotice.start()
+                noticeBarrier.start()
                 op.stop()
                 return
             }

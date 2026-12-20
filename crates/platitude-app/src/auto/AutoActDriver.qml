@@ -886,10 +886,8 @@ Item {
     // Which verbs write, defer their completion or are owed a status: three lists, read only from `prepareCompletion`.
     readonly property AutoActCompletion completion: AutoActCompletion { id: completion }
 
-    /// The verbs, grouped by what they act on. A family takes `driver` alone (`required property var driver`) and reads
-    /// the driver's names back under the same names (`readonly property var page: driver.page`). A barrier held here by
-    /// id is published under another name and read back under its own (`barrierWrite` → `writeBarrier`): an alias
-    /// cannot take the name of an id.
+    /// The verbs, grouped by what they act on (`AutoActPart`). A family's `run(act, arg)` runs `act` if it is one of the
+    /// family's, and says whether it was.
     AutoActWipVerbs { id: wipVerbs; driver: driver }
     AutoActEolVerbs { id: eolVerbs; driver: driver }
     AutoActFileRowVerbs { id: fileRowVerbs; driver: driver }

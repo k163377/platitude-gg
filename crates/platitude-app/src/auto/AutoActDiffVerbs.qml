@@ -13,20 +13,11 @@ import platitude.ui.words
 /// own its entry first — the open (`FileArg`, `DiffArgRefused`) and the first-hunk wait — as
 /// `AutoActSplitVerbs` and `AutoActColourVerbs` do; the reader's place and reach they share are the driver's (`readY`,
 /// `diffReach`).
-// An `Item` only because `QtObject` has no default property to hold the timers.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: typing it would be circular — `AutoActDriver` is the file that builds this one.
-    required property var driver
+    readonly property var headingBarrier: driver.barrierHeading
 
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var unstagedModel: driver.unstagedModel
-    readonly property var diffPane: driver.diffPane
-    readonly property var graphPane: driver.graphPane
-    readonly property var diffRowMenu: driver.diffRowMenu
-    readonly property var writeBarrier: driver.barrierWrite
     /// The verbs that open a file's preview and report what the pane shows. The pictures are `--preset pictures`'; a
     /// binary file's face needs a repository of its own passed with `--repo` (a bare `git init` will do).
     readonly property var previews: ["preview", "preview-unstaged", "preview-staged", "preview-close"]
@@ -35,7 +26,6 @@ Item {
     readonly property var samplerActs: ["diff-sweep", "diff-bar", "diff-blank", "keep-place", "code-send", "code-grow",
                                         "code-shrink", "code-swap", "line-run", "diff-follow", "line-back"]
 
-    /// Runs `act` if it is this family's and says whether it was; `AutoActDriver` asks each family in turn.
     function run(act, arg) {
         if (["stage-hunk", "stage-line", "discard-hunk", "discard-hunk-go", "diff-file", "conflict-sides", "line-tools",
              "hunk-tools", "keep-place", "diff-tick", "code-send", "line-back", "code-grow", "code-shrink", "code-swap",
@@ -156,7 +146,7 @@ Item {
     /// What reached the clipboard, read off `ClipboardHelper.lastCopied` (the clipboard cannot be read back).
     /// `holdsRemoved=` is the claim: false for the plain copy, true for the menu's second row.
     function copyLine(name) {
-        const text = driver.clipboard.lastCopied
+        const text = clipboard.lastCopied
         const removed = diffPane.diffModel.removedText()
         return name + " holdsRemoved=" + (removed !== "" && text.indexOf(removed) >= 0)
                + " lines=" + (text === "" ? 0 : text.split("\n").length)
@@ -199,7 +189,7 @@ Item {
             if (dragTo)
                 hand.followAt(dragTo)
             hand.releaseText()
-            return diffPane.copySelection() ? driver.clipboard.lastCopied : ""
+            return diffPane.copySelection() ? clipboard.lastCopied : ""
         }
         const word = doubled(into(12), null)
         const blank = doubled(Qt.point(Math.min(hand.width - 1, item.codeInk - diffPane.codeAt + 40), y), null)
@@ -430,7 +420,7 @@ Item {
                     diffPane.showLineTools(0, -1)
                 })
                 op.stop()
-                driver.barrierHeading.start()
+                headingBarrier.start()
                 return
             }
             if (acts.samplerActs.indexOf(act) >= 0) {
@@ -615,7 +605,7 @@ Item {
     function copyOfRow(row) {
         diffPane.diffModel.clearSelect()
         diffPane.diffModel.selectRow(0, row)
-        return diffPane.copySelection() ? driver.clipboard.lastCopied : ""
+        return diffPane.copySelection() ? clipboard.lastCopied : ""
     }
     /// One drag between two points of the hand; whether its copy is `want` (never for an empty `want`).
     function dragTakes(from, to, want) {
@@ -624,7 +614,7 @@ Item {
         hand.takeAt(from, Qt.LeftButton)
         hand.followAt(to)
         hand.releaseText()
-        return diffPane.copySelection() && driver.clipboard.lastCopied === want && want !== ""
+        return diffPane.copySelection() && clipboard.lastCopied === want && want !== ""
     }
     /// A drag from the head of the first reachable row into the blank beside the last, held against the rows between
     /// copied one by one — the multi-row join (removed lines left out) a single-row drag cannot test. Answers

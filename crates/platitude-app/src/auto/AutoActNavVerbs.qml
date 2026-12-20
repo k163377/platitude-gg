@@ -7,32 +7,13 @@ import platitude.ui
 /// The sidebar's own verbs: a row's click, double-click and second click, folding and peeking at a section (and the
 /// diff that folds the list), the current branch's stand-in, filtering, closing, the `+` that adds a remote, and the
 /// doors held under a replay. A worktree's card is `AutoActWorktreeVerbs`', the eyes `AutoActNavEyeVerbs`'.
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var worktree: driver.worktree
-    readonly property var graphModel: driver.graphModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var branchesModel: driver.branchesModel
-    readonly property var remotesModel: driver.remotesModel
-    readonly property var stashesModel: driver.stashesModel
-    readonly property var tagsModel: driver.tagsModel
-    readonly property var sidebarPane: driver.sidebarPane
-    readonly property var diffPane: driver.diffPane
-    readonly property var navProbe: driver.navProbe
-    readonly property var detailsPane: driver.detailsPane
     readonly property var remoteDialog: driver.remoteDialog
     readonly property var refSwitchItem: driver.refSwitchItem
-    readonly property var commitMenu: driver.commitMenu
     readonly property var dropCommitItem: driver.dropCommitItem
 
-    /// Runs `act` if it is this family's and says whether it was; `AutoActDriver` asks each family in turn.
     function run(act, arg) {
         if (act === "nav-dbl") {
             // A double-click in the left menu, entered where the row enters it. The argument is `<section>:<name>`.
@@ -127,7 +108,7 @@ Item {
             // between, and a list that went and came back reads the second as a first click (デザイン規約 §左メニューの所作).
             page.foldByHand(true)
             if (acts.argFold !== "")
-                driver.remotesModel.toggleFolder(acts.argFold)
+                remotesModel.toggleFolder(acts.argFold)
             reclickTimer.away = act === "nav-reclick-away"
             reclickTimer.order = reclickTimer.away
                 ? ["peeked", "first_click", "walked_off", "gone", "peeked_again", "second_click"]

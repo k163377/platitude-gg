@@ -9,25 +9,9 @@ import platitude.ui
 /// double-clicks that move beside it — to a branch, or to the worktree holding one) put in at a row of the card a chip
 /// unfolds into; and the name a row with no branch is given — asked in the bar over the graph by its double-click or
 /// by the commit menu's `Create branch here…`.
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    // The driver's own names, read once so the verbs can name them bare.
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var sidebarPane: driver.sidebarPane
-    readonly property var worktree: driver.worktree
-    readonly property var graphModel: driver.graphModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var detailsPane: driver.detailsPane
-    readonly property var refList: driver.refList
-    readonly property var rowCard: driver.rowCard
-
-    /// Runs `act` if it is one of this family's, and says whether it was.
     function run(act, arg) {
         if (act === "graph-reclick-lanes") {
             // The argument is the row the presses land on.
@@ -941,7 +925,7 @@ Item {
             // row's `triggered()` called from here does not — so it is told, and completion waits out its exit
             // (`AutoActDriver.menuGoing`).
             if (op.at("menu")) {
-                const menu = driver.commitRowMenu
+                const menu = commitRowMenu
                 if (!Awaited.all("commit_branch_menu", { "menu": menu !== null && menu.showing }))
                     return
                 op.input("pressed", () => {

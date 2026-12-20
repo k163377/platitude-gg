@@ -6,41 +6,14 @@ import platitude.ui
 
 /// Rewriting what is already committed: squash, reword, drop, cherry-pick, revert, merge, rebase and reset —
 /// and the menus that offer them. Built by `AutoActDriver`.
-// An `Item` only because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var` because naming its type would be a circle: the driver is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var worktree: driver.worktree
-    readonly property var graphModel: driver.graphModel
-    readonly property var branchesModel: driver.branchesModel
-    readonly property var tagsModel: driver.tagsModel
-    readonly property var stashesModel: driver.stashesModel
-    readonly property var remotesModel: driver.remotesModel
     readonly property var refRebaseItem: driver.refRebaseItem
     readonly property var refPullItem: driver.refPullItem
-    readonly property var refMenu: driver.refMenu
-    readonly property var refRowMenu: driver.refRowMenu
-    readonly property var graphPane: driver.graphPane
-    readonly property var detailsPane: driver.detailsPane
-    readonly property var wipPane: driver.wipPane
-    readonly property var fileRowMenu: driver.fileRowMenu
-    readonly property var fileMenu: driver.fileMenu
-    readonly property var commitMenuState: driver.commitMenuState
-    readonly property var commitMenu: driver.commitMenu
-    readonly property var stashMenu: driver.stashMenu
     readonly property var dropCommitItem: driver.dropCommitItem
-    readonly property var resetMenu: driver.resetMenu
-    readonly property var commitBranchCard: driver.commitBranchCard
-    readonly property var commitTagCard: driver.commitTagCard
     readonly property var hardResetItem: driver.hardResetItem
-    readonly property var writeBarrier: driver.barrierWrite
 
-    /// Runs `act` if it is one of this family's, and says whether it was (`AutoActDriver` asks each family in turn).
     function run(act, arg) {
         if (act === "squash" || act === "fold-first-commit") {
             // The fold, and the one refusal a window is still asked for (`report::fold_first_commit`); the other
@@ -54,7 +27,7 @@ Item {
             page.openRowMenu(foldOid)
             page.squashCommit(foldOid)
             if (act !== "squash")
-                driver.barrierNotice.start()
+                noticeBarrier.start()
         } else if (act === "reword" || act === "edit-message"
                    || act === "edit-message-leave" || act === "edit-message-refused"
                    || act === "edit-message-focus" || act === "edit-message-away") {
@@ -397,7 +370,7 @@ Item {
                 writeBarrier.start()
             // Nowhere to land: the refusal's bar is the shot.
             else
-                driver.barrierNotice.start()
+                noticeBarrier.start()
         }
     }
 
@@ -789,7 +762,7 @@ Item {
                     + " cont=" + wipPane.offersOpExit("--continue")
                     // A replay stops on no branch, and the main worktree's WORKTREES row is named by its folder
                     // (デザイン規約 §左メニューの所作); a pick or a revert stops on the branch.
-                    + " home=" + driver.navProbe.homeWorktreeName()
+                    + " home=" + navProbe.homeWorktreeName()
                     // Where carried work went: git's words are not raised over the stop, so only the count and the
                     // stash row say it (規約 §未コミット変更がある状態で履歴を書き換える).
                     + " stashes=" + stashesModel.total

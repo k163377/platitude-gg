@@ -12,35 +12,12 @@ import platitude.ui
 /// `base`, the branch that is not the one checked out; the forms that reach over there over `--preset others-behind`,
 /// on `feature/mine` (ahead of `origin/feature/mine`) and that reading's own row; a file row's menu over
 /// `--preset dirty`.
-// `Item` because `QtObject` has no default property to hold the sampler below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var worktree: driver.worktree
-    readonly property var graphModel: driver.graphModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var branchesModel: driver.branchesModel
-    readonly property var commitMenu: driver.commitMenu
-    readonly property var commitMenuState: driver.commitMenuState
-    readonly property var resetMenu: driver.resetMenu
     readonly property var hardResetItem: driver.hardResetItem
-    readonly property var refMenu: driver.refMenu
-    readonly property var refRowMenu: driver.refRowMenu
-    readonly property var remotesModel: driver.remotesModel
-    readonly property var refBranchCard: driver.refBranchCard
-    readonly property var refWorktreeCard: driver.refWorktreeCard
     readonly property var refGithubCard: driver.refGithubCard
-    readonly property var worktreesModel: driver.worktreesModel
-    readonly property var wipPane: driver.wipPane
-    readonly property var fileRowMenu: driver.fileRowMenu
-    readonly property var fileMenu: driver.fileMenu
 
-    /// Runs `act` if it is this family's, and says whether it was (`AutoActDriver` asks each family in turn).
     function run(act, arg) {
         if (act !== "menu-follow")
             return false

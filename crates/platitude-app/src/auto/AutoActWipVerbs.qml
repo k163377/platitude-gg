@@ -10,27 +10,14 @@ import platitude.ui.input
 /// commit button's face, stashing, the seat a stopped merge is finished from, the report bar a refused write brings
 /// down, the graph's uncommitted row, and another worktree's read in this window. The line-ending card is
 /// `AutoActEolVerbs`'. Built by `AutoActDriver` only when a verb was given.
-// An `Item` only because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`, because naming the driver's type would be a circle: it is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var worktree: driver.worktree
-    readonly property var graphModel: driver.graphModel
-    readonly property var detailsModel: driver.detailsModel
-    readonly property var branchesModel: driver.branchesModel
-    readonly property var unstagedModel: driver.unstagedModel
-    readonly property var stashesModel: driver.stashesModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var wipPane: driver.wipPane
     readonly property var gitCorner: driver.gitCorner
-    readonly property var diffPane: driver.diffPane
-    readonly property var commitMenuState: driver.commitMenuState
     readonly property var stashDeleteItem: driver.stashDeleteItem
+    readonly property var carriedMenu: driver.carriedMenu
+    readonly property var carriedOpenItem: driver.carriedOpenItem
+    readonly property var carriedApplyItem: driver.carriedApplyItem
 
     /// The commit's landing, read at every picture (`landed_on_head`, `verify::verbs::CLAIMS`): the tree emptied,
     /// the WIP face left and HEAD's row selected — HEAD as the write left it, not the row the report in hand named
@@ -77,7 +64,7 @@ Item {
         if (key === "")
             return false
         const file = GitFacts.fileOfKey(key)
-        const row = driver.carriedPane.filesWalk.rowFor(file.bucket, file.path)
+        const row = carriedPane.filesWalk.rowFor(file.bucket, file.path)
         if (row === null)
             return false
         row.press()
@@ -93,7 +80,6 @@ Item {
         page.amendToggled(true)
     }
 
-    /// Runs `act` if it is this family's and says whether it was; each verb belongs to one family (`AutoActDriver`).
     function run(act, arg) {
         if (act === "commit") {
             // A default message, as git refuses an empty one (amend needs none: empty there means `--no-edit`).
@@ -147,7 +133,7 @@ Item {
                               "name": named < 0 ? "main" : head.slice(named + 1),
                               "fact": cut < 0 ? "" : what.slice(cut + 1),
                               "files": at < 0 ? [] : ("" + arg).slice(at + 1).split(",") })
-            driver.barrierNotice.start()
+            noticeBarrier.start()
         } else if (act === "amend") {
             // `--preset marker`: HEAD is an `--allow-empty` marker commit, the one tree where a message-only amend has
             // to land with `--allow-empty` too.
@@ -395,14 +381,14 @@ Item {
             // Completed behind the status the commit's own answer asks for, the one the watch holds
             // (`AutoActDriver.owedStatusFrom`) — not the staging's, which answers first with a status that predates
             // the commit.
-            const barrier = driver.barrierWrite
+            const barrier = writeBarrier
             barrier.start()
             barrier.witness("landed", landed)
             barrier.witness("emptied", wipPane.subjectText === "" && wipPane.bodyText === "")
             barrier.witness("amend", page.amending)
-            driver.reportAtCompletion(() => "commit_answered landed=" + driver.barrierWrite.witnessed("landed")
-                                      + " empty=" + driver.barrierWrite.witnessed("emptied")
-                                      + " amend=" + driver.barrierWrite.witnessed("amend"))
+            driver.reportAtCompletion(() => "commit_answered landed=" + writeBarrier.witnessed("landed")
+                                      + " empty=" + writeBarrier.witnessed("emptied")
+                                      + " amend=" + writeBarrier.witnessed("amend"))
         }
     }
     // `commit` / `commit-refused` / `notice-over-diff`: the whole tree staged, then Commit pressed once it takes a
@@ -424,7 +410,7 @@ Item {
                 return
             }
             if (Harness.autoAct !== "commit")
-                driver.barrierNotice.start()
+                noticeBarrier.start()
             op.stop()
         }
     }
@@ -475,7 +461,7 @@ Item {
         property string path: ""
         onTriggered: {
             if (!Awaited.all("stale_part_ready", { "shown": page.diffShown,
-                                                   "loaded": !driver.diffPane.diffModel.loading }))
+                                                   "loaded": !diffPane.diffModel.loading }))
                 return
             const pressed = stalePartTimer.input("pressed", () => {
                 driver.pressWrite("stage-selection", () => {
@@ -488,7 +474,7 @@ Item {
             if (!pressed)
                 return
             stalePartTimer.stop()
-            driver.barrierNotice.start()
+            noticeBarrier.start()
         }
     }
     // Another worktree's uncommitted row read in this window, with every writing control down (`RepoPage.wipWritable`).
@@ -516,11 +502,11 @@ Item {
                    + " tally=" + counts.join(",")
                    + " lit=" + op.witnessed("lit")
                    + " litRows=" + op.witnessed("litRows")
-                   + " cut=" + driver.carriedPane.nameCut
-                   + " tip=" + driver.carriedPane.nameTipShown
+                   + " cut=" + carriedPane.nameCut
+                   + " tip=" + carriedPane.nameTipShown
                    + " stepped=" + op.witnessed("moved")
-                   + " stageFile=" + driver.diffPane.stageOffered
-                   + " pieces=" + driver.diffPane.piecesOffered
+                   + " stageFile=" + diffPane.stageOffered
+                   + " pieces=" + diffPane.piecesOffered
                    + " lines=" + op.witnessed("lines")
         }
         onTriggered: {
@@ -537,15 +523,15 @@ Item {
                 op.input("opened", () => acts.pressCarriedFile())
                 return
             }
-            if (!Awaited.all("carried_read_diff", { "diff": driver.diffPane.diffSettled() }))
+            if (!Awaited.all("carried_read_diff", { "diff": diffPane.diffSettled() }))
                 return
             // A cut name is whole only in its hover tip, which waits out `tipDelayMs`; a name that fits has none.
             if (op.at("opened"))
                 op.input("pointed", () => {
-                    driver.carriedPane.namePointedAt = true
+                    carriedPane.namePointedAt = true
                 })
             if (!Awaited.all("carried_read_tip", {
-                    "tip": !(driver.carriedPane.nameCut && !driver.carriedPane.nameTipShown) }))
+                    "tip": !(carriedPane.nameCut && !carriedPane.nameTipShown) }))
                 return
             if (op.at("walked")) {
                 // The run ends on the file the step asked for — a pane still reading it photographs empty, and its
@@ -562,15 +548,15 @@ Item {
             }
             op.input("walked", () => {
                 // Read before the step below, which opens another file.
-                op.witness("lines", driver.diffPane.view.count)
+                op.witness("lines", diffPane.view.count)
                 // `lit=` is only the first lit row (as `file_step` reads it), so a list lighting every row still
                 // passes it; `litRows=` counts them (`FileRowWalk.litRows`).
-                op.witness("lit", driver.carriedPane.filesWalk.litPath() === page.diffPath)
-                op.witness("litRows", driver.carriedPane.filesWalk.litRows())
+                op.witness("lit", carriedPane.filesWalk.litPath() === page.diffPath)
+                op.witness("litRows", carriedPane.filesWalk.litRows())
                 // One arrow step through the pane's own walk. Rows are found by the side their bytes are on even in
                 // this one list — handed the run's name for the bucket, the walk starts from nowhere and stays put.
                 op.witness("leftPath", page.diffPath)
-                op.witness("moved", driver.carriedPane.filesWalk.stepFile(1, false))
+                op.witness("moved", carriedPane.filesWalk.stepFile(1, false))
             })
         }
     }
@@ -583,7 +569,7 @@ Item {
         /// The first folder row's path, empty where every path is at the root. This model folds by `<run>:<path>`, so
         /// a row handed the fold key as its path says `whole:src` (`FileRowDelegate.foldKey`).
         function folderPath() {
-            const view = driver.carriedPane.view
+            const view = carriedPane.view
             for (let i = 0; i < view.count; i++) {
                 const row = view.itemAtIndex(i)
                 if (row && row.isFolder === true)
@@ -595,7 +581,7 @@ Item {
         function line() {
             return "carried_stand worktree=" + page.wipUnstaged.carriedName
                    + " files=" + page.wipUnstaged.total
-                   + " litRows=" + driver.carriedPane.filesWalk.litRows()
+                   + " litRows=" + carriedPane.filesWalk.litRows()
                    + " reading=" + page.diffShown
                    + " corner=" + gitCorner.visible
                    + " folderPath=" + carriedStandTimer.folderPath()
@@ -615,7 +601,7 @@ Item {
             carriedStandTimer.complete({
                 "name": "carried_stand_rows",
                 "when": () => ({
-                    "rows": driver.carriedPane.view.count > 0 && Awaited.built(driver.carriedPane.view),
+                    "rows": carriedPane.view.count > 0 && Awaited.built(carriedPane.view),
                     "corner": gitCorner.width > 0 }),
                 "report": () => carriedStandTimer.line() })
         }
@@ -630,7 +616,7 @@ Item {
         order: ["asked", "opened", "picked"]
         function line() {
             // Back to the spelling the page holds: the row copies the platform's.
-            const copied = driver.diffRowMenu.copyCard.copied("absolute").replace(/\\/g, "/")
+            const copied = diffRowMenu.copyCard.copied("absolute").replace(/\\/g, "/")
             return "carried_path_card worktree=" + page.carriedName
                    + " theirs=" + (copied === page.carriedPath + "/" + page.diffPath)
         }
@@ -655,11 +641,11 @@ Item {
             if (op.at("opened"))
                 op.input("picked", () => {
                     diffPane.askCodeMenu(0, diffPane.view.count - 1, 0)
-                    driver.diffRowMenu.menu.openSub(driver.diffRowMenu.copyCard)
+                    diffRowMenu.menu.openSub(diffRowMenu.copyCard)
                 })
             op.complete({
-                "when": () => ({ "menu": driver.diffRowMenu.showing, "card": driver.diffRowMenu.copyCard.opened }),
-                "report": () => [op.line()].concat(driver.pathCardLines(driver.diffRowMenu.copyCard)) })
+                "when": () => ({ "menu": diffRowMenu.showing, "card": diffRowMenu.copyCard.opened }),
+                "report": () => [op.line()].concat(driver.pathCardLines(diffRowMenu.copyCard)) })
         }
     }
     // The worktree being read taken away outside: removed, or — `:orphan` — put on a branch with no commits, its folder
@@ -685,7 +671,7 @@ Item {
         /// The listing read again with no commit for that worktree, and the row it had let go of.
         function gone() {
             return page.carriedPath === ""
-                   && driver.worktreesModel.headOfWorktree(carriedGoneTimer.witnessed("at")) === ""
+                   && worktreesModel.headOfWorktree(carriedGoneTimer.witnessed("at")) === ""
         }
         onTriggered: {
             const op = carriedGoneTimer
@@ -845,15 +831,15 @@ Item {
                     "name": "carried_menu_followed",
                     "when": () => ({ "followed": op.followed(), "page": PageSettled.settled(page) }),
                     "report": () => "carried_menu_follow form=" + op.change
-                                    + " open=" + driver.carriedMenu.visible
+                                    + " open=" + carriedMenu.visible
                                     + " was=" + op.witnessed("was")
-                                    + " held=" + driver.carriedApplyItem.blocked })
+                                    + " held=" + carriedApplyItem.blocked })
                 return
             }
             if (!op.at("pressed")) {
                 // Asked again every beat until it stands: the row can arrive, or be rebuilt, after the first ask.
                 if (op.at("start") && !op.input("up", () => {
-                        if (!driver.carriedMenu.visible) {
+                        if (!carriedMenu.visible) {
                             const item = driver.carriedItem(acts.worktreeAsked)
                             // Through the menu key's door (`GraphRowWalk.menuFromKeys`), which stands the menu at the
                             // row: a run has no pointer, and `popup()` would put it in the window's corner.
@@ -861,15 +847,15 @@ Item {
                                 KeyMenu.ask(item.mapToItem(null, Qt.point(0, Theme.graphRowHeight)),
                                             () => item.askMenu())
                         }
-                        return driver.carriedMenu.visible
+                        return carriedMenu.visible
                     }))
                     return
-                if (!Awaited.all("carried_menu_up", { "row": driver.carriedMenu.visible,
-                                                      "menu": driver.carriedMenu.opened }))
+                if (!Awaited.all("carried_menu_up", { "row": carriedMenu.visible,
+                                                      "menu": carriedMenu.opened }))
                     return
                 if (op.change !== "") {
                     op.input("changed", () => {
-                        op.witness("was", driver.carriedApplyItem.blocked)
+                        op.witness("was", carriedApplyItem.blocked)
                         const args = op.change === "cleaned" ? ["clean", "-fdq"] : ["merge", "--abort"]
                         return Harness.runGit(commitMenuState.menu.carriedPath, args.join("\n")).startsWith("0 ")
                     })
@@ -881,23 +867,23 @@ Item {
                     op.complete({
                         "name": "carried_menu_pane",
                         "when": () => ({ "page": PageSettled.settled(page) }),
-                        "report": () => "carried_menu open=" + driver.carriedOpenItem.visible
-                                        + " apply=" + driver.carriedApplyItem.visible
-                                        + " held=" + driver.carriedApplyItem.blocked
-                                        + " name=" + driver.carriedOpenItem.codeName
-                                        + " says=" + driver.carriedApplyItem.blockedWhy })
+                        "report": () => "carried_menu open=" + carriedOpenItem.visible
+                                        + " apply=" + carriedApplyItem.visible
+                                        + " held=" + carriedApplyItem.blocked
+                                        + " name=" + carriedOpenItem.codeName
+                                        + " says=" + carriedApplyItem.blockedWhy })
                     return
                 }
                 if (op.at("up") && !op.input("armed", () => driver.beginWrite(Harness.autoAct)))
                     return
                 // Pressed only where a hand could: the row there and not greyed (`AppMenuItem.blocked`).
                 const pressed = op.input("pressed", () => {
-                    const row = driver.carriedApplyItem
+                    const row = carriedApplyItem
                     return driver.inputWent(row.visible && !row.blocked && (row.triggered(), true))
                 })
                 if (pressed && Harness.autoAct === "carried-apply-refused") {
                     op.stop()
-                    driver.barrierNotice.start()
+                    noticeBarrier.start()
                 }
                 return
             }

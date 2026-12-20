@@ -6,22 +6,13 @@ import platitude
 /// The command log (`CommandsPane`, デザイン規約 §git が言ったことを読む場所): the log filled, the refusal that raises it
 /// and the ways it goes down again — `commands-clear`'s press is the window's (`WindowAutoActDriver`) —, and the text
 /// picked out of it.
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    // The driver's own names, read once so the verbs can name them bare.
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var wipPane: driver.wipPane
     // The command log's ground under its last row (`_PGG_AUTO_ACT=commands-sweep`), read off the panel while it is up.
     readonly property bool commandsHasGround: page.commandsPane !== null && page.commandsPane.hasGround
     readonly property real commandsGroundTop: page.commandsPane !== null ? page.commandsPane.groundTop : 0
 
-    /// Runs `act` if it is one of this family's, and says whether it was.
     function run(act, arg) {
         if (act === "commands" || act === "commands-select" || act === "commands-copy"
                    || act === "commands-sweep" || act === "commands-word") {
@@ -37,7 +28,7 @@ Item {
             if (act === "commands-fail-shut" && arg === "fold")
                 page.foldByHand(true)
             const nowhere = page.refFacts.leadOf("branch", "pgg-no-such-branch", "")
-            repoTab.checkout(GitFacts.switchMove(nowhere, driver.worktree.standing).checkout, false)
+            repoTab.checkout(GitFacts.switchMove(nowhere, worktree.standing).checkout, false)
             if (act === "commands-fail-shut")
                 commandsShutTimer.start()
             else if (act === "commands-escape")
@@ -267,7 +258,7 @@ Item {
                 "when": () => ({}),
                 "report": () => {
                     const rows = op.witnessed("rows")
-                    const text = driver.clipboard.lastCopied
+                    const text = clipboard.lastCopied
                     const lines = text === "" ? [] : text.split("\n")
                     const said = lines.filter(line => !line.startsWith("\t")).length
                     return "commands_copy perRow=" + (rows > 0 && said === rows)

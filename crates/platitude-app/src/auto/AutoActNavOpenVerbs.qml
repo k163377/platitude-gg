@@ -6,26 +6,9 @@ import platitude.ui.hover
 
 /// The left menu's rows answering a hand: the tooltip a row puts out, the lines a row opens under itself, and
 /// where those lines lead.
-// An `Item` only because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var` because naming its type would be a cycle: the driver is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var graphModel: driver.graphModel
-    readonly property var branchesModel: driver.branchesModel
-    readonly property var tagsModel: driver.tagsModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var sidebarPane: driver.sidebarPane
-    readonly property var navProbe: driver.navProbe
-    readonly property var refMenu: driver.refMenu
-    readonly property var refTagCard: driver.refTagCard
-
-    /// Runs `act` if it is this family's and says whether it was; `AutoActDriver` asks each family in turn, so a verb
-    /// belongs to one.
     function run(act, arg) {
         if (act === "nav-tip" || act === "nav-open") {
             // `<section>:<row>`, or `head` for the current branch's sticky stand-in (`navTipTimer`).

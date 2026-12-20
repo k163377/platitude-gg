@@ -8,20 +8,8 @@ import platitude.ui
 /// is photographed there, so the moments laid side by side on the board read as the behaviour (verify-ui スキル
 /// 「board は上から下へ、載せた順に読む」). The menu's blocker that latches the card (`card-latch`), and the commit
 /// that rewrites the row under it (`card-rewrite`). The hand is the pane's, as it hears it (`HandWatch.stir`).
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
-
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var graphModel: driver.graphModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var wipPane: driver.wipPane
-    readonly property var commitMenu: driver.commitMenu
-    readonly property var rowCard: driver.rowCard
-    readonly property var rowHost: driver.rowHost
 
     function run(act, arg) {
         if (act === "card-latch") {

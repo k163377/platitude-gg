@@ -22,27 +22,15 @@ import platitude.ui
 /// switched off everywhere fail the run (`witness=as-platform`; Qt's state in the run is `mnemonics=`). The rows say
 /// the branch HEAD is on (`merge into r&d`), so the target is another row (`d:nav:branch:main --preset ampnames`); the
 /// picture shows the name drawn whole beside the witness's card.
-// `Item` because `QtObject` has no default property to hold the timer below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: naming its type would be a circle — the driver is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var graphModel: driver.graphModel
-    readonly property var worktree: driver.worktree
-    readonly property var unstagedModel: driver.unstagedModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var wipPane: driver.wipPane
-    readonly property var diffPane: driver.diffPane
-    readonly property var navProbe: driver.navProbe
     /// The surfaces the press knows (`press`).
     readonly property var surfaces: ["graph", "files", "diff", "nav"]
 
-    /// Runs `act` if it is this family's, and says whether it was. `key-menu <surface>`: `graph` (the row under
-    /// HEAD's), `graph:request` / `graph:pointer` (Qt's request instead of the key), `files:<path>` (an unstaged file's
-    /// row), `diff:<path>` (a drag over that file's unstaged diff), `nav:<kind>:<name>` (a row of the left menu).
+    /// `key-menu <surface>`: `graph` (the row under HEAD's), `graph:request` / `graph:pointer` (Qt's request instead of
+    /// the key), `files:<path>` (an unstaged file's row), `diff:<path>` (a drag over that file's unstaged diff),
+    /// `nav:<kind>:<name>` (a row of the left menu).
     function run(act, arg) {
         if (act === "amp-key") {
             const target = arg.substring(arg.indexOf(":") + 1)
@@ -189,21 +177,21 @@ Item {
         let foot = null
         if (surface === "graph") {
             const view = acts.graphPane.view
-            menu = acts.driver.commitMenu
+            menu = acts.commitMenu
             const item = view.itemAtIndex(view.currentIndex)
             foot = item ? item.mapToItem(null, Qt.point(0, Theme.graphRowHeight)) : null
         } else if (surface === "files") {
-            menu = acts.driver.fileMenu
+            menu = acts.fileMenu
             const row = acts.wipPane.rowIn("unstaged", rest)
             foot = row ? row.mapToItem(null, Qt.point(0, Theme.rowHeight)) : null
         } else if (surface === "diff") {
-            menu = acts.driver.diffRowMenu.menu
+            menu = acts.diffRowMenu.menu
             // The drag ended on its last row, past the line's end: the foot of that row, wherever along it.
             const item = acts.diffPane.view.itemAtIndex(keyMenuTimer.witnessed("lastRow"))
             foot = item ? item.mapToItem(null, Qt.point(0, item.height)) : null
         } else if (surface === "nav") {
             const list = acts.navList(rest)
-            menu = acts.driver.refMenu
+            menu = acts.refMenu
             const item = list.itemAtIndex(acts.navIndex(rest))
             foot = item ? item.mapToItem(null, Qt.point(0, item.lineHeight)) : null
         }
@@ -259,10 +247,10 @@ Item {
     // ---- a name's `&` in its open menu --------------------------------------------------------------------------
     /// The menu the key raises on `surface` (`menuLine`).
     function menuOn(surface) {
-        return surface === "graph" ? acts.driver.commitMenu
-             : surface === "files" ? acts.driver.fileMenu
-             : surface === "diff" ? acts.driver.diffRowMenu.menu
-             : surface === "nav" ? acts.driver.refMenu : null
+        return surface === "graph" ? acts.commitMenu
+             : surface === "files" ? acts.fileMenu
+             : surface === "diff" ? acts.diffRowMenu.menu
+             : surface === "nav" ? acts.refMenu : null
     }
     /// Whether a row of the menu on show says `&` and then `letter` — a name's, since none of the app's words marks
     /// a key.

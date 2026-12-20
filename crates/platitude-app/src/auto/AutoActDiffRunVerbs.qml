@@ -7,18 +7,9 @@ import platitude.ui
 /// The diff pane's presses run one after another until the file's side is empty: where the pane lands on the press
 /// that empties it (`RepoPage.landAhead`). Each verb here opens its own file and owns its waits, so none is started
 /// from `AutoActDiffVerbs.stageRowTimer`.
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: runs
 
-    /// `var`: naming its type would be a cycle — the driver is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var unstagedModel: driver.unstagedModel
-    readonly property var diffPane: driver.diffPane
-
-    /// Runs `act` if it is this family's and says whether it was; `AutoActDriver` asks each family in turn.
     function run(act, arg) {
         if (act !== "hunk-run")
             return false

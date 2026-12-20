@@ -24,21 +24,13 @@ import platitude.ui
 /// the count's field stands past the wash's right edge, in pixels — about what parts the count's two words (デザイン
 /// 規約 §diff の省略を開く); `level=` how far the count's baseline stands from `Discard hunk`'s, to a whole pixel;
 /// `copied=` what a selection of the whole count takes, put down again before the picture (`LineTally`).
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: naming its type would be a cycle — the driver is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var unstagedModel: driver.unstagedModel
-    readonly property var diffPane: driver.diffPane
     /// The way the run's verb opens (`up` of `gap-up`), empty for every other verb.
     readonly property string way: Harness.autoAct === "gap-up" || Harness.autoAct === "gap-hover" ? "up"
                                   : Harness.autoAct === "gap-down" ? "down" : ""
 
-    /// Runs `act` if it is one of this family's, and says whether it was.
     function run(act, arg) {
         if (act !== "gap-up" && act !== "gap-down" && act !== "gap-hover")
             return false

@@ -10,18 +10,9 @@ import platitude.ui
 /// are run on `--preset manyhunks`' `notes.txt` (`reworded` on each of its 20 added lines). All ten defer their
 /// completion (`AutoActCompletion.defersCompletion`): left to the page, `page=settled` completes the run before the
 /// line its must_say reads is said.
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: naming its type would be a cycle — the driver is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var unstagedModel: driver.unstagedModel
-    readonly property var diffPane: driver.diffPane
-
-    /// Runs `act` if it is one of this family's, and says whether it was.
     function run(act, arg) {
         if (["diff-find", "diff-find-step", "diff-find-lines", "diff-find-options", "diff-find-split",
              "diff-find-drop", "diff-find-keep", "diff-find-close", "diff-find-seed", "diff-find-long"]

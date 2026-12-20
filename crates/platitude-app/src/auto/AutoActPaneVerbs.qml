@@ -7,19 +7,8 @@ import platitude.ui.input
 
 /// The furniture around the panes: the bar between columns, the lane bar, the head pin, the tail footer, and the
 /// box a name is typed into.
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
-
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var worktree: driver.worktree
-    readonly property var graphModel: driver.graphModel
-    readonly property var detailsModel: driver.detailsModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var detailsPane: driver.detailsPane
 
     /// The name verbs' argument, `<行>[:<…>]`: the row the box opens on, and what follows the `:` ("" for none).
     function nameRow() {
@@ -33,7 +22,6 @@ Item {
         return cut < 0 ? "" : arg.substring(cut + 1)
     }
 
-    /// Runs `act` if it is this family's and says whether it was; `AutoActDriver` asks each family in turn.
     function run(act, arg) {
         if (act === "name-box") {
             // The argument is `<行>[:<列幅>]`: the chip column dragged to that width (`0` = its floor, since the
@@ -400,7 +388,7 @@ Item {
         /// The boundary's measure as laid out: the pane's width, the log's height, or the graph column's width.
         function measure() {
             const place = dividerDoubleTimer.place
-            return Math.round(place === "sidebar" ? driver.sidebarPane.width
+            return Math.round(place === "sidebar" ? sidebarPane.width
                               : place === "details" ? page.stateDetailsWidth
                               : place === "log" ? (page.commandsPane !== null ? page.commandsPane.height : 0)
                               : place === "label" ? graphPane.labelW : graphPane.graphColW)
@@ -500,7 +488,7 @@ Item {
                 return Math.round(Math.max(columns.graphColWMin,
                     Math.min((Metrics.laneInset + Metrics.graphDefaultLanes * Metrics.laneW + Theme.spaceSm) * share,
                              columns.graphFullW, graphPane.width - graphPane.labelW - Metrics.messageMinW)))
-            const floor = op.place === "sidebar" ? driver.sidebarPane.minOpenWidth
+            const floor = op.place === "sidebar" ? sidebarPane.minOpenWidth
                                                  : page.boundaryFloor(op.place === "log")
             return Math.max(floor, Math.round(op.defaultOf() * share))
         }
@@ -767,8 +755,8 @@ Item {
                 return strip.clickAt(Qt.point(1, item.mapToItem(strip, Qt.point(0, item.height / 2)).y))
             }
             if (nodeRevealTimer.via === "right" || nodeRevealTimer.via === "menukey") {
-                if (acts.driver.commitMenu.visible)
-                    acts.driver.commitMenu.dismiss()
+                if (acts.commitMenu.visible)
+                    acts.commitMenu.dismiss()
                 if (nodeRevealTimer.via === "right") {
                     item.askMenu()
                     return true

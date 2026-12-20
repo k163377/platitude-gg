@@ -6,20 +6,9 @@ import platitude.ui.hover
 
 /// The pictures given to commit authors (the avatar store): the face on the commit's details with its badge, and the
 /// settings screen's `AVATARS` chapter, where the window finishes the run (`WindowSettingsActs`).
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    // The driver's own names, read once so the verbs can name them bare.
-    readonly property var page: driver.page
-    readonly property var graphModel: driver.graphModel
-    readonly property var detailsModel: driver.detailsModel
-    readonly property var detailsPane: driver.detailsPane
-
-    /// Runs `act` if it is one of this family's, and says whether it was.
     function run(act, arg) {
         if (act === "avatar-rest" || act === "avatar-hover"
                    || act === "avatar-assign" || act === "avatar-badge"

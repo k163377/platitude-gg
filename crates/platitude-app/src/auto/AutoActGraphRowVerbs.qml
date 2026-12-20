@@ -6,26 +6,10 @@ import platitude.ui
 
 /// The graph's rows: the card a row puts out, the chips' own list, and the parts a row is made of. The gesture that
 /// names one has a family of its own (`AutoActGraphReclickVerbs`).
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var worktree: driver.worktree
-    readonly property var graphModel: driver.graphModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var detailsModel: driver.detailsModel
-    readonly property var commitMenu: driver.commitMenu
-    readonly property var commitBranchCard: driver.commitBranchCard
-    readonly property var commitTagCard: driver.commitTagCard
-    readonly property var refList: driver.refList
-    readonly property var rowCard: driver.rowCard
-    readonly property var rowHost: driver.rowHost
-    readonly property var detailsPane: driver.detailsPane
-
+    readonly property var commitWorktreeCard: driver.commitWorktreeCard
 
     /// Whether the card a chip unfolds into covers `front` (the chip's front card), read off both boxes in the scene —
     /// not off the numbers the card was sized by, which a check would only agree with. Each side is how far the chip
@@ -61,7 +45,6 @@ Item {
         return row
     }
 
-    /// Runs `act` if it is one of this family's, and says whether it was.
     function run(act, arg) {
         if (act === "row-part") {
             // Hover cannot be injected, so this writes what a real pointer writes (`GraphRowDelegate.pointerRowX`) and
@@ -370,7 +353,7 @@ Item {
             op.complete({ "name": "list_menu_raised", "when": () => ({}),
                           "report": () => "list_menu list=" + refList.opened
                                           + " menu=" + commitMenu.opened
-                                          + " worktree=" + (driver.commitWorktreeCard.path !== "")
+                                          + " worktree=" + (commitWorktreeCard.path !== "")
                                           + " branch=" + commitBranchCard.applies
                                           + " tag=" + commitTagCard.applies
                                           + " rows=" + commitMenu.offeredRows })

@@ -579,6 +579,7 @@ fn embed_harness_qml() {
     qrc::embed!("auto/AutoActNavOpenVerbs.qml");
     qrc::embed!("auto/AutoActNavVerbs.qml");
     qrc::embed!("auto/AutoActPaneVerbs.qml");
+    qrc::embed!("auto/AutoActPart.qml");
     qrc::embed!("auto/AutoActPlanVerbs.qml");
     qrc::embed!("auto/AutoActPublishVerbs.qml");
     qrc::embed!("auto/AutoActRecoverVerbs.qml");

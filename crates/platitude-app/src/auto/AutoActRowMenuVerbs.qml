@@ -6,23 +6,9 @@ import platitude.ui
 
 /// A graph row's menu standing with what hovers over the rows: the row's card asked under the menu, and the chip's
 /// stacked list behind, under or around it. The list's own rows and their menu are `AutoActGraphRowVerbs`'.
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var worktree: driver.worktree
-    readonly property var graphModel: driver.graphModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var commitMenu: driver.commitMenu
-    readonly property var refList: driver.refList
-    readonly property var rowCard: driver.rowCard
-    readonly property var rowHost: driver.rowHost
-
-    /// Runs `act` if it is one of this family's, and says whether it was.
     function run(act, arg) {
         if (act === "menu-hover") {
             // Same row and default as `commit-menu`; the row under the menu is then asked for its card.

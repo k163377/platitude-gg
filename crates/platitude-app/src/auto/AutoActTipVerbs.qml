@@ -8,24 +8,9 @@ import platitude.ui.hover
 
 /// The cards and tooltips put out under a pointer — signature, stash, path, author, co-authors. Hover cannot be
 /// injected, so each verb names its target. Built by `AutoActDriver` only when a verb was given.
-// An `Item` only because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`, because naming the driver's type would be a circle: it is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var worktree: driver.worktree
-    readonly property var graphModel: driver.graphModel
-    readonly property var detailsModel: driver.detailsModel
-    readonly property var unstagedModel: driver.unstagedModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var detailsPane: driver.detailsPane
-    readonly property var wipPane: driver.wipPane
-    readonly property var carriedPane: driver.carriedPane
-
-    /// Runs `act` if it is this family's and says whether it was; each verb belongs to one family (`AutoActDriver`).
     function run(act, arg) {
         if (act === "signature") {
             page.activateRow(graphModel.oidAt(Number(arg)), Number(arg))

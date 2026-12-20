@@ -9,27 +9,15 @@ import platitude.ui.face
 
 /// The commit-details pane: picking text out of it, the grip that grows its description, how it fits the room it
 /// is given, and the corner that steps aside for it.
-// An `Item` only because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var` because naming its type would be a circle: the driver is the file that builds this one.
-    required property var driver
-
-    // The driver's own names, read once so the verbs can name them bare.
-    readonly property var page: driver.page
-    readonly property var graphModel: driver.graphModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var detailsPane: driver.detailsPane
-    readonly property var wipPane: driver.wipPane
     readonly property var gitCorner: driver.gitCorner
 
-    /// Runs `act` if it is one of this family's, and says whether it was. Each verb is named by one family
-    /// (`AutoActDriver` asks them in turn).
     function run(act, arg) {
         if (act === "details-failure") {
             driver.deferCompletion()
-            driver.detailsModel.request("ffffffffffffffffffffffffffffffffffffffff")
+            detailsModel.request("ffffffffffffffffffffffffffffffffffffffff")
             detailsFailure.start()
         } else if (act === "details-select" || act === "details-select-away") {
             // `<value>[:<row>]` (row 0 by default); `-away` takes `<first>+<then>`.
@@ -46,7 +34,7 @@ Item {
             // `empty` (and none) / `typed` / `selected` in the commit box, `readonly` on the summary of the commit
             // under HEAD.
             fieldMenuTimer.boxState = arg === "" ? "empty" : arg
-            const olderRow = graphModel.rowOf(driver.worktree.headOid) + 1
+            const olderRow = graphModel.rowOf(worktree.headOid) + 1
             if (arg === "readonly")
                 page.activateRow(graphModel.oidAt(olderRow), olderRow)
             else
@@ -171,7 +159,7 @@ Item {
         name: "details_failure"
         onTriggered: detailsFailure.complete({
             "name": "details_failure_ready",
-            "when": () => ({ "ready": !driver.detailsModel.loading, "told": page.noticeCard.settled }),
+            "when": () => ({ "ready": !detailsModel.loading, "told": page.noticeCard.settled }),
             "report": () => "details_failure loading=false said=" + page.noticeCard.label })
     }
     /// The pane's values are fields the reader drags over (規約 §右のペインの字は掴める). A drag cannot be injected, so
@@ -239,7 +227,7 @@ Item {
         function ask() {
             const box = fieldMenuTimer.box()
             // Something for Paste to offer: a run's clipboard starts empty.
-            driver.clipboard.copy("pasted words")
+            clipboard.copy("pasted words")
             if (fieldMenuTimer.boxState === "typed") {
                 wipPane.setMessage("", "")
                 // Undoable, as typing is: `text` set outright leaves nothing to undo.
@@ -386,13 +374,13 @@ Item {
             if (!op.still("details_hand_geom", row.valueGeom("hash")))
                 return
             op.input("dragged", () => {
-                const before = driver.clipboard.lastCopied
+                const before = clipboard.lastCopied
                 row.dragHash()
                 const shown = row.shownValue("hash")
                 // `quiet=` is the half `held=` does not give: a plate that copied on every press would leave the same
                 // selection standing.
                 op.witness("held", shown !== "" && row.selectedValue("hash") === shown)
-                op.witness("quiet", driver.clipboard.lastCopied === before)
+                op.witness("quiet", clipboard.lastCopied === before)
             })
             op.input("tapped", () => {
                 row.tapHash()
@@ -404,14 +392,14 @@ Item {
                     const want = plate.fullShown
                     // Read off the pad the copy goes through (`ClipboardHelper.lastCopied`); the clipboard will not
                     // say.
-                    const acted = want !== "" && driver.clipboard.lastCopied === want
+                    const acted = want !== "" && clipboard.lastCopied === want
                     // And the drag's selection has let go: a kept wash reads as still dragged.
                     const letGo = plate.selectedValue("hash") === ""
                     // `hand=`: the run enters functions directly, so a hand taken out, disabled or shrunk would
                     // answer every one of them and never see a press.
                     return "details_hand acted=" + acted + " held=" + op.witnessed("held")
                            + " quiet=" + op.witnessed("quiet") + " let=" + letGo
-                           + " hand=" + plate.hashHandStands() + " text=" + driver.clipboard.lastCopied
+                           + " hand=" + plate.hashHandStands() + " text=" + clipboard.lastCopied
                 } })
         }
     }
@@ -529,7 +517,7 @@ Item {
                    + " crowd=" + crowd + " fits=" + (detailsPane.contentOverflow < 1)
                    + " date=" + row.dateSaid
                    + " of=" + want.length + " drawn=" + drawn + " more=" + more
-                   + " git=" + driver.detailsModel.parentHexes.length
+                   + " git=" + detailsModel.parentHexes.length
                    + " digits=" + plate.parentDigits
                    + " pane=" + Math.round(detailsPane.width) + " room=" + Math.round(row.parentRoom)
                    + " line=" + Math.round(plate.parentLineWidth)
@@ -541,7 +529,7 @@ Item {
             return {
                 "card": driver.cardSettled,
                 "sized": detailsPane.width > 0,
-                "first": (want.length > 0 ? want[0] : "") === driver.detailsModel.parentHex }
+                "first": (want.length > 0 ? want[0] : "") === detailsModel.parentHex }
         }
         onTriggered: {
             const row = detailsPane.valueRow

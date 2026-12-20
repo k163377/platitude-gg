@@ -6,20 +6,8 @@ import platitude.ui.words
 
 /// Several commits held at once (デザイン規約 §複数のコミットを選ぶ): the presses on the graph that build the choice,
 /// and what goes on from the list it puts up in the right pane.
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
-
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var worktree: driver.worktree
-    readonly property var graphPane: driver.graphPane
-    readonly property var detailsModel: driver.detailsModel
-    readonly property var rowCard: driver.rowCard
-    readonly property var detailsPane: driver.detailsPane
-    readonly property var diffPane: driver.diffPane
 
     /// `graph-choose`'s rows, `:`-separated; `fallback` when fewer than two are named.
     function rowsArg(arg, fallback) {
@@ -36,7 +24,6 @@ Item {
         chooseTimer.start()
     }
 
-    /// Runs `act` if it is one of this family's, and says whether it was.
     function run(act, arg) {
         if (act === "graph-choose-dbl") {
             // Toggling a row out of the choice and back in, quickly, arrives as a double-click, modifier and all

@@ -4,19 +4,9 @@ import QtQuick
 
 /// The find bar over the graph (`FindBar`, デザイン規約 §コミットを探す): what a query matches and how it steps round, the
 /// note under the card, the rows drawn under a search as the list scrolls, and how the card goes.
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    // The driver's own names, read once so the verbs can name them bare.
-    readonly property var page: driver.page
-    readonly property var graphModel: driver.graphModel
-    readonly property var graphPane: driver.graphPane
-
-    /// Runs `act` if it is one of this family's, and says whether it was.
     function run(act, arg) {
         if (act === "find" || act === "find-next" || act === "find-prev") {
             // The key cannot be pressed from here; assigning the text runs the same search a keystroke runs.

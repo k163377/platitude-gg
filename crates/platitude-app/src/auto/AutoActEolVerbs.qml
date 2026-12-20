@@ -9,19 +9,9 @@ import platitude.ui.hover
 /// file and the card it opens under a hand — what the button carries over a warned index (`eol-commit`), a row's card
 /// (`eol-hover`), the card going with the warning while the hand is in it (`eol-gone`), and the rows moved under a
 /// still hand with the card out (`eol-walk` / `eol-stay`). Built by `AutoActDriver` only when a verb was given.
-// An `Item` only because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`, because naming the driver's type would be a circle: it is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var worktree: driver.worktree
-    readonly property var wipPane: driver.wipPane
-
-    /// Runs `act` if it is this family's and says whether it was; each verb belongs to one family (`AutoActDriver`).
     function run(act, arg) {
         if (act === "eol-commit") {
             // The shot is the state before anyone decides: the frame, the `!` and the card, nothing committed

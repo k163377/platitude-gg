@@ -5,17 +5,9 @@ import platitude
 import platitude.ui
 
 /// The diff pane's colours landing under a reader (`colour-place`).
-// An `Item` only because `QtObject` has no default property to hold the timers.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: typing it would be circular — `AutoActDriver` is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var diffPane: driver.diffPane
-
-    /// Runs `act` if it is this family's and says whether it was; `AutoActDriver` asks each family in turn.
     function run(act, arg) {
         if (act !== "colour-place")
             return false

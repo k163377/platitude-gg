@@ -9,18 +9,9 @@ import platitude.ui
 /// `--preset manyhunks`' `notes.txt`, whose tally is `pairs=20 alone=0 both=120`; `diff-split` also on
 /// `src/steps.rs --preset coloured`, the side where colours are painted again onto the two columns' rows. A run just
 /// past the flip may log `DelegateModel::cancel: index out range N 0` once: Qt's own line, harmless.
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: naming its type would be a cycle — the driver is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var unstagedModel: driver.unstagedModel
-    readonly property var diffPane: driver.diffPane
-
-    /// Runs `act` if it is one of this family's, and says whether it was.
     function run(act, arg) {
         if (act !== "diff-split" && act !== "split-tools" && act !== "split-copy")
             return false
@@ -122,13 +113,13 @@ Item {
         op.input("left_copied", () => {
             diffPane.pickText(0, paired, 0, last, driver.pastLineEnd)
             diffPane.copySelection()
-            op.witness("leftCopy", driver.clipboard.lastCopied)
+            op.witness("leftCopy", clipboard.lastCopied)
             op.witness("leftRemoved", diffPane.diffModel.selRemoved)
         })
         op.input("right_copied", () => {
             diffPane.pickText(1, paired, 0, last, driver.pastLineEnd)
             diffPane.copySelection()
-            op.witness("rightCopy", driver.clipboard.lastCopied)
+            op.witness("rightCopy", clipboard.lastCopied)
             op.witness("rightRemoved", diffPane.diffModel.selRemoved)
         })
         op.complete({ "when": () => ({}), "report": () => acts.copyLine(op) })

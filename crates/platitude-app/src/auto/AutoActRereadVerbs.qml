@@ -11,22 +11,8 @@ import platitude.ui
 /// what a stash pushed from outside, which renumbers every entry, does to whatever stands on a STASHES row
 /// (`stash-reread`), and what a row gone, or a landing nobody pressed for, does to the name box standing
 /// (`box-reread`).
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
-
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var sidebar: driver.sidebarPane
-    readonly property var diffPane: driver.diffPane
-    readonly property var graphModel: driver.graphModel
-    readonly property var stashesModel: driver.stashesModel
-    readonly property var navProbe: driver.navProbe
-    readonly property var refMenu: driver.refMenu
-    readonly property var refRowMenu: driver.refRowMenu
 
     function run(act, arg) {
         if (act === "nav-reread") {
@@ -115,8 +101,8 @@ Item {
         // this very delegate still stands where it stood (`standsAt`) — its full name (`rowName`) and key (`key`);
         // and as the write went in, where that row stood (`rowAt`) and the reads the list's model had (`readsBefore`).
         readonly property string kind: navTimer.how === "above" ? "tag" : "branch"
-        readonly property var list: acts.sidebar.autoSections.listOf(navTimer.kind)
-        readonly property var model: navTimer.how === "above" ? acts.driver.tagsModel : acts.driver.branchesModel
+        readonly property var list: acts.sidebarPane.autoSections.listOf(navTimer.kind)
+        readonly property var model: navTimer.how === "above" ? acts.tagsModel : acts.branchesModel
         /// How many reads the list's model has taken in (counted by the connection after this).
         property int reads: 0
         onTriggered: {
@@ -142,21 +128,21 @@ Item {
                     op.witness("row", pointed)
                     op.witness("rowName", pointed.fullName)
                     op.witness("key", pointed.rowKey)
-                    acts.sidebar.hand.stir(acts.middleOf(pointed))
+                    acts.sidebarPane.hand.stir(acts.middleOf(pointed))
                 })
                 return
             }
             if (op.at("pointed")) {
                 const row = op.witnessed("row")
-                if (!Awaited.all("nav_reread_open", { "open": acts.sidebar.openKey === op.witnessed("key"),
+                if (!Awaited.all("nav_reread_open", { "open": acts.sidebarPane.openKey === op.witnessed("key"),
                                                       "built": row.factsItem !== null }))
                     return
                 // Down into its lines, as a hand reads them — a tag nobody carries opens its name alone, and the hand
                 // stays on it.
                 op.input("into_lines", () => {
                     if (row.factsItem.height > 0)
-                        acts.sidebar.hand.stir(row.factsItem.mapToItem(null, Qt.point(row.factsItem.width / 2,
-                                                                                      row.factsItem.height / 2)))
+                        acts.sidebarPane.hand.stir(row.factsItem.mapToItem(null, Qt.point(row.factsItem.width / 2,
+                                                                                          row.factsItem.height / 2)))
                 })
                 op.input("written", () => {
                     op.witness("rowAt", row.mapToItem(null, Qt.point(0, 0)).y)
@@ -165,7 +151,7 @@ Item {
                     if (op.how === "gone") {
                         driver.pressWrite("delete-branch", () => {
                             acts.repoTab.deleteBranch(op.witnessed("rowName"), true,
-                                                      driver.branchesModel.oidOfName(op.witnessed("rowName")))
+                                                      branchesModel.oidOfName(op.witnessed("rowName")))
                             return true
                         })
                     } else if (op.how === "short") {
@@ -188,12 +174,12 @@ Item {
                 "name": "nav_reread_read",
                 "when": () => ({ "settled": driver.wroteAndSettled(),
                                  "read": op.reads > op.witnessed("readsBefore"),
-                                 "weighed": !acts.sidebar.rowKeep.busy,
+                                 "weighed": !acts.sidebarPane.rowKeep.busy,
                                  "page": PageSettled.settled(page) }),
                 "report": () => "nav_reread how=" + op.how
-                                + " open=" + (acts.sidebar.openKey === op.witnessed("key"))
+                                + " open=" + (acts.sidebarPane.openKey === op.witnessed("key"))
                                 + " kept=" + acts.standsAt(op.witnessed("row"), op.witnessed("rowAt"))
-                                + " still=" + acts.sidebar.hand.stillHeld
+                                + " still=" + acts.sidebarPane.hand.stillHeld
                                 + " name=" + op.witnessed("rowName") })
         }
     }
@@ -216,7 +202,7 @@ Item {
         order: ["clicked", "pointed", "raised", "pushed", "polled"]
         property string form: "menu"
         // Witnessed as the row is clicked: the message it shows (`name`); as the hand comes onto it, its key (`key`).
-        readonly property var list: acts.sidebar.autoSections.listOf("stash")
+        readonly property var list: acts.sidebarPane.autoSections.listOf("stash")
         /// The message of the entry a row's key names now (`NavList.keyOf`); empty for another section's or none.
         function named(key) {
             return key.startsWith("stash:") ? acts.stashesModel.nameOfFull(key.slice("stash:".length)) : ""
@@ -243,10 +229,10 @@ Item {
             return "stash_reread form=" + op.form
                    + " listed=" + acts.stashesModel.total
                    + " name=" + op.witnessed("name")
-                   + " active=" + op.named(acts.sidebar.activeKey)
+                   + " active=" + op.named(acts.sidebarPane.activeKey)
                    + " band=" + acts.stashesModel.nameOfFull(acts.page.selectedStashRef)
                    + (op.form === "box"
-                      ? " box=" + op.named(acts.sidebar.editKey) + " boxed=" + op.rowWith("editing")
+                      ? " box=" + op.named(acts.sidebarPane.editKey) + " boxed=" + op.rowWith("editing")
                       : " open=" + op.rowWith("factsOpen") + " door=" + op.named(acts.page.menuKey)
                         + " menu=" + acts.stashesModel.nameOfFull(acts.refRowMenu.refId))
         }
@@ -275,8 +261,8 @@ Item {
                         "page": PageSettled.settled(acts.page) }))
                     return
                 if (op.form === "box") {
-                    op.input("boxed", () => acts.sidebar.beginRename("stash", acts.stashesModel.fullAt(1),
-                                                                      op.witnessed("name")))
+                    op.input("boxed", () => acts.sidebarPane.beginRename("stash", acts.stashesModel.fullAt(1),
+                                                                         op.witnessed("name")))
                     return
                 }
                 const row = list.itemAtIndex(1)
@@ -284,12 +270,12 @@ Item {
                     return
                 op.input("pointed", () => {
                     op.witness("key", row.rowKey)
-                    acts.sidebar.hand.stir(acts.middleOf(row))
+                    acts.sidebarPane.hand.stir(acts.middleOf(row))
                 })
                 return
             }
             if (op.at("pointed")) {
-                if (!Awaited.all("stash_reread_open", { "open": acts.sidebar.openKey === op.witnessed("key"),
+                if (!Awaited.all("stash_reread_open", { "open": acts.sidebarPane.openKey === op.witnessed("key"),
                                                         "lines": op.rowWith("factsOpen") !== "" }))
                     return
                 op.input("raised", () => acts.navProbe.afterOpen("rightclick-name", "stash", 1))
@@ -299,7 +285,7 @@ Item {
                 if (!Awaited.all("stash_reread_up", {
                         "box": op.form !== "box" || op.rowWith("editing") !== "",
                         "menu": op.form === "box" || acts.refMenu.opened,
-                        "held": op.form === "box" || acts.sidebar.rowGestures.menuOnOpenRow }))
+                        "held": op.form === "box" || acts.sidebarPane.rowGestures.menuOnOpenRow }))
                     return
                 op.input("pushed", () => op.pushElsewhere())
                 return
@@ -323,7 +309,7 @@ Item {
                                  "rows": op.list !== null && op.list.count === 4,
                                  "menu": op.form === "box"
                                          || (acts.refMenu.opened && !acts.refRowMenu.lines.followDue),
-                                 "weighed": !acts.sidebar.rowKeep.busy,
+                                 "weighed": !acts.sidebarPane.rowKeep.busy,
                                  "page": PageSettled.settled(acts.page) }),
                 "report": () => op.line() })
         }
@@ -350,15 +336,15 @@ Item {
         /// What git knows the `kind` row of the run by; empty while it is not listed.
         function listed(kind) {
             if (kind === "branch")
-                return acts.driver.branchesModel.oidOfName("feature/topic-a") !== "" ? "feature/topic-a" : ""
+                return acts.branchesModel.oidOfName("feature/topic-a") !== "" ? "feature/topic-a" : ""
             if (kind === "remote")
-                return acts.driver.remotesModel.oidOfName("origin/feature/remote-only") !== ""
+                return acts.remotesModel.oidOfName("origin/feature/remote-only") !== ""
                     ? "origin/feature/remote-only" : ""
             if (kind === "tag")
-                return acts.driver.tagsModel.oidOfName("v0.3-local") !== "" ? "v0.3-local" : ""
+                return acts.tagsModel.oidOfName("v0.3-local") !== "" ? "v0.3-local" : ""
             if (kind === "stash")
                 return acts.stashesModel.fullAt(0)
-            const trees = acts.driver.worktreesModel
+            const trees = acts.worktreesModel
             for (let at = 0; at < trees.shown(); at++)
                 if (trees.nameAt(at) === "side")
                     return trees.fullAt(at)
@@ -376,11 +362,11 @@ Item {
         /// Puts a tag's box on the row of `oid`, a name half typed in it — the way a delegate built again puts it back
         /// (`GraphRowDelegate.takeNamingFocus`), so the box on screen holds it. Says whether the row is built.
         function boxOn(oid) {
-            const view = acts.driver.graphPane.view
+            const view = acts.graphPane.view
             const row = view.itemAtIndex(acts.graphModel.rowOf(oid))
             if (row === null)
                 return false
-            acts.driver.graphPane.startTagging(oid)
+            acts.graphPane.startTagging(oid)
             view.namingText = boxTimer.typed
             row.takeNamingFocus()
             return true
@@ -406,14 +392,14 @@ Item {
                 const last = at === 0 ? "" : op.kinds[at - 1]
                 if (op.at(last === "" ? "added_read" : last + "_read")) {
                     // The box follows the rows a turn after they change (`SidebarRowGestures.rowsRebuiltLater`).
-                    if (!Awaited.all("box_reread_followed", { "laid": op.still("key", acts.sidebar.editKey) }))
+                    if (!Awaited.all("box_reread_followed", { "laid": op.still("key", acts.sidebarPane.editKey) }))
                         return
                     op.input(kind + "_boxed", () => {
                         if (last !== "")
-                            op.witness(last + "Left", acts.sidebar.editKey)
+                            op.witness(last + "Left", acts.sidebarPane.editKey)
                         const id = op.witness(kind + "Id", op.listed(kind))
-                        acts.sidebar.beginRename(kind === "worktree" ? "worktreeFolder" : kind, id, "half-typed")
-                        return acts.sidebar.editKey !== ""
+                        acts.sidebarPane.beginRename(kind === "worktree" ? "worktreeFolder" : kind, id, "half-typed")
+                        return acts.sidebarPane.editKey !== ""
                     })
                     return
                 }
@@ -429,21 +415,21 @@ Item {
                     return
                 }
             }
-            if (!Awaited.all("box_reread_followed", { "laid": op.still("key", acts.sidebar.editKey) }))
+            if (!Awaited.all("box_reread_followed", { "laid": op.still("key", acts.sidebarPane.editKey) }))
                 return
             op.complete({
                 "name": "box_reread_read",
                 "when": () => ({ "page": PageSettled.settled(acts.page) }),
                 "report": () => "box_reread where=nav left="
                                 + op.kinds.slice(0, -1).map(kind => op.witnessed(kind + "Left"))
-                                          .concat([acts.sidebar.editKey]).filter(key => key !== "").join(",")
+                                          .concat([acts.sidebarPane.editKey]).filter(key => key !== "").join(",")
                                 + " asks=" + acts.page.askRoom })
         }
         onTriggered: {
             const op = boxTimer
             const page = acts.page
-            const pane = acts.driver.graphPane
-            const worktree = acts.driver.worktree
+            const pane = acts.graphPane
+            const worktree = acts.worktree
             if (!op.onGraph) {
                 op.onNav()
                 return
@@ -529,7 +515,7 @@ Item {
         name: "recover_reread"
         order: ["opened", "pointed", "made", "deleted"]
         // Witnessed as the tag is made: the entry whose row is open (`atBefore`).
-        readonly property var pane: acts.sidebar.autoRecover
+        readonly property var pane: acts.sidebarPane.autoRecover
         onTriggered: {
             const op = recoverTimer
             const pane = op.pane
@@ -547,7 +533,7 @@ Item {
                                                                  && pane.entryList.itemAtIndex(2) !== null }))
                     return
                 op.input("pointed", () => {
-                    acts.sidebar.hand.stir(Qt.point(-1, -1))
+                    acts.sidebarPane.hand.stir(Qt.point(-1, -1))
                     pane.hand.stir(acts.middleOf(pane.entryList.itemAtIndex(2)))
                 })
                 return
@@ -570,7 +556,7 @@ Item {
                     return
                 op.input("deleted", () => {
                     driver.pressWrite("delete-tag", () => {
-                        acts.repoTab.deleteTag("recover-reread", driver.tagsModel.oidOfName("recover-reread"))
+                        acts.repoTab.deleteTag("recover-reread", tagsModel.oidOfName("recover-reread"))
                         return true
                     })
                 })

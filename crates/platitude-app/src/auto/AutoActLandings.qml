@@ -7,21 +7,8 @@ import platitude.ui
 /// Where a press leaves the reader, once everything it set off has settled. Core answers a write before it
 /// publishes the status and refs that write invalidated (`session::write::run_write`), so these wait past the write
 /// barriers on `AutoActDriver`, which builds this file.
-// An `Item` only because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: landings
-
-    /// `var` because naming its type would be a circle: the driver is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var worktree: driver.worktree
-    readonly property var graphModel: driver.graphModel
-    readonly property var branchesModel: driver.branchesModel
-    readonly property var unstagedModel: driver.unstagedModel
-    readonly property var stashesModel: driver.stashesModel
-    readonly property var graphPane: driver.graphPane
 
     /// Arms the stash landing — called once the graph the row went out of has settled.
     function awaitStash() {
@@ -75,7 +62,7 @@ Item {
                    + " onscreen=" + graphPane.rowOnScreen(row)
                    // The main worktree's WORKTREES row: the branch HEAD stands on once the operation is down, the
                    // folder where it is left on none (`quit`; デザイン規約 §左メニューの所作).
-                   + " home=" + driver.navProbe.homeWorktreeName()
+                   + " home=" + navProbe.homeWorktreeName()
                    + " lit=" + (graphPane.view.currentIndex === row)
                    + " files=" + unstagedModel.total
                    + " head=" + worktree.headOid.substring(0, 8)

@@ -8,22 +8,10 @@ import platitude.ui.hover
 /// row's shape as the menu opens, its press, and the first push's question it raises. `[chip:]<branch>` — bare is the
 /// sidebar's entrance, `chip:` the graph row's menu aimed at the branch's chip: each carries the row (`BranchPushRow`)
 /// on its own BRANCH card's answers, and only a run through each says both are wired.
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: naming its type would be a cycle — the driver is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var worktree: driver.worktree
-    readonly property var branchesModel: driver.branchesModel
-    readonly property var graphPane: driver.graphPane
     readonly property var publishFlow: driver.publishFlow
-    readonly property var refMenu: driver.refMenu
-    readonly property var commitMenu: driver.commitMenu
-    readonly property var writeBarrier: driver.barrierWrite
 
     /// The run's branch and entrance, off its argument.
     readonly property bool onChip: Harness.autoActArg.startsWith("chip:")
@@ -33,9 +21,8 @@ Item {
     readonly property string after: Harness.autoAct === "push-branch-menu" ? "menu"
                                     : Harness.autoAct === "push-branch-ask" ? "ask" : "go"
     /// The BRANCH card whose answers the push row stands on: the entrance's own.
-    readonly property var card: acts.onChip ? driver.commitBranchCard : driver.refBranchCard
+    readonly property var card: acts.onChip ? commitBranchCard : refBranchCard
 
-    /// Runs `act` if it is one of this family's, and says whether it was.
     function run(act, arg) {
         if (act !== "push-branch-menu" && act !== "push-branch-ask" && act !== "push-branch-go")
             return false
@@ -53,7 +40,7 @@ Item {
     }
     /// The push row the run reads and presses, beside `pull` on the menu's first level.
     function pushRow() {
-        return acts.onChip ? driver.commitRowMenu.pushBranchItem : driver.refRowMenu.pushBranchItem
+        return acts.onChip ? commitRowMenu.pushBranchItem : refRowMenu.pushBranchItem
     }
     /// A hand's click takes the menu down; a row's `triggered()` called from here does not, so it is told, and
     /// completion waits out its exit (`menuGoing` — the census walks what is visible).

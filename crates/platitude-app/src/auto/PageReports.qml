@@ -9,17 +9,9 @@ import platitude.ui
 /// Each is an edge a later read of the page cannot recover, so the page raises a signal apiece and the line is
 /// written here, where the whole of it stays out of a build. The held delete and the stood-in rows are the exceptions:
 /// git's refusal is an answer on the tab, read here the way the card reads it, and the rows are state the tab keeps.
-// An `Item` only because that is what the driver's children are; it is a sizeless holder.
-Item {
+AutoActPart {
     id: reports
 
-    /// `var` because naming the driver's type here would be a circle: it is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var fileRowMenu: driver.fileRowMenu
-    readonly property var diffRowMenu: driver.diffRowMenu
     /// The branch whose plain delete git just refused (`RefBranchMenu` turns the delete rows on it). Cleared as the
     /// next plain delete is asked, so each refusal is its own edge.
     readonly property string refusedDelete: reports.repoTab.branchDeleteRefused

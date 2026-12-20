@@ -17,23 +17,10 @@ import platitude.ui
 /// A run that hit its ceiling names the stage it stuck at in its last `middle_hand surface= waiting=` line. In the two
 /// writable boxes (`wip-description` / `wip-summary`) a platform that pastes on middle (Linux) takes the press for the
 /// words, so the answer there is the hand stepping aside (`claimed=true took=false`); Windows scrolls.
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: typing it `AutoActDriver` would be circular — that file builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var graphModel: driver.graphModel
-    readonly property var worktree: driver.worktree
-    readonly property var detailsModel: driver.detailsModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var detailsPane: driver.detailsPane
-    readonly property var wipPane: driver.wipPane
-    readonly property var carriedPane: driver.carriedPane
     readonly property var planPane: driver.planPane
-    readonly property var navProbe: driver.navProbe
 
     /// How far from the anchor the pointer is put: out of the dead zone, and far enough that the surface moves within
     /// a second.
@@ -50,7 +37,6 @@ Item {
     /// Where `plan` opens from: that many commits under the tip of `spread`, a plan longer than its pane.
     readonly property int planBack: 40
 
-    /// Runs `act` if it is this family's, and says whether it was.
     function run(act, arg) {
         if (act !== "middle-hand")
             return false
@@ -257,7 +243,7 @@ Item {
     }
     /// The card a chip column unfolds into, on HEAD's row, whose chips are `manytags`' two thousand.
     function expand() {
-        const card = driver.refList
+        const card = refList
         if (!card.opened) {
             const stacked = acts.headItem()
             if (!stacked)
@@ -301,7 +287,7 @@ Item {
                 return false
             page.openRowMenu(fromOid)
             page.startRebasePlan(fromOid)
-            driver.commitMenu.close()
+            commitMenu.close()
         }
         return page.planShown
     }
@@ -321,7 +307,7 @@ Item {
         if (name === "peek")
             return acts.listSeat(navProbe.peek.list)
         if (name === "ref-list")
-            return acts.listSeat(driver.refList.list)
+            return acts.listSeat(refList.list)
         if (name === "commands")
             return acts.commandsSeat()
         if (name === "carried")
@@ -535,7 +521,7 @@ Item {
             }
             op.input("asked", () => {
                 op.witness("count", view.count)
-                driver.repoTab.refreshQuick()
+                repoTab.refreshQuick()
             })
         }
     }

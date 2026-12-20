@@ -6,21 +6,12 @@ import platitude.ui
 
 /// The verbs that talk to a remote: the first push and the question in front of it, the push defaults, and every
 /// way a fetch lands or fails.
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: naming its type would be a cycle — the driver is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var worktree: driver.worktree
-    readonly property var graphPane: driver.graphPane
     readonly property var publishFlow: driver.publishFlow
     readonly property var remoteDialog: driver.remoteDialog
-    readonly property var writeBarrier: driver.barrierWrite
-    readonly property var refList: driver.refList
+    readonly property var remoteMenu: driver.remoteMenu
 
     /// The card's tags that opened on the line saying they stand apart (`RowHoverHost.mateOf`), and the words of the
     /// first — what the colour in the picture cannot say: which reading it was weighed against.
@@ -68,7 +59,6 @@ Item {
         return lines
     }
 
-    /// Runs `act` if it is one of this family's, and says whether it was.
     function run(act, arg) {
         if (act === "publish" || act === "publish-taken" || act === "publish-tip"
                 || act === "publish-add" || act === "publish-go" || act === "publish-enter"
@@ -150,7 +140,7 @@ Item {
             // refusal, so what comes back is a report (デザイン規約 §答えの要らない報せ) — and the fetch ring turning in
             // the picture is right.
             page.pushNow()
-            driver.barrierNotice.start()
+            noticeBarrier.start()
         } else if (act === "force-push") {
             page.forcePush()
         } else if (act === "push-retry") {
@@ -364,15 +354,15 @@ Item {
             if (op.at("start")) {
                 if (!Awaited.all("remote_menu_ready", { "ready": op.ready() }))
                     return
-                op.input("raised", () => page.openRemoteMenu(acts.remoteTarget) && driver.remoteMenu.opened)
+                op.input("raised", () => page.openRemoteMenu(acts.remoteTarget) && remoteMenu.opened)
                 return
             }
             op.complete({
                 "name": "remote_menu_open",
-                "when": () => ({ "ready": op.ready(), "open": driver.remoteMenu.opened }),
-                "report": () => "remote_menu open=" + driver.remoteMenu.opened
-                                + " rows=" + driver.remoteMenu.offeredRows
-                                + " greyed=" + (driver.remoteMenu.offeredRows - driver.remoteMenu.liveRows)
+                "when": () => ({ "ready": op.ready(), "open": remoteMenu.opened }),
+                "report": () => "remote_menu open=" + remoteMenu.opened
+                                + " rows=" + remoteMenu.offeredRows
+                                + " greyed=" + (remoteMenu.offeredRows - remoteMenu.liveRows)
                                 + " remote=" + acts.remoteTarget
                                 + " marked=" + repoTab.pushDefault })
         }
@@ -394,18 +384,18 @@ Item {
                 if (!Awaited.all("remote_url_ready", { "ready": op.ready() }))
                     return
                 op.input("opened", () => {
-                    driver.publishFlow.startEditRemote(acts.remoteTarget)
-                    return driver.remoteDialog.visible
+                    publishFlow.startEditRemote(acts.remoteTarget)
+                    return remoteDialog.visible
                 })
                 return
             }
             op.complete({
                 "name": "remote_url_open",
-                "when": () => ({ "ready": op.ready(), "dialog": driver.remoteDialog.visible }),
-                "report": () => "remote_url dialog=" + driver.remoteDialog.visible
-                                + " box=" + driver.remoteDialog.marked
-                                + " remote=" + driver.remoteDialog.editing
-                                + " local=" + driver.remoteDialog.markLocal })
+                "when": () => ({ "ready": op.ready(), "dialog": remoteDialog.visible }),
+                "report": () => "remote_url dialog=" + remoteDialog.visible
+                                + " box=" + remoteDialog.marked
+                                + " remote=" + remoteDialog.editing
+                                + " local=" + remoteDialog.markLocal })
         }
     }
     // The fetch has to land, and its answer reach the chips, before the stacked ones are worth unstacking.
@@ -490,7 +480,7 @@ Item {
         function line() {
             const remote = acts.remoteTarget
             const carried = removeRemoteTimer.witnessed("carried")
-            const rows = carried.filter(name => driver.remotesModel.hasRemoteBranch(remote, name)).length
+            const rows = carried.filter(name => remotesModel.hasRemoteBranch(remote, name)).length
             return "remove_remote gone=" + (repoTab.remoteNames.indexOf(remote) < 0)
                    + " rows=" + rows
                    + " presses=" + removeRemoteTimer.witnessed("presses")
@@ -505,14 +495,14 @@ Item {
             if (op.at("start")) {
                 if (!Awaited.all("remove_remote_ready", { "live": driver.menusLive() }))
                     return
-                op.input("raised", () => page.openRemoteMenu(acts.remoteTarget) && driver.remoteMenu.opened)
+                op.input("raised", () => page.openRemoteMenu(acts.remoteTarget) && remoteMenu.opened)
                 return
             }
-            const row = driver.remoteRowMenu.removeRemoteItem
+            const row = remoteRowMenu.removeRemoteItem
             if (!op.input("pressed", () => {
                 op.witness("offered", row.code + ":" + row.codeName)
                 op.witness("presses", row.holdPresses)
-                op.witness("carried", driver.remotesModel.branchesOn(acts.remoteTarget))
+                op.witness("carried", remotesModel.branchesOn(acts.remoteTarget))
                 return driver.holdToEnd(row)
             }))
                 return

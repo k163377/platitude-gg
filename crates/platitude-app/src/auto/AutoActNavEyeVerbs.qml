@@ -8,21 +8,10 @@ import platitude.ui.hover
 /// The left menu's eyes — a heading's and a row's (`NavEye`) — and the menus' row that says the same
 /// (`HideMenuItem`): whether the graph draws a section, a folder, a ref, a worktree or a stash
 /// (`platitude_core::hiding`).
-// An `Item` only because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var` because naming its type would be a cycle: the driver is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var graphModel: driver.graphModel
-    readonly property var navProbe: driver.navProbe
-    readonly property var branchesModel: driver.branchesModel
-    readonly property var remotesModel: driver.remotesModel
-    readonly property var worktreesModel: driver.worktreesModel
-    readonly property var stashesModel: driver.stashesModel
-    readonly property var tagsModel: driver.tagsModel
+    readonly property var remoteMenu: driver.remoteMenu
 
     /// The eyes the argument names, in order: `<section>:<row>[,<section>:<row>…]`, each row as its list shows it now
     /// (on `basic`: `branch:0` the `feature` folder, `branch:1` `feature/topic-a`, `remote:0` the `origin` row), or
@@ -47,8 +36,6 @@ Item {
         return step.row < 0 ? acts.navProbe.pressHeadEye(step.kind) : acts.navProbe.pressRowEye(step.kind, step.row)
     }
 
-    /// Runs `act` if it is this family's and says whether it was; `AutoActDriver` asks each family in turn, so a verb
-    /// belongs to one.
     function run(act, arg) {
         if (act === "nav-eye") {
             eyeTimer.order = acts.steps.map((step, at) => "pressed" + (at + 1))
@@ -166,24 +153,24 @@ Item {
     /// The entrance's menu, the card of the name's kind on it (null on a remote's and a stash's, which have none), and
     /// the row that hides the name (`HideMenuItem`).
     function eyeMenu() {
-        return acts.menuEntrance === "chip" ? acts.driver.commitMenu
-             : acts.menuEntrance === "stash-row" ? acts.driver.commitRowMenu.stashLevel
-             : acts.menuEntrance === "remote" ? acts.driver.remoteMenu : acts.driver.refMenu
+        return acts.menuEntrance === "chip" ? acts.commitMenu
+             : acts.menuEntrance === "stash-row" ? acts.commitRowMenu.stashLevel
+             : acts.menuEntrance === "remote" ? acts.remoteMenu : acts.refMenu
     }
     function eyeMenuCard() {
         const kind = acts.menuKind()
         const chip = acts.menuEntrance === "chip"
         return acts.menuEntrance === "remote" || kind === "stash" ? null
-             : kind === "worktree" ? acts.driver.refWorktreeCard
-             : kind === "tag" ? (chip ? acts.driver.commitTagCard : acts.driver.refTagCard)
-             : chip ? acts.driver.commitBranchCard : acts.driver.refBranchCard
+             : kind === "worktree" ? acts.refWorktreeCard
+             : kind === "tag" ? (chip ? acts.commitTagCard : acts.refTagCard)
+             : chip ? acts.commitBranchCard : acts.refBranchCard
     }
     function eyeMenuItem() {
         const card = acts.eyeMenuCard()
         return card !== null ? card.graphItem
-             : acts.menuEntrance === "stash-row" ? acts.driver.commitRowMenu.stashGraphItem
-             : acts.menuEntrance === "stash" ? acts.driver.refRowMenu.stashGraphItem
-             : acts.driver.remoteRowMenu.graphItem
+             : acts.menuEntrance === "stash-row" ? acts.commitRowMenu.stashGraphItem
+             : acts.menuEntrance === "stash" ? acts.refRowMenu.stashGraphItem
+             : acts.remoteRowMenu.graphItem
     }
     /// Raises the entrance's menu on the name; answers whether it stands open.
     function raiseEyeMenu() {

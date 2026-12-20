@@ -13,26 +13,11 @@ import platitude.ui
 /// `origin` / `upstream` carry GitHub URLs and `url.<bare>.insteadOf` sends git alone to the bare beside them, so
 /// nothing goes on the network. Headless, the cards stand at the window's top-left. `commit-path-card` goes in by the
 /// same door as `github-file` and opens the path card beside the GITHUB card instead (`CopyPathMenu`), on any remotes.
-// An `Item` only because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var` because naming its type would be a circle: the driver is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var graphModel: driver.graphModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var diffPane: driver.diffPane
-    readonly property var detailsModel: driver.detailsModel
-    readonly property var commitRowMenu: driver.commitRowMenu
-    readonly property var diffRowMenu: driver.diffRowMenu
-    readonly property var refRowMenu: driver.refRowMenu
-    readonly property var remoteRowMenu: driver.remoteRowMenu
     readonly property var commitFileMenu: driver.commitFileMenu
-    readonly property var detailsPane: driver.detailsPane
 
-    /// Runs `act` if it is one of this family's, and says whether it was (`AutoActDriver` asks each family in turn).
     function run(act, arg) {
         // `others` anywhere in the argument opens the second card too; the rest is the verb's own.
         const parts = arg === "" ? [] : arg.split(":")
@@ -153,8 +138,8 @@ Item {
         property bool others: false
         property bool fetched: false
         onTriggered: {
-            const section = refTimer.kind === "tag" ? driver.tagsModel
-                          : refTimer.kind === "remote" ? driver.remotesModel : driver.branchesModel
+            const section = refTimer.kind === "tag" ? tagsModel
+                          : refTimer.kind === "remote" ? remotesModel : branchesModel
             const oid = section.oidOfName(refTimer.refName)
             if (!acts.menuLive("github_ref", refTimer.fetched) || !Awaited.all("github_ref", { "row": oid !== "" }))
                 return

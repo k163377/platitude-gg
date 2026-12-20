@@ -7,33 +7,12 @@ import platitude.ui.words
 
 /// A menu raised while a write of the window's is out (`menu-wait`): which rows wait for it, and how the menu stands
 /// again as it lands (デザイン規約 §メニュー). Built by `AutoActDriver`.
-// An `Item` only because `QtObject` has no default property to hold the sampler below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var` because naming its type would be a circle: the driver is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var worktree: driver.worktree
-    readonly property var graphModel: driver.graphModel
-    readonly property var branchesModel: driver.branchesModel
-    readonly property var stashesModel: driver.stashesModel
-    readonly property var remotesModel: driver.remotesModel
     readonly property var refRebaseItem: driver.refRebaseItem
-    readonly property var refMenu: driver.refMenu
-    readonly property var refRowMenu: driver.refRowMenu
-    readonly property var graphPane: driver.graphPane
-    readonly property var wipPane: driver.wipPane
-    readonly property var fileRowMenu: driver.fileRowMenu
-    readonly property var fileMenu: driver.fileMenu
-    readonly property var commitMenuState: driver.commitMenuState
-    readonly property var commitMenu: driver.commitMenu
     readonly property var stashMenu: driver.stashMenu
-    readonly property var resetMenu: driver.resetMenu
 
-    /// Runs `act` if it is this family's, and says whether it was (`AutoActDriver` asks each family in turn).
     function run(act, arg) {
         if (act !== "menu-wait")
             return false

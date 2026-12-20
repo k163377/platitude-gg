@@ -7,26 +7,9 @@ import platitude.ui.hover
 
 /// What a ref's own menu offers: deleting a branch, a tag, a stash or a remote, making a tag here, and the
 /// refusals git answers those with.
-// `Item` because `QtObject` has no default property to hold the timers below.
-Item {
+AutoActPart {
     id: acts
 
-    /// `var`: naming its type would be a cycle — the driver is the file that builds this one.
-    required property var driver
-
-    readonly property var page: driver.page
-    readonly property var repoTab: driver.repoTab
-    readonly property var worktree: driver.worktree
-    readonly property var graphModel: driver.graphModel
-    readonly property var branchesModel: driver.branchesModel
-    readonly property var remotesModel: driver.remotesModel
-    readonly property var stashesModel: driver.stashesModel
-    readonly property var tagsModel: driver.tagsModel
-    readonly property var graphPane: driver.graphPane
-    readonly property var sidebarPane: driver.sidebarPane
-    readonly property var refMenu: driver.refMenu
-    readonly property var refBranchCard: driver.refBranchCard
-    readonly property var refTagCard: driver.refTagCard
     readonly property var refDeleteItem: driver.refDeleteItem
     readonly property var refPullItem: driver.refPullItem
     readonly property var refStashDropItem: driver.refStashDropItem
@@ -35,13 +18,10 @@ Item {
     readonly property var refTagDeleteItem: driver.refTagDeleteItem
     readonly property var refRemoteTagDeleteItem: driver.refRemoteTagDeleteItem
     readonly property var refTagBothDeleteItem: driver.refTagBothDeleteItem
-    readonly property var commitMenu: driver.commitMenu
     readonly property var tagHereCommitItem: driver.tagHereCommitItem
-    readonly property var commitTagCard: driver.commitTagCard
     readonly property var commitDeleteItem: driver.commitDeleteItem
     readonly property var switchCommitItem: driver.switchCommitItem
     readonly property var pullCommitItem: driver.pullCommitItem
-    readonly property var writeBarrier: driver.barrierWrite
 
     /// Where a TAG card's rows reach, as one line: the remote the deletes go to, whether that row is up and out, its
     /// words, where the push goes, and why the row greys — what the picture cannot say is which remote a row that
@@ -55,7 +35,6 @@ Item {
             + " why=" + row.blockedReason
     }
 
-    /// Runs `act` if it is one of this family's, and says whether it was.
     function run(act, arg) {
         if (act === "delete-branch" || act === "delete-branch-go" || act === "delete-branch-refused") {
             // All three take the branch as their argument: without it the press runs `git branch --delete -- ''` and
@@ -127,7 +106,7 @@ Item {
             // The row as the menu offered it, read here, ahead of the press below, and kept (`offered`): the
             // completion reads its report past the write. A remote branch's own delete is the table's remote row
             // (`BranchRemoteDeleteRow`, core's one `DeleteRemoteBranch`).
-            const remoteDelete = driver.refRowMenu.deleteRemoteItem
+            const remoteDelete = refRowMenu.deleteRemoteItem
             driver.act.witness("offered", "ref_menu kind=remote delete=" + remoteDelete.code
                                           + " " + remoteDelete.codeName)
             driver.reportAtCompletion(() => driver.act.witnessed("offered"))
@@ -135,7 +114,7 @@ Item {
                 driver.holdToEnd(remoteDelete)
             // The far side keeps the branch (`--preset protected`): the refusal comes back as a report, in a bar.
             if (act === "remote-refused")
-                driver.barrierNotice.start()
+                noticeBarrier.start()
         } else if (act === "delete-upstream-go" || act === "delete-both-go") {
             // A local branch's menu and a row of its delete table that reaches its reading: that alone, or the pair.
             // What reaches the remote is leased to the reading's commit as the BRANCH card froze it
@@ -144,8 +123,8 @@ Item {
             // be tracked, merged and in step (`--preset stack`'s `side` / `next`). The picture: the row gone from
             // BRANCHES, the chip's cloud dropped.
             page.openRefMenu("branch", arg, arg, branchesModel.oidOfName(arg))
-            driver.holdToEnd(act === "delete-both-go" ? driver.refRowMenu.deleteBothItem
-                                                      : driver.refRowMenu.deleteRemoteItem)
+            driver.holdToEnd(act === "delete-both-go" ? refRowMenu.deleteBothItem
+                                                      : refRowMenu.deleteRemoteItem)
         } else if (act === "delete-force") {
             // Past the UI: `-D` outright. `feature/clash --preset clashing` is the ref run whose commit rows only that
             // name held leave the graph (`session::leaving` → `GraphModel.relay_walk`, logged `graph laid out again
@@ -565,7 +544,7 @@ Item {
                             + " pull=" + refPullItem.offered
                             + " code=" + refPullItem.code
                             + " sentence=" + (refPullItem.refSentence !== "")
-                            + " runs=" + driver.refRowMenu.pullRuns
+                            + " runs=" + refRowMenu.pullRuns
                             + " into=" + (refPullItem.offered ? refPullItem.refName : "") })
     }
     PageStage {
@@ -604,7 +583,7 @@ Item {
             return refRemoteTagDeleteItem
         if (!Harness.autoActArg.endsWith(":remote"))
             return refDeleteItem
-        return driver.refRowMenu ? driver.refRowMenu.deleteRemoteItem : null
+        return refRowMenu ? refRowMenu.deleteRemoteItem : null
     }
 
     // The tag menu's rows. The push row's whole shape (chip, hold, colour) is decided by what a remote was last heard
@@ -717,7 +696,7 @@ Item {
                 if (!op.input("pressed", () => driver.holdToEnd(refRemoteTagDeleteItem)))
                     return
                 op.stop()
-                driver.barrierNotice.start()
+                noticeBarrier.start()
                 return
             }
             if (op.press === "remote-delete" || op.press === "both-delete") {
@@ -802,7 +781,7 @@ Item {
             if (page.noticeCard.open) {
                 driver.reportAtCompletion(() => tagGoneTimer.keptLine())
                 op.stop()
-                driver.barrierNotice.start()
+                noticeBarrier.start()
                 return
             }
             op.complete({ "name": "tag_gone_ready", "when": () => op.answered(), "report": () => op.keptLine() })
