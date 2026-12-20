@@ -52,11 +52,25 @@ fn origin_fork_and_clone() -> (TestRepo, TestRepo, TestRepo) {
     (origin, fork, work)
 }
 
+/// A repository with `origin`, which `main` tracks, and `fork` by name
+/// alone: nothing is behind either URL, for a test that reads the
+/// configuration and reaches no remote.
+fn origin_and_fork_by_name() -> TestRepo {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "one\n", "root");
+    let nothing = "file:///nowhere/there-is-no-such-repository.git";
+    repo.git(&["remote", "add", "origin", nothing]);
+    repo.git(&["remote", "add", "fork", nothing]);
+    repo.git(&["config", "branch.main.remote", "origin"]);
+    repo.git(&["config", "branch.main.merge", "refs/heads/main"]);
+    repo
+}
+
 /// Both keys go on together and come off together, and the read gives
 /// each back — the push's with the level that set it.
 #[tokio::test]
 async fn the_origin_mark_reads_back_with_both_keys() {
-    let (_origin, _fork, mut repo) = origin_fork_and_clone();
+    let mut repo = origin_and_fork_by_name();
     let (exec, cancel) = env();
 
     assert_eq!(
@@ -103,7 +117,7 @@ async fn the_origin_mark_reads_back_with_both_keys() {
 /// same way.
 #[tokio::test]
 async fn a_metacharacter_branch_reads_its_own_mark() {
-    let (_origin, _fork, mut repo) = origin_fork_and_clone();
+    let mut repo = origin_and_fork_by_name();
     let (exec, cancel) = env();
 
     repo.git(&["switch", "--create", "wip.v2+x"]);
@@ -145,7 +159,7 @@ async fn a_metacharacter_branch_reads_its_own_mark() {
 /// branch's effective values.
 #[tokio::test]
 async fn a_metacharacter_branch_reads_its_own_upstream() {
-    let (_origin, _fork, mut repo) = origin_fork_and_clone();
+    let mut repo = origin_and_fork_by_name();
     let (exec, cancel) = env();
 
     repo.git(&["switch", "--create", "wip.v2+x"]);
@@ -177,7 +191,7 @@ async fn a_metacharacter_branch_reads_its_own_upstream() {
 /// resolves, and the marks git weighs above it still win.
 #[tokio::test]
 async fn a_global_mark_is_read_and_sent_alike() {
-    let (_origin, _fork, mut repo) = origin_fork_and_clone();
+    let mut repo = origin_and_fork_by_name();
     let (exec, _log, cancel) = logged_global(repo.global_config());
     let remotes = remote::list(&exec, &repo.path, &cancel)
         .await
@@ -1173,7 +1187,7 @@ mod periodic {
     #[tokio::test]
     #[ignore = "what git's remote rename rewrites: not worth the pre-merge run"]
     async fn a_remote_renamed_in_a_terminal_leaves_the_checkout_key_behind() {
-        let (_origin, _fork, mut repo) = origin_fork_and_clone();
+        let mut repo = origin_and_fork_by_name();
         let (exec, cancel) = env();
 
         remote::mark_origin(&exec, &repo.path, "fork", &cancel)
