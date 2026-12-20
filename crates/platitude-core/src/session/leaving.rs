@@ -15,6 +15,13 @@
 //! (`RepoSession::run_swap_pass`), so a walk begun before git answered
 //! cannot bring the rows back.
 //!
+//! A delete outlives the session it was asked of, as its write does: one
+//! still out goes with the graph to the session standing in over it
+//! ([`RepoSession::leaving_handed_on`]), whose walks find the name until
+//! git lets it go. That session hears git's answer from its consumer, by the
+//! write's id: a refusal as [`RepoSession::left_refused`], and either way
+//! the read made for the write ([`RepoSession::read_for`]).
+//!
 //! The walk behind a landed delete mostly finds the same picture and
 //! swaps nothing. It redraws where a full window fills the room from
 //! below (`footer_without`), where a deleted remote branch changes a
@@ -51,7 +58,8 @@ pub(super) struct Leaving {
     /// Stands until a walk asked for from this ask's number on lands
     /// ([`RepoSession::leaving_walked`]) — one asked for before may have
     /// read the names, and a walk gone silent lands late — or the next
-    /// laying-out would draw those commits back.
+    /// laying-out would draw those commits back. Zero for one handed on so:
+    /// every walk of the session it was handed to began after.
     unwalked: Option<u64>,
 }
 
@@ -326,6 +334,48 @@ impl RepoSession {
         if self.leaving_done(write) {
             self.relay_screen();
         }
+    }
+
+    /// The deletes out, for the session taking this one's place over the
+    /// graph they keep commits off (`RepoSession::take_drawn_graph`, under
+    /// whose lock on the graph this runs). Moved: what this session says of
+    /// them from here on reaches nobody.
+    pub(super) fn leaving_handed_on(&self) -> Vec<Leaving> {
+        let mut leaving = std::mem::take(&mut *relock(&self.leaving));
+        for delete in &mut leaving {
+            delete.unwalked = delete.unwalked.map(|_| 0);
+        }
+        leaving
+    }
+
+    /// The write `id` (`OperationId::as_u64`) of the session this one took
+    /// the place of was refused: a delete it was puts back what it took, as
+    /// one of this session's own does ([`Self::leaving_refused`]).
+    ///
+    /// Walked for until a walk of this session's has landed: the graph on
+    /// screen is the last session's then, and laid again ahead of this
+    /// one's readings it would lose the uncommitted rows. A walk landing as
+    /// this looks is walked behind.
+    pub fn left_refused(self: &Arc<Self>, id: u64) {
+        if !self.leaving_done(OperationId::of(id)) {
+            return;
+        }
+        if self.walk_landed.load(Ordering::SeqCst) == 0 {
+            self.refresh_log();
+        } else {
+            self.relay_screen_soon();
+        }
+    }
+
+    /// The reads made for the write `write` of a session before this one
+    /// ([`RepoSession::read_for`]) landed, and the walk among them — asked
+    /// for from `from` on — did where `walked`: a delete it was is put down
+    /// as one of this session's own is behind its settle (`write::settle`).
+    pub(super) fn leaving_read_for(&self, write: OperationId, walked: bool, from: u64) {
+        if !walked {
+            self.leaving_unwalked(write, from);
+        }
+        self.leaving_done(write);
     }
 
     /// The delete under `write` landed and the walk behind it did not: it

@@ -274,13 +274,13 @@ pub struct RepoSession {
     /// ([`RepoSession::owe_page`]); taken as git has answered it.
     pub(super) page_owed: Mutex<Vec<super::page_reads::PageRead>>,
     /// The deletes out now, whose commits the graph stands in for
-    /// (`session::leaving`). The session's own, not the graph's record: a
-    /// record handed to the next session (`DrawnGraph`) must not carry
-    /// deletes whose answers only this one hears. Taken after the graph's
-    /// lock where both are held.
+    /// (`session::leaving`): this session's own, and those the session it
+    /// took the place of handed on with the graph (`DrawnGraph`). Taken
+    /// after the graph's lock where both are held.
     pub(super) leaving: Mutex<Vec<Leaving>>,
-    /// The newest ask whose walk landed ([`RepoSession::leaving_walked`]):
-    /// read and written under `leaving`'s lock.
+    /// The newest ask whose walk landed ([`RepoSession::leaving_walked`]),
+    /// zero before the first. Written under `leaving`'s lock, and read there
+    /// where a delete is judged by it.
     pub(super) walk_landed: std::sync::atomic::AtomicU64,
     /// Set by the close, before it gives anything back
     /// ([`RepoSession::keeps_what_it_reads`]). Reads already in flight

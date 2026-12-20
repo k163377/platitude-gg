@@ -562,6 +562,9 @@ impl RepoSession {
     /// tells no other session (`OperationKind::writes_here`): this is how the
     /// page knows the screen holds what the write left.
     ///
+    /// A delete handed on with the graph (`session::leaving`) is put down
+    /// behind the same read, ahead of the word.
+    ///
     /// Taken by the next poll to start ([`Self::begin_poll`]), whoever
     /// starts it — a refused one is owed and taken as the reason goes: while
     /// a write of this session runs (the fetch of a return among them) the
@@ -698,7 +701,13 @@ impl RepoSession {
         let moved = refs == Reread::Moved || tree == Reread::Moved || stashes.moved;
         // The walk below is this number's or a later one's.
         let walk = self.graph_passes.next_ask();
-        let outcome = if moved || listed.walk {
+        // A delete handed on took its rows at the press, and wants the walk
+        // behind it whatever was found moved, as one of this session's own
+        // does (`RepoSession::takes_rows`).
+        let takes_rows = unseen
+            .iter()
+            .any(|write| matches!(write, Unseen::Gone { id, .. } if self.takes_rows(*id)));
+        let outcome = if moved || listed.walk || takes_rows {
             self.walk_here(stashes).await
         } else {
             if listed.lay {
@@ -740,17 +749,23 @@ impl RepoSession {
         // read reaches the screen with that pass, so the word for the
         // writes read for waits for its answer — given the single flight
         // back first, so no poll waits on that walk.
-        if outcome == RefreshOutcome::Cancelled && !unseen.is_empty() {
+        let answer = if outcome == RefreshOutcome::Cancelled && !unseen.is_empty() {
             self.graph_passes
                 .landed_after(walk, &self.root_cancel)
-                .await;
-        }
+                .await
+                .unwrap_or(RefreshOutcome::Cancelled)
+        } else {
+            outcome
+        };
         // Behind every read and walk above, so the page has what they told
         // before it hears this.
         if self.root_cancel.is_cancelled() {
             self.say_at_close(unseen);
         } else {
             for write in unseen {
+                if let Unseen::Gone { id, .. } = write {
+                    self.leaving_read_for(id, answer.landed(), walk);
+                }
                 self.sink.event(write.said());
             }
         }

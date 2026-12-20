@@ -642,8 +642,9 @@ impl RepoTab {
     /// refusal is told as one nobody here pressed for, in its turn among
     /// the notify's refusals (`refusals()`) — never acted on for what its
     /// kind means here (`answerMeanings()`) — but that the rows a refused
-    /// delete took off come back with it (`ops::StandIn`). Counted in
-    /// `write_seq`; its count went with that session, and it leaves the
+    /// delete took off come back with it (`ops::StandIn`), and the commits
+    /// the session standing was handed it with
+    /// (`RepoSession::left_refused`). Counted in `write_seq`; its count went with that session, and it leaves the
     /// writes out at the read made for it ([`Self::read_for_heard`]). A
     /// commit's landing takes the draft holding its words, and the boxes'
     /// where this page has them (`spent_draft`). A landing nothing here
@@ -658,6 +659,7 @@ impl RepoTab {
         let failed = !error.is_empty();
         if failed {
             self.delete_answered(id, failed, 0);
+            self.with_session(|s| s.left_refused(id));
         } else {
             let tab_id = self.tab_id;
             let spent = Hub::with(|hub| hub.commit_landed(tab_id, id)).flatten();

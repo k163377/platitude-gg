@@ -85,9 +85,10 @@ struct Tab {
     /// command-log rows apart: each session numbers its invocations from
     /// one, and the log outlives it (`CommandMsg`).
     runs: u64,
-    /// The graph on screen, carried from a session let go of to the one
-    /// taking its place (`platitude_core::session::DrawnGraph`); `None` at
-    /// every other moment.
+    /// The graph on screen and the deletes keeping commits off it, carried
+    /// from a session let go of to the one taking its place
+    /// (`platitude_core::session::DrawnGraph`); `None` at every other
+    /// moment.
     drawn: Option<DrawnGraph>,
     /// The worktree the tab stands in: what a session opens, and the
     /// key of `drafts`.

@@ -29,7 +29,12 @@ pub enum FirstPass {
 /// session calls every picture new and redraws. The rows are not in it:
 /// the walk still runs. The new session's `log_gen` is seeded from its
 /// number, never the other way (`Shared::generation`).
-pub struct DrawnGraph(Shared);
+#[derive(Default)]
+pub struct DrawnGraph {
+    graph: Shared,
+    /// The deletes keeping commits off it (`RepoSession::leaving_handed_on`).
+    leaving: Vec<Leaving>,
+}
 
 /// What an opening is settled with, all decided before the first git
 /// command is spawned.
@@ -104,10 +109,18 @@ impl RepoSession {
     /// the stop had moved on. `stop` runs holding that lock, so it takes no
     /// lock of this session's and asks it nothing — a flag it flips is the
     /// whole of it. Call before `RepoSession::close`, which throws it away.
+    ///
+    /// The deletes still out go with it: their commits are off that graph,
+    /// and git is at them past this session. The next one hears how each
+    /// ends from the consumer ([`RepoSession::left_refused`],
+    /// [`RepoSession::read_for`]).
     pub fn take_drawn_graph(&self, stop: impl FnOnce()) -> DrawnGraph {
         let mut shared = self.lock_shared();
         stop();
-        DrawnGraph(std::mem::take(&mut *shared))
+        DrawnGraph {
+            graph: std::mem::take(&mut *shared),
+            leaving: self.leaving_handed_on(),
+        }
     }
 
     /// [`RepoSession::open`], with what the command log keeps fixed before
@@ -148,8 +161,8 @@ impl RepoSession {
         // The pass number comes with a kept graph: a counter starting over
         // would have this session's first pass refused as already seen
         // (`GraphModel::take_chunk`).
-        let shared = opening.drawn.map_or_else(Shared::default, |drawn| drawn.0);
-        let passes = shared.generation;
+        let DrawnGraph { graph, leaving } = opening.drawn.unwrap_or_default();
+        let passes = graph.generation;
         let (write_tx, write_rx) = tokio::sync::mpsc::unbounded_channel();
         let commands = Arc::new(CommandFeed::new(Arc::clone(&sink), opening.recording));
         let observer: Arc<dyn crate::process::CommandObserver> = Arc::clone(&commands) as _;
@@ -170,7 +183,7 @@ impl RepoSession {
             sink,
             root_cancel: CancellationToken::new(),
             info: Mutex::new(None),
-            shared: Arc::new(Mutex::new(shared)),
+            shared: Arc::new(Mutex::new(graph)),
             log_options: Mutex::new(LogOptions::default()),
             rules: opening.rules.opened_on(),
             log_gen: AtomicU64::new(passes),
@@ -227,7 +240,7 @@ impl RepoSession {
             unread: super::write::Unread::default(),
             status_owed: std::sync::atomic::AtomicBool::new(false),
             page_owed: Mutex::default(),
-            leaving: Mutex::new(Vec::new()),
+            leaving: Mutex::new(leaving),
             walk_landed: std::sync::atomic::AtomicU64::new(0),
             released: std::sync::atomic::AtomicBool::new(false),
             network_timeout: Mutex::new(remote::DEFAULT_NETWORK_TIMEOUT),

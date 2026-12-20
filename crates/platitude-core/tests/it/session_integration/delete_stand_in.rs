@@ -6,13 +6,19 @@
 //! the delete (a hook waiting on a file), so what the graph did is seen
 //! while the answer provably has not come.
 
-use platitude_core::session::{FollowUp, PassStep, RefreshOutcome, RelaidRow, SessionEvent};
+use std::sync::Arc;
+
+use platitude_core::session::{
+    FollowUp, PassHooks, PassStep, RefreshOutcome, RelaidRow, RepoSession, RuleBook, SessionEvent,
+};
 
 use crate::support::oid;
 use crate::support::remote::{origin_and_clone, row};
 use crate::support::session::{
-    CaptureSink, open_with_doors, opened, scenario, write_answer, write_settled,
+    CaptureSink, PassDoors, TestSession, open_with_doors, opened, scenario, write_answer,
+    write_settled,
 };
+use crate::support::wait::bounded;
 use crate::support::{TestRepo, barrier_hook};
 use platitude_core::session::{NameWrite, RemoteWrite, StashWrite, TreeWrite};
 
@@ -704,4 +710,242 @@ async fn a_removed_worktree_s_branch_is_given_back_at_the_press() {
     assert!(!early, "git had not reached the removal");
     assert_eq!(write_settled(&sink, id).await, []);
     session.close_and_wait().await;
+}
+
+/// A delete git is held inside — a branch off main, whose one commit nothing
+/// else holds, off the graph already — and a worktree beside for the tab to
+/// stand in next.
+struct Deleting {
+    repo: TestRepo,
+    beside: std::path::PathBuf,
+    /// The branch's commit.
+    tip: String,
+    release: std::path::PathBuf,
+    sink: Arc<CaptureSink>,
+    session: TestSession,
+    doors: Arc<PassDoors>,
+    id: platitude_core::OperationId,
+}
+
+/// [`Deleting`], git ending the delete as `ends` says once let go.
+async fn deleting(ends: &str) -> Deleting {
+    let (mut repo, _head) = scenario();
+    let tip = off_main(&mut repo, "unmerged");
+    let beside = repo.path.with_file_name("beside");
+    repo.git(&["worktree", "add", "-b", "beside", &beside.to_string_lossy()]);
+    let release = release_of(&repo);
+    let held = format!("{}{ends}", barrier_hook(&release));
+    repo.write_hook("reference-transaction", &held);
+    let (sink, session, doors) = open_with_doors(&repo);
+    sink.opened_graph(&session, 6).await;
+    let from = mark(&sink);
+    let id = session
+        .submit(NameWrite::DeleteBranch {
+            at: crate::support::seen::at(&session, "refs/heads/unmerged"),
+            name: "unmerged".into(),
+            force: true,
+        })
+        .map(|asked| asked.id)
+        .expect("accepted");
+    assert!(!relaid(&sink, from, 0).await.contains(&tip));
+    Deleting {
+        repo,
+        beside,
+        tip,
+        release,
+        sink,
+        session,
+        doors,
+        id,
+    }
+}
+
+impl Deleting {
+    /// The session the tab stands on next, in the worktree beside, over the
+    /// graph this one drew (`Hub::restand_tab`).
+    fn stand_beside(&self, doors: Option<Arc<dyn PassHooks>>) -> (Arc<CaptureSink>, TestSession) {
+        let drawn = self.session.take_drawn_graph(|| {});
+        self.session.close();
+        let sink = CaptureSink::over(&self.beside);
+        let next = RepoSession::open_standing_in(
+            crate::support::exec::isolated(),
+            tokio::runtime::Handle::current(),
+            self.beside.clone(),
+            sink.clone(),
+            doors,
+            RuleBook::default(),
+            Some(drawn),
+        );
+        (sink, TestSession::new(next))
+    }
+
+    /// Lets git go on, and answers what it said of the delete.
+    async fn let_go(&self) -> Option<String> {
+        std::fs::write(&self.release, b"go").expect("release the hook");
+        write_answer(&self.sink, self.id).await
+    }
+
+    /// The branch made again where it stood, and `next` read since: whether
+    /// its commit is drawn, as it is once no delete keeps it off.
+    async fn drawn_once_made_again(&mut self, sink: &CaptureSink, next: &Arc<RepoSession>) -> bool {
+        self.repo.git(&["branch", "unmerged", &self.tip]);
+        let from = mark(sink);
+        crate::support::session::poll_landed(next).await;
+        sink.events.lock().unwrap()[from..]
+            .iter()
+            .any(|e| drawn_in(e, &self.tip))
+    }
+}
+
+/// Waits out everything an opening reads and draws.
+async fn opening_over(sink: &CaptureSink, session: &Arc<RepoSession>) {
+    sink.opening_settled(session).await;
+    bounded("the opening's worktrees", session.wait_for_carried_pass()).await;
+    bounded("the opening's graph", session.wait_for_graph_passes()).await;
+}
+
+fn ever_drew(sink: &CaptureSink, oid: &str) -> bool {
+    sink.count(|e| drawn_in(e, oid)) > 0
+}
+
+/// Waits for the word that `id` has been read for.
+async fn read_for(sink: &CaptureSink, next: &Arc<RepoSession>, id: platitude_core::OperationId) {
+    next.read_for(id.as_u64());
+    sink.wait_for("the word for the delete", |evs| {
+        evs.iter()
+            .any(|e| matches!(e, SessionEvent::ReadFor { id: got } if *got == id))
+            .then_some(())
+    })
+    .await;
+}
+
+/// The tab stood in another worktree while git is at the delete: the next
+/// session's walks find the branch still, and its commit stays off the
+/// graph — until the delete has landed and been read for, which puts it down.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delete_still_out_keeps_its_commits_off_in_the_worktree_the_tab_stands_in_next() {
+    let mut deleting = deleting("").await;
+    let (sink, next) = deleting.stand_beside(None);
+    opening_over(&sink, &next).await;
+    assert!(!answered(&deleting.sink, deleting.id), "git was still held");
+    let listed = sink.count(|e| {
+        matches!(e, SessionEvent::RefsLoaded { snapshot, .. }
+            if snapshot.local_named("unmerged").is_some())
+    });
+    assert!(listed > 0, "the branch is there for a walk to find");
+    assert!(!ever_drew(&sink, &deleting.tip), "drawn back by the walk");
+
+    assert_eq!(deleting.let_go().await, None);
+    read_for(&sink, &next, deleting.id).await;
+    assert!(
+        !ever_drew(&sink, &deleting.tip),
+        "drawn back by the landing"
+    );
+    assert!(
+        deleting.drawn_once_made_again(&sink, &next).await,
+        "the delete was read for, and kept its commit off all the same"
+    );
+    next.close_and_wait().await;
+    deleting.session.close_and_wait().await;
+}
+
+/// What ends git's delete as a hook turning it down.
+const REFUSED: &str = "if [ \"$1\" = prepared ]; then exit 1; fi\n";
+
+/// Refused after the tab moved on, the delete's commit is laid out again at
+/// the word of it (`RepoSession::left_refused`), with nothing read.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delete_refused_after_the_tab_moved_on_puts_its_commits_back() {
+    let deleting = deleting(REFUSED).await;
+    let (sink, next) = deleting.stand_beside(None);
+    opening_over(&sink, &next).await;
+    assert!(!ever_drew(&sink, &deleting.tip), "drawn back by the walk");
+
+    assert!(deleting.let_go().await.is_some(), "the hook refused it");
+    let from = mark(&sink);
+    next.left_refused(deleting.id.as_u64());
+    assert!(relaid(&sink, from, 0).await.contains(&deleting.tip));
+    next.close_and_wait().await;
+    deleting.session.close_and_wait().await;
+}
+
+/// …and where no walk of the session standing there has landed yet, that
+/// walk draws it: the graph handed on is not laid out again off readings not
+/// made yet, which would take its uncommitted rows down.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delete_refused_ahead_of_the_first_walk_there_is_drawn_by_it() {
+    let deleting = deleting(REFUSED).await;
+    let (sink, next) = deleting.stand_beside(None);
+    next.left_refused(deleting.id.as_u64());
+    assert!(deleting.let_go().await.is_some(), "the hook refused it");
+    opening_over(&sink, &next).await;
+    let first = sink.events.lock().unwrap().iter().find_map(|e| match e {
+        SessionEvent::LogRelaid { .. } => Some(("laid", drawn_in(e, &deleting.tip))),
+        SessionEvent::LogReplaced { .. } => Some(("walked", drawn_in(e, &deleting.tip))),
+        _ => None,
+    });
+    assert_eq!(first, Some(("walked", true)));
+    next.close_and_wait().await;
+    deleting.session.close_and_wait().await;
+}
+
+/// Landed with the walk behind it failed, the delete goes on keeping its
+/// commits off as the tab moves on, and the first walk there — begun after it
+/// landed, however many the last session had asked for — puts it down.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_landed_delete_no_walk_answered_for_is_put_down_by_the_first_walk_there() {
+    let mut deleting = deleting("").await;
+    deleting.doors.fail_every_pass(PassStep::Swapping);
+    for _ in 0..8 {
+        let fell = deleting.session.refresh_log_tracked().outcome();
+        assert_eq!(bounded("a failed walk", fell).await, RefreshOutcome::Failed);
+    }
+    assert_eq!(deleting.let_go().await, None);
+    assert_eq!(
+        write_settled(&deleting.sink, deleting.id).await,
+        [FollowUp::Graph]
+    );
+    let (sink, next) = deleting.stand_beside(None);
+    opening_over(&sink, &next).await;
+    assert!(!ever_drew(&sink, &deleting.tip));
+    assert!(
+        deleting.drawn_once_made_again(&sink, &next).await,
+        "the delete stands on past a walk begun after it landed"
+    );
+    next.close_and_wait().await;
+    deleting.session.close_and_wait().await;
+}
+
+/// The read made for a delete walks whatever it finds moved: a walk that
+/// failed behind the refs that lost the name left the record its commits,
+/// and nothing else asks for another.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delete_read_for_is_walked_for_where_nothing_moved() {
+    let deleting = deleting("").await;
+    let doors = Arc::new(PassDoors::default());
+    doors.fail_every_pass(PassStep::Swapping);
+    let (sink, next) = deleting.stand_beside(Some(Arc::clone(&doors) as _));
+    opening_over(&sink, &next).await;
+    assert_eq!(deleting.let_go().await, None);
+    let polled = next.refresh_poll_tracked().outcome();
+    assert_eq!(
+        bounded("the poll that finds the name gone", polled).await,
+        RefreshOutcome::Failed
+    );
+    doors.stop_failing();
+    read_for(&sink, &next, deleting.id).await;
+    let stale = sink
+        .events
+        .lock()
+        .unwrap()
+        .iter()
+        .rev()
+        .find_map(|e| match e {
+            SessionEvent::LogStale { stale } => Some(*stale),
+            _ => None,
+        });
+    assert_eq!(stale, Some(false), "walked ahead of the word");
+    assert!(!ever_drew(&sink, &deleting.tip));
+    next.close_and_wait().await;
+    deleting.session.close_and_wait().await;
 }
