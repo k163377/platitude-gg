@@ -278,12 +278,12 @@ async fn place_names_the_worktree_and_the_repository_it_hangs_off() {
     assert_eq!(real(&main.info.workdir), real(&repo_dir.path));
     assert_eq!(real(&hung.info.workdir), real(&linked));
     assert_eq!(
-        real(&main.repo),
+        real(main.repo.as_deref().unwrap()),
         real(&repo_dir.path),
         "the repository's own worktree names it"
     );
     assert_eq!(
-        real(&hung.repo),
+        real(hung.repo.as_deref().unwrap()),
         real(&repo_dir.path),
         "and the linked worktree answers with the same one"
     );
@@ -635,7 +635,7 @@ mod periodic {
 
         let real = |path: &std::path::Path| std::fs::canonicalize(path).unwrap();
         assert_eq!(real(&place.info.workdir), real(&linked));
-        assert_eq!(real(&place.repo), real(&repo_dir.path));
+        assert_eq!(real(&place.repo.unwrap()), real(&repo_dir.path));
     }
 
     /// Where the git directory is kept apart from the worktree (a submodule's),
@@ -673,7 +673,7 @@ mod periodic {
             .await
             .unwrap();
         assert_eq!(real(&place.info.workdir), real(&repo_dir.path));
-        assert_eq!(real(&place.repo), real(&kept));
+        assert_eq!(real(&place.repo.unwrap()), real(&kept));
     }
 
     /// A run that ends by itself ends nothing it started: the fsmonitor daemon

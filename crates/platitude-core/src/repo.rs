@@ -332,16 +332,17 @@ pub struct Place {
     /// The repository's own worktree — what a tab is named after.
     /// Every worktree of one repository answers the same path
     /// ([`crate::worktrees::WorktreeEntry::main`]). A bare repository puts
-    /// its bare directory here, the only name it has.
-    pub repo: PathBuf,
+    /// its bare directory here, the only name it has. `None` where git
+    /// would not give the listing it is read off: whose worktree this is
+    /// stays unsaid, and is not another repository's for that.
+    pub repo: Option<PathBuf>,
 }
 
 /// [`open`], and the repository the worktree it found belongs to —
 /// what tells linked worktrees of one repository from two repositories
 /// (デザイン規約 §タブの所作「同じリポジトリのタブは 1 枚」).
 ///
-/// A listing git will not give does not stop the opening: the worktree then
-/// stands for itself.
+/// A listing git will not give does not stop the opening ([`Place::repo`]).
 pub async fn place(
     executor: &GitExecutor,
     path: &Path,
@@ -352,10 +353,10 @@ pub async fn place(
         Ok(entries) => entries
             .into_iter()
             .find(|entry| entry.main)
-            .map_or_else(|| info.workdir.clone(), |entry| PathBuf::from(entry.path)),
+            .map(|entry| PathBuf::from(entry.path)),
         Err(error) => {
-            tracing::warn!(%error, path = %info.workdir.display(), "no worktree listing: the worktree stands for itself");
-            info.workdir.clone()
+            tracing::warn!(%error, path = %info.workdir.display(), "no worktree listing: whose worktree it is stays unsaid");
+            None
         }
     };
     Ok(Place { info, repo })

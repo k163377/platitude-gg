@@ -129,7 +129,11 @@ impl TabsModel {
     /// that page's to say (`worktree_not_opened`).
     #[qslot]
     fn open_worktree_path(&mut self, tab_id: i32, path: String) {
-        self.ask(path, AskedFrom::Page(tab_id));
+        let Some(tab) = self.items.iter().find(|tab| tab.tab_id == tab_id) else {
+            return;
+        };
+        let repo = tab.repo_path.clone();
+        self.ask(path, AskedFrom::Page { tab_id, repo });
     }
 
     /// Opens a plain filesystem path no page asked for (a clone just made,

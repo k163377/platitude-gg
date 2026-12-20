@@ -98,12 +98,21 @@ impl TabsModel {
     pub(super) fn land(&mut self, ask: &Ask, msg: OpenMsg) {
         match msg {
             OpenMsg::Placed { place } => {
-                let worktree = crate::urlpath::shown_path(&place.info.workdir.to_string_lossy());
-                let repo = crate::urlpath::shown_path(&place.repo.to_string_lossy());
-                if let AskedFrom::Page(tab_id) = ask.from
-                    && climbed_out_of(&ask.path, &worktree, &repo)
+                let shown =
+                    |path: &std::path::Path| crate::urlpath::shown_path(&path.to_string_lossy());
+                let worktree = shown(&place.info.workdir);
+                // Where git would not say whose the worktree is, it is the
+                // repository's whose page listed it; off no page, it stands
+                // for itself.
+                let repo = match (&place.repo, &ask.from) {
+                    (Some(repo), _) => shown(repo),
+                    (None, AskedFrom::Page { repo, .. }) => repo.clone(),
+                    (None, AskedFrom::Picker | AskedFrom::Path) => worktree.clone(),
+                };
+                if let AskedFrom::Page { tab_id, repo: own } = &ask.from
+                    && worktree_no_more(own, &ask.path, &worktree, &repo)
                 {
-                    self.refuse_worktree(tab_id, &ask.path, NOT_A_WORKTREE);
+                    self.refuse_worktree(*tab_id, &ask.path, NOT_A_WORKTREE);
                     return;
                 }
                 match landing_for(&self.items, &worktree, &repo) {
@@ -118,7 +127,7 @@ impl TabsModel {
                 kind,
                 message,
                 worktree_why,
-            } => match ask.from {
+            } => match &ask.from {
                 AskedFrom::Picker => {
                     tracing::info!(path = %path.display(), kind, "picked folder refused");
                     self.open_rejected(
@@ -128,9 +137,9 @@ impl TabsModel {
                         near,
                     );
                 }
-                AskedFrom::Page(tab_id) => {
+                AskedFrom::Page { tab_id, .. } => {
                     tracing::info!(path = %path.display(), why = worktree_why, %message, "worktree not opened");
-                    self.refuse_worktree(tab_id, &ask.path, worktree_why);
+                    self.refuse_worktree(*tab_id, &ask.path, worktree_why);
                 }
                 // The folder gets a tab, named by itself, and the page shows
                 // the refusal.
@@ -533,6 +542,16 @@ pub(super) fn landing_for(items: &[TabItem], worktree: &str, repo: &str) -> Land
         return Landing::Switch(at);
     }
     Landing::New
+}
+
+/// Whether the folder at `asked`, which the page showing the repository
+/// `own` listed as a worktree of it, is one no more by git's answer, the
+/// worktree `worktree` of the repository `repo`: a repository of its own
+/// stands there (user decision — ask before changing: refused, not opened
+/// beside), or git climbed out of it ([`climbed_out_of`]).
+fn worktree_no_more(own: &str, asked: &str, worktree: &str, repo: &str) -> bool {
+    let key = platitude_core::repo::open_key;
+    key(own) != key(repo) || climbed_out_of(asked, worktree, repo)
 }
 
 /// Whether git, asked about the worktree at `asked`, climbed out of it: its

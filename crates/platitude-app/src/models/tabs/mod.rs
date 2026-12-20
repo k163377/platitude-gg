@@ -122,13 +122,13 @@ struct Ask {
 
 /// The road an ask came by, which says where its refusal goes
 /// (デザイン規約 §リポジトリを開く).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum AskedFrom {
     /// The folder picker: back to it, through the dialog.
     Picker,
-    /// This tab's page, for a worktree of the repository it shows: a notice
-    /// over that page, the strip staying as it stands.
-    Page(i32),
+    /// The page of tab `tab_id`, for a worktree of the repository it shows,
+    /// `repo`: a notice over that page, the strip staying as it stands.
+    Page { tab_id: i32, repo: String },
     /// A bare path — a clone just made, `_PGG_AUTO_OPEN`: a tab of its own,
     /// on its failure screen.
     Path,

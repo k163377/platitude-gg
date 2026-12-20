@@ -256,8 +256,16 @@ fn placed(worktree: &str, repo: &str) -> OpenMsg {
                 object_format: platitude_core::repo::ObjectFormat::Sha1,
                 ref_store: platitude_core::repo::RefStore::Files,
             },
-            repo: repo.into(),
+            repo: Some(repo.into()),
         },
+    }
+}
+
+/// A press on the page of the tab [`standing_in_a_worktree`] puts in front.
+fn pressed_on(front: i32) -> AskedFrom {
+    AskedFrom::Page {
+        tab_id: front,
+        repo: "repo".into(),
     }
 }
 
@@ -269,7 +277,7 @@ fn a_worktree_that_will_not_open_moves_no_tab_and_adds_none() {
     model.land(
         &Ask {
             path: "repo/gone".into(),
-            from: AskedFrom::Page(front),
+            from: pressed_on(front),
         },
         refused("repo/gone"),
     );
@@ -303,10 +311,46 @@ fn a_worktree_git_answers_for_with_the_one_around_it_moves_no_tab() {
     model.land(
         &Ask {
             path: "repo/inside".into(),
-            from: AskedFrom::Page(front),
+            from: pressed_on(front),
         },
         placed("repo", "repo"),
     );
     assert_eq!(ids(&model), [front]);
     assert_eq!(worktrees(&model), ["repo/stood"]);
+}
+
+/// A worktree's folder holding a repository of its own now: not the worktree
+/// asked for, whatever else it opens as.
+#[test]
+fn a_worktree_turned_into_another_repository_moves_no_tab_and_adds_none() {
+    let (front, mut model) = standing_in_a_worktree();
+    model.land(
+        &Ask {
+            path: "repo/beside".into(),
+            from: pressed_on(front),
+        },
+        placed("repo/beside", "repo/beside"),
+    );
+    assert_eq!(ids(&model), [front]);
+    assert_eq!(worktrees(&model), ["repo/stood"]);
+}
+
+/// The worktree opened and git would not list whose it is: it is the
+/// repository's whose page listed it, and the tab stands in it.
+#[test]
+fn a_worktree_git_would_not_place_is_the_repositorys_that_listed_it() {
+    let (front, mut model) = standing_in_a_worktree();
+    let OpenMsg::Placed { mut place } = placed("repo/beside", "repo") else {
+        unreachable!("a placed folder");
+    };
+    place.repo = None;
+    model.land(
+        &Ask {
+            path: "repo/beside".into(),
+            from: pressed_on(front),
+        },
+        OpenMsg::Placed { place },
+    );
+    assert_eq!(ids(&model), [front]);
+    assert_eq!(worktrees(&model), ["repo/beside"]);
 }
