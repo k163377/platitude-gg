@@ -849,6 +849,23 @@ Item {
         }
     }
 
+    // _PGG_AUTO_ACT=avatar-badge: the screen a face's badge opens, with that author in the box (`who=`, the address the
+    // picker would file under) and the keyboard on `Choose avatar…` (`focused=`) — the one door of this screen that comes
+    // with either (`SettingsAppPane.focusPrefill`). No picture shows it: `AVATARS` stands under the view's foot.
+    WindowStage {
+        id: avatarBadgeTimer
+        name: "avatar_badge"
+        after: ["page/avatar_badge/clicked"]
+        running: Harness.autoAct === "avatar-badge"
+        onTriggered: avatarBadgeTimer.complete({
+            "name": "avatar_badge_opened",
+            "when": () => ({ "joined": avatarBadgeTimer.joined(),
+                             "opened": settingsDialog.opened,
+                             "page": PageSettled.windowSettled(window) }),
+            "report": () => "avatar_badge focused=" + acts.appPane.autoChooseAvatarFocused
+                            + " who=" + acts.appPane.chosen.email })
+    }
+
     // The avatar card's four verbs: the page opens them, this finishes each on its own output — the filed row and its
     // picture, that row's `lit`, the candidate list's `opened`, and the row gone after the hold. The screen is the
     // page's dispatch's to open (`AutoActFindVerbs`), so the move joins it. `AVATARS` is the category's last chapter,

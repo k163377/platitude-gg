@@ -364,11 +364,12 @@ pub(super) const TABLE: &[Verb] = &[
         ],
         plain: "line_endings scope=local state=ready were=false",
     },
-    // The card's avatar list, one of its five verbs with a line (as is
-    // `avatar-enter`); the other three wait on the state itself. The list is a popup in
-    // overlay.png, judged as `commit-menu` is. Three popups: the modal
-    // card's dimmer, the card, and the list inside it — which a press
-    // outside closes, so the frame is the scene's (`yield=true`).
+    // The avatar list on the settings screen. Its neighbours
+    // `avatar-settings`, `avatar-row-lit` and `avatar-remove` have no row:
+    // each waits on the state itself. The list is a popup in overlay.png,
+    // judged as `commit-menu` is. Three popups: the modal card's dimmer,
+    // the card, and the list inside it — which a press outside closes, so
+    // the frame is the scene's (`yield=true`).
     Verb {
         name: "avatar-combo",
         when: &[],
@@ -389,6 +390,14 @@ pub(super) const TABLE: &[Verb] = &[
         name: "avatar-enter",
         when: &[],
         plain: "avatar_enter who=true picker=true",
+    },
+    // The badge opens the settings on the author it was pressed on: the
+    // address in the box is that commit's author's, and the keyboard is on
+    // `Choose avatar…`. Both stand under the view's foot, in no picture.
+    Verb {
+        name: "avatar-badge",
+        when: &[],
+        plain: "avatar_badge focused=true who=demo@example.com",
     },
     // The badge's sentence names its address, handed in late (`%1`):
     // `named=` reads the tip against the author it was opened over.

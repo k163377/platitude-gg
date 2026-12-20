@@ -38,8 +38,8 @@ Item {
                    || act === "avatar-assign" || act === "avatar-badge"
                    || act === "avatar-tip") {
             // The first ordinary commit — row 0 is WIP. `avatar-rest` is the identicon; `-hover` the pen badge
-            // (`DetailsPane.avatarPointedAt`); `-badge` the badge pressed, opening the settings card with that author
-            // in the box and the focus on `Choose avatar…`.
+            // (`DetailsPane.avatarPointedAt`); `-badge` the badge pressed, opening the settings card, where the window
+            // finishes the run (`WindowSettingsActs.avatarBadgeTimer`).
             page.activateRow(graphModel.oidAt(1), 1)
             if (act === "avatar-assign") {
                 detailsPane.avatarPointedAt = true
@@ -313,19 +313,18 @@ Item {
                                 + " error=" + AppBackend.avatarErrorKind })
         }
     }
+    // The window completes the run (`WindowSettingsActs.avatarBadgeTimer`).
     PageStage {
         id: avatarBadgeTimer
         name: "avatar_badge"
         order: ["clicked"]
         onTriggered: {
-            if (avatarBadgeTimer.at("start")) {
-                if (!Awaited.all("avatar_badge_ready", { "card": driver.cardSettled }))
-                    return
-                avatarBadgeTimer.input("clicked", () => {
-                    detailsPane.avatarClicked()
-                })
-            }
-            avatarBadgeTimer.complete({ "when": () => ({}), "report": () => driver.verbReport() })
+            if (!Awaited.all("avatar_badge_ready", { "card": driver.cardSettled }))
+                return
+            avatarBadgeTimer.input("clicked", () => {
+                detailsPane.avatarClicked()
+            })
+            avatarBadgeTimer.stop()
         }
     }
     // Read once the card has faded in and the graph's step out from under it has landed: both are animated, and a shot
