@@ -36,9 +36,10 @@ Rectangle {
     /// The doors alone are held while a write replays behind the screen (`RepoPage.doorsHeldWhy`): a switch (the row's
     /// double-click), the name box, the REMOTES `+`, and the menus' write rows. The pane keeps its ink — everything
     /// else goes on working, so `textMuted` over the rows would lie (規約 §無効); what cannot be pressed greys itself.
-    /// Held at `SidebarRowGestures.startEdit` / `activateRow`, `NavHeader.addHeld` / `NavRail.addHeld` and
-    /// `askAddRemote`, `AppMenu.heldReason`; the graph's doors read the same line (`RepoPage.switchToRef` /
-    /// `rowDoubleClicked`, `CommitRowMenu.heldReason`). Which operations replay is core's word
+    /// Held at `SidebarRowGestures.startEdit`, `NavHeader.addHeld` / `NavRail.addHeld` and `askAddRemote`,
+    /// `AppMenu.heldReason`, and for the switch at the door the graph's go through (`RepoPage.switchToRef`, which says it
+    /// did not switch); the graph's others read the same line (`RepoPage.rowDoubleClicked`,
+    /// `CommitRowMenu.heldReason`). Which operations replay is core's word
     /// (`OperationKind::replays_history` → `RepoTab.replaying`), git's vocabulary kept there. Only a plan folds the
     /// pane (`frozen`): a plain rebase holds the doors alone — a write over in a moment must not make the column jump.
     property bool doorsHeld: false

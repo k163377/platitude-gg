@@ -549,7 +549,12 @@ Item {
                     return
                 // What each door did, read at the press.
                 op.input("tried", () => {
-                    // ---- the graph's two doors, before the pane's ----------------
+                    // ---- the left menu's double-click ----------------------------
+                    // Ahead of the graph's press, which is told in the same words: alike, the two are one notice.
+                    sidebarPane.activateRow("branch", acts.heldBranch, acts.heldBranch,
+                                            branchesModel.oidOfName(acts.heldBranch))
+                    op.witness("rowtold", page.noticeCard.open ? page.noticeCard.label : "")
+                    // ---- the graph's two doors, before the pane's other ones -----
                     // Every switch on the graph side ends at `RepoPage.switchToRef`; `false` is a press it turned away.
                     op.witness("road", page.switchToRef("branch", acts.heldBranch) === false)
                     // The row menu keeps its rows, greyed; `drop` is read as the one row that cannot be undone — on
@@ -561,9 +566,7 @@ Item {
                     op.witness("drop", dropCommitItem.present && dropCommitItem.menuHeldReason !== "")
                     commitMenu.close()
                     // ---- and the pane's ------------------------------------------
-                    // The box, asked for where a hand asks. The double-click's refusal shares its gate
-                    // (`SidebarRowGestures.held`) and goes unreported: a run cannot tell a refused switch from one not
-                    // landed.
+                    // The box, asked for where a hand asks.
                     sidebarPane.beginRename("branch", acts.heldBranch, acts.heldBranch)
                     // The ref menu's rows stay and grey (`AppMenu.heldReason`); the reason is a tooltip, forced since a
                     // pointer cannot be put on a row (verify-ui §hover の絵の撮り方).
@@ -587,8 +590,10 @@ Item {
                + " frozen=" + page.sidebarFrozen
                // The graph's side.
                + " road=" + navHeldTimer.witnessed("road")
-               // …and the press told it did not switch (`RepoPage.pressHeld`).
+               // …and the press told it did not switch (`RepoPage.pressHeld`), the left menu's double-click on its
+               // own ahead of it.
                + " noticed=" + (page.noticeCard.open ? page.noticeCard.label : "")
+               + " rowtold=" + navHeldTimer.witnessed("rowtold")
                + " rowmenu=" + navHeldTimer.witnessed("rowmenu")
                + " drop=" + navHeldTimer.witnessed("drop")
                // The pane's.

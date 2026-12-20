@@ -164,12 +164,13 @@ pub(super) const TABLE: &[Verb] = &[
     // window, so the doors are the line and the picture is the rows around
     // them staying. `frozen=false` tells this apart from the plan's freeze,
     // which takes the pane whole. The turned-away switch says so on the
-    // notice bar (`RepoPage.pressHeld`).
+    // notice bar (`RepoPage.pressHeld`), `rowtold=` off the left menu's
+    // double-click alone.
     Verb {
         name: "doors-held",
         when: &[],
         plain: "doors_held held=true frozen=false road=true noticed=Did not switch to base \
-                rowmenu=true drop=true box=false plus=true menu=true switchrow=true why=true",
+                rowtold=Did not switch to base rowmenu=true drop=true box=false plus=true menu=true switchrow=true why=true",
     },
     // The row taken away before git answered
     // (デザイン規約 §消す操作は先に画面から消す). `row=-1` is the sidebar

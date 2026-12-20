@@ -36,9 +36,9 @@ QtObject {
     property int headRevision: 0
     readonly property bool menuOpen: gestures.menuDoor !== null
 
-    /// The pane's write doors are held (`SidebarPane.doorsHeld`). Only the two gestures that write, or open a box to
-    /// write with, answer for it; a click, a fold and a scroll go on working
-    /// (デザイン規約 §消す操作は先に画面から消す「消すのは行だけ、周りは生きたまま」).
+    /// The pane's write doors are held (`SidebarPane.doorsHeld`): no name box opens (`startEdit`). A double-click's
+    /// switch is held, and told, at the page's one door for it (`activateRow`); a click, a fold and a scroll go on
+    /// working (デザイン規約 §消す操作は先に画面から消す「消すのは行だけ、周りは生きたまま」).
     property bool held: false
 
     /// The sidebar's one `ReclickGesture` (one per surface — see its header). What the wait was
@@ -256,12 +256,11 @@ QtObject {
     }
     /// Double-click: where the row leads (デザイン規約 §左メニューの所作).
     function activateRow(kind, name, full, oidHex) {
-        // Held: a switch and the tag row's new-branch box, which write. A worktree row goes through — moving to another
-        // worktree writes nothing here (a branch it takes there goes through that worktree's door,
+        // Held doors are each target's own to answer for: the page turns the switch away and says so
+        // (`RepoPage.pressHeld`), and the tag row's box does not open (`startEdit`). A worktree row goes through —
+        // moving to another worktree writes nothing here (a branch it takes there goes through that worktree's door,
         // `WorktreeBranchFlow`), and the running write outlives the page that asked for it
         // (`RepoSession::close`, デザイン規約 §左メニューの所作「履歴を書き換える write が走っている間は、戸だけ閉じる」).
-        if (gestures.held && kind !== "worktree")
-            return
         const id = full !== "" ? full : name
         if (GitFacts.namesBranch(kind))
             gestures.host.refSwitchRequested(kind, id)
