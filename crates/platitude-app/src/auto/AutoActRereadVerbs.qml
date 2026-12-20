@@ -9,7 +9,8 @@ import platitude.ui
 /// the diff's rows (`diff-reread`). Each puts the pane's hand where a hand would be (`HandWatch.stir`), makes the read
 /// with a write of this window's or an edit from outside, and reports once the pane has weighed it (`RowKeep`). And
 /// what a stash pushed from outside, which renumbers every entry, does to whatever stands on a STASHES row
-/// (`stash-reread`).
+/// (`stash-reread`), and what a row gone, or a landing nobody pressed for, does to the name box standing
+/// (`box-reread`).
 // `Item` because `QtObject` has no default property to hold the timers below.
 Item {
     id: acts
@@ -63,6 +64,21 @@ Item {
             stashTimer.order = stashTimer.form === "box" ? ["clicked", "boxed", "pushed", "polled"]
                                                         : ["clicked", "pointed", "raised", "pushed", "polled"]
             stashTimer.start()
+            return true
+        }
+        if (act === "box-reread") {
+            // `<nav|graph>` (the opening preset, whose tree is dirty) — a name box standing while a git outside changes
+            // what its row stands on. `nav`: a left menu row of each kind, its box open, and the thing it names taken
+            // away. `graph`: a tag's name half typed on HEAD's row and the uncommitted work put in a stash, which the
+            // page follows to HEAD, a row further down; then one half typed on a commit made since, which the page is
+            // not reading, and that commit amended away.
+            boxTimer.onGraph = arg === "graph"
+            boxTimer.order = boxTimer.onGraph
+                ? ["boxed", "emptied", "landed", "typed", "committed", "committed_read", "boxed_again", "amended",
+                   "amended_read"]
+                : boxTimer.kinds.reduce((stages, kind) => stages.concat([kind + "_boxed", kind + "_taken",
+                                                                         kind + "_read"]), ["added", "added_read"])
+            boxTimer.start()
             return true
         }
         return false
@@ -310,6 +326,200 @@ Item {
                                  "weighed": !acts.sidebar.rowKeep.busy,
                                  "page": PageSettled.settled(acts.page) }),
                 "report": () => op.line() })
+        }
+    }
+
+    // box-reread. A name box whose row a git outside took away comes down with it, in the left menu
+    // (`SidebarRowGestures.closeGoneBox`) and on the graph (`GraphPane.closeGoneBox`): `left=` names what a box is
+    // still keyed on once the rows are read, and `asks=true` is the questions git's answers raise having room
+    // (`RepoPage.askRoom`). The graph's box stands through a landing the tree causes (`RepoPage.activateRow`'s
+    // `followsTree`): `stood=` is the box on its row as the page stood on HEAD, and `typed=` what it held after one
+    // more key, put in where the window's keys go — the landing moves the list's current row, whose delegate Qt hands
+    // the keys to (`GraphRowChips`).
+    PageStage {
+        id: boxTimer
+        name: "box_reread"
+        property bool onGraph: false
+        /// The left menu's kinds of row, in the order their rows are taken away.
+        readonly property var kinds: ["branch", "remote", "worktree", "stash", "tag"]
+        readonly property string typed: "half-type"
+        /// A git outside, as a terminal's. Says whether it took the command.
+        function outside(args) {
+            return Harness.runGit(acts.repoTab.repoPath, args.join("\n")).startsWith("0 ")
+        }
+        /// What git knows the `kind` row of the run by; empty while it is not listed.
+        function listed(kind) {
+            if (kind === "branch")
+                return acts.driver.branchesModel.oidOfName("feature/topic-a") !== "" ? "feature/topic-a" : ""
+            if (kind === "remote")
+                return acts.driver.remotesModel.oidOfName("origin/feature/remote-only") !== ""
+                    ? "origin/feature/remote-only" : ""
+            if (kind === "tag")
+                return acts.driver.tagsModel.oidOfName("v0.3-local") !== "" ? "v0.3-local" : ""
+            if (kind === "stash")
+                return acts.stashesModel.fullAt(0)
+            const trees = acts.driver.worktreesModel
+            for (let at = 0; at < trees.shown(); at++)
+                if (trees.nameAt(at) === "side")
+                    return trees.fullAt(at)
+            return ""
+        }
+        /// Takes the row away: the branch, the tag and the entry as a terminal deletes them, the remote-tracking ref
+        /// as a prune does.
+        function take(kind) {
+            const id = boxTimer.witnessed(kind + "Id")
+            return boxTimer.outside(kind === "branch" ? ["branch", "-D", id]
+                                  : kind === "remote" ? ["update-ref", "-d", "refs/remotes/" + id]
+                                  : kind === "worktree" ? ["worktree", "remove", id]
+                                  : kind === "stash" ? ["stash", "drop", "-q"] : ["tag", "-d", id])
+        }
+        /// Puts a tag's box on the row of `oid`, a name half typed in it — the way a delegate built again puts it back
+        /// (`GraphRowDelegate.takeNamingFocus`), so the box on screen holds it. Says whether the row is built.
+        function boxOn(oid) {
+            const view = acts.driver.graphPane.view
+            const row = view.itemAtIndex(acts.graphModel.rowOf(oid))
+            if (row === null)
+                return false
+            acts.driver.graphPane.startTagging(oid)
+            view.namingText = boxTimer.typed
+            row.takeNamingFocus()
+            return true
+        }
+        function onNav() {
+            const op = boxTimer
+            if (op.at("start")) {
+                if (!Awaited.all("box_reread_rows", { "page": PageSettled.settled(acts.page) }))
+                    return
+                op.input("added", () => op.outside(["worktree", "add", "-q", "--detach", "../side"]))
+                return
+            }
+            // Asked again each beat until it is read, as below: the window hears a git outside only by reading again.
+            if (op.at("added")) {
+                op.input("added_read", () => {
+                    acts.repoTab.pollNow()
+                    return op.listed("worktree") !== ""
+                })
+                return
+            }
+            for (let at = 0; at < op.kinds.length; at++) {
+                const kind = op.kinds[at]
+                const last = at === 0 ? "" : op.kinds[at - 1]
+                if (op.at(last === "" ? "added_read" : last + "_read")) {
+                    // The box follows the rows a turn after they change (`SidebarRowGestures.rowsRebuiltLater`).
+                    if (!Awaited.all("box_reread_followed", { "laid": op.still("key", acts.sidebar.editKey) }))
+                        return
+                    op.input(kind + "_boxed", () => {
+                        if (last !== "")
+                            op.witness(last + "Left", acts.sidebar.editKey)
+                        const id = op.witness(kind + "Id", op.listed(kind))
+                        acts.sidebar.beginRename(kind === "worktree" ? "worktreeFolder" : kind, id, "half-typed")
+                        return acts.sidebar.editKey !== ""
+                    })
+                    return
+                }
+                if (op.at(kind + "_boxed")) {
+                    op.input(kind + "_taken", () => op.take(kind))
+                    return
+                }
+                if (op.at(kind + "_taken")) {
+                    op.input(kind + "_read", () => {
+                        acts.repoTab.pollNow()
+                        return op.listed(kind) === ""
+                    })
+                    return
+                }
+            }
+            if (!Awaited.all("box_reread_followed", { "laid": op.still("key", acts.sidebar.editKey) }))
+                return
+            op.complete({
+                "name": "box_reread_read",
+                "when": () => ({ "page": PageSettled.settled(acts.page) }),
+                "report": () => "box_reread where=nav left="
+                                + op.kinds.slice(0, -1).map(kind => op.witnessed(kind + "Left"))
+                                          .concat([acts.sidebar.editKey]).filter(key => key !== "").join(",")
+                                + " asks=" + acts.page.askRoom })
+        }
+        onTriggered: {
+            const op = boxTimer
+            const page = acts.page
+            const pane = acts.driver.graphPane
+            const worktree = acts.driver.worktree
+            if (!op.onGraph) {
+                op.onNav()
+                return
+            }
+            if (op.at("start")) {
+                if (!Awaited.all("box_reread_opened", { "wip": page.wipShown, "page": PageSettled.settled(page) }))
+                    return
+                op.input("boxed", () => {
+                    op.witness("oid", worktree.headOid)
+                    return op.boxOn(worktree.headOid)
+                })
+                return
+            }
+            if (op.at("boxed")) {
+                op.input("emptied", () => op.outside(["stash", "push", "-q", "--include-untracked"]))
+                return
+            }
+            if (op.at("emptied")) {
+                op.input("landed", () => {
+                    acts.repoTab.pollNow()
+                    return page.selectedOid === op.witnessed("oid")
+                })
+                return
+            }
+            if (op.at("landed")) {
+                if (!Awaited.all("box_reread_landed", { "page": PageSettled.settled(page) }))
+                    return
+                op.input("typed", () => {
+                    op.witness("stood", pane.namingOid === op.witnessed("oid"))
+                    Harness.clickKey(Qt.Key_D, Qt.NoModifier, "d")
+                    op.witness("typed", pane.namingText)
+                })
+                return
+            }
+            if (op.at("typed")) {
+                op.input("committed",
+                         () => op.outside(["commit", "-q", "--allow-empty", "-m", "chore: commit outside"]))
+                return
+            }
+            if (op.at("committed")) {
+                op.input("committed_read", () => {
+                    acts.repoTab.pollNow()
+                    return worktree.headOid !== op.witnessed("oid") && acts.graphModel.rowOf(worktree.headOid) >= 0
+                })
+                return
+            }
+            if (op.at("committed_read")) {
+                if (!Awaited.all("box_reread_made", { "page": PageSettled.settled(page) }))
+                    return
+                op.input("boxed_again", () => {
+                    op.witness("amends", worktree.headOid)
+                    return op.boxOn(worktree.headOid)
+                })
+                return
+            }
+            if (op.at("boxed_again")) {
+                op.input("amended",
+                         () => op.outside(["commit", "-q", "--amend", "--allow-empty", "-m", "chore: amend outside"]))
+                return
+            }
+            if (op.at("amended")) {
+                op.input("amended_read", () => {
+                    acts.repoTab.pollNow()
+                    return acts.graphModel.rowOf(op.witnessed("amends")) < 0
+                })
+                return
+            }
+            op.complete({
+                "name": "box_reread_read",
+                "when": () => ({ "page": PageSettled.settled(page),
+                                 "gone": acts.graphModel.rowOf(op.witnessed("amends")) < 0,
+                                 "read": page.selectedOid === op.witnessed("oid") }),
+                "report": () => "box_reread where=graph stood=" + op.witnessed("stood")
+                                + " typed=" + op.witnessed("typed")
+                                + " left=" + (pane.namingOid === "" ? "" : "commit")
+                                + " asks=" + page.askRoom })
         }
     }
 

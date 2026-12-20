@@ -22,8 +22,13 @@ QtObject {
     required property NavSectionModel branchesModel
     required property NavSectionModel worktreesModel
     required property NavSectionModel tagsModel
-    /// The entries a stash's box stands on (`closeGoneStashBox`).
-    required property NavSectionModel stashesModel
+    /// Each section's model by its kind (`SidebarPane.sectionModels`), for the rows the keys name (`rowOf`).
+    required property var sectionModels
+    /// The row `key` names (`NavList.keyOf`): its section, and what that section knows it by.
+    function rowOf(key) {
+        const cut = key.indexOf(":")
+        return { "section": gestures.sectionModels[key.slice(0, cut)], "name": key.slice(cut + 1) }
+    }
 
     /// The page's standing menu's door (`SidebarPane.menuDoor`), null while none stands — raised on these rows or
     /// anywhere else. One property: what is weighed is both at once, that a menu stands and whether it is the open
@@ -182,6 +187,8 @@ QtObject {
         if (!gestures.editWaiting)
             return
         gestures.editWaiting = false
+        // Held for another try, which a row gone while git was asked has none of.
+        gestures.closeGoneBox()
     }
     /// The panel's hand (`HandWatch`), which the open row's seat reads: a row the rows moved under opens only once
     /// the hand has moved.
@@ -206,17 +213,22 @@ QtObject {
         openRowSeat.openFacts(key, at, row, now, model, name)
     }
     function rowsRebuilt() {
-        gestures.closeGoneStashBox()
+        gestures.closeGoneBox()
         openRowSeat.rowsRebuilt()
     }
-    /// A stash's box stands on its entry, not on the place git lists it at (user decision — ask before changing): the
-    /// row is known by its commit (`NavList.keyOf`), so an entry put on or taken off above it moves the box down or up
-    /// with its own row. The entry gone, the box comes down (`stopEdit`): a box keyed on no row would hold the
-    /// questions git's answers raise (`RepoPage.askRoom`) and the folded rail's peek for nothing. Asked a turn after
-    /// the rows changed (`rowsRebuiltLater`): inside the model's own news it would be borrowed twice.
-    function closeGoneStashBox() {
-        if (gestures.editKey !== "" && gestures.editKind === "stash"
-                && gestures.stashesModel.oidOfFull(gestures.editId) === "")
+    /// A box stands on what its row names, not on the place it is listed at (user decision — ask before changing): a
+    /// stash's row is known by its commit (`NavList.keyOf`), so an entry put on or taken off above it moves the box
+    /// down or up with its own row. That row gone from its section — deleted, pruned or renamed by another git —, the
+    /// box comes down (`stopEdit`): a box keyed on no row would hold the questions git's answers raise
+    /// (`RepoPage.askRoom`), the rows that open under the hand (`OpenRowSeat.blockedBy`) and the folded rail's peek for
+    /// nothing. A row a filter or a fold hides is listed still (`NavSectionModel.lists`), and a rename that is out
+    /// takes its own row away: that box is git's answer's (`editWaiting`). Asked a turn after the rows changed
+    /// (`rowsRebuiltLater`): inside the model's own news it would be borrowed twice. Headless: `box-reread nav`.
+    function closeGoneBox() {
+        if (gestures.editKey === "" || gestures.editWaiting)
+            return
+        const row = gestures.rowOf(gestures.editKey)
+        if (!row.section.lists(row.name))
             gestures.stopEdit()
     }
     function closeFacts(key, now) {
@@ -243,11 +255,8 @@ QtObject {
     /// What keeps the row `to` goes to (`NavFacts.place`) off the graph, as that row's own click says it
     /// (`NavList.refActivated`).
     function hiddenKeyAt(to) {
-        const cut = to.key.indexOf(":")
-        const kind = to.key.slice(0, cut)
-        const section = kind === "remote" ? gestures.remotesModel
-                      : kind === "worktree" ? gestures.worktreesModel : gestures.branchesModel
-        return section.hiddenKeyOf(to.key.slice(cut + 1))
+        const row = gestures.rowOf(to.key)
+        return row.section.hiddenKeyOf(row.name)
     }
     /// The rows this gesture was made on have gone (the folded rail's peek closed): the memory and the wait go with
     /// them, or the next visit's first click comes up as a second one (the three teardowns: `reclick` above).

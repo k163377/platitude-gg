@@ -18,11 +18,8 @@ import platitude.ui.words
 Rectangle {
     id: rail
 
-    required property var branchesModel
-    required property var remotesModel
-    required property var worktreesModel
-    required property var stashesModel
-    required property var tagsModel
+    /// Each section's model by its kind (`SidebarPane.sectionModels`).
+    required property var sectionModels
 
     /// The section open beside the rail; its cell keeps the hover wash.
     property string openKind: ""
@@ -42,31 +39,24 @@ Rectangle {
     /// The empty REMOTES cell was clicked: add the first remote (the open band's `+`, NavHeader).
     signal addRemoteRequested()
 
-    function modelOf(kind) {
-        return kind === "branch" ? rail.branchesModel
-             : kind === "remote" ? rail.remotesModel
-             : kind === "worktree" ? rail.worktreesModel
-             : kind === "stash" ? rail.stashesModel : rail.tagsModel
-    }
-
     /// A section's row count, 0 without a model: closing a tab takes the models down before this rail, and its
     /// bindings would throw on null. WORKTREES is never 0 (git lists the main checkout too), and a section off the
     /// graph counts what it lists all the same.
     function countOf(kind) {
-        const section = rail.modelOf(kind)
+        const section = rail.sectionModels[kind]
         return section ? section.total : 0
     }
     /// What a section holds, which says whether its cell has anything to open: the count, and in REMOTES the remotes
     /// with no branch, which stand as rows the count of branches leaves out (`NavSectionModel.holds`). 0 without a
     /// model, as `countOf`.
     function holdsOf(kind) {
-        const section = rail.modelOf(kind)
+        const section = rail.sectionModels[kind]
         return section ? section.holds : 0
     }
 
     /// What a section's eye says (`NavSectionModel.graphEye`); "" without a model, as `countOf`.
     function eyeOf(kind) {
-        const section = rail.modelOf(kind)
+        const section = rail.sectionModels[kind]
         return section ? section.graphEye : ""
     }
 

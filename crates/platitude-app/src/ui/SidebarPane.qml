@@ -16,6 +16,12 @@ Rectangle {
     required property var worktreesModel
     required property var stashesModel
     required property var tagsModel
+    /// Each section's model by the kind of thing it lists (`NavKinds`): where the rail's cells, the section open beside
+    /// it and the rows' keys (`SidebarRowGestures.rowOf`) find theirs.
+    readonly property var sectionModels: ({
+        "branch": sidebar.branchesModel, "remote": sidebar.remotesModel, "worktree": sidebar.worktreesModel,
+        "stash": sidebar.stashesModel, "tag": sidebar.tagsModel
+    })
 
     /// Folded down to the rail. Held by the page: opening a diff or a rebase plan folds it (`RepoPage.foldForDiff` /
     /// `foldForPlan`).
@@ -95,7 +101,7 @@ Rectangle {
         branchesModel: sidebar.branchesModel
         worktreesModel: sidebar.worktreesModel
         tagsModel: sidebar.tagsModel
-        stashesModel: sidebar.stashesModel
+        sectionModels: sidebar.sectionModels
     }
     // The hand over the panel (`HandWatch`), heard once on the panel — an ancestor of every row, since a sibling over
     // them takes their hover. The rows read their light and their rest off it, never off their own hover: a row
@@ -392,11 +398,7 @@ Rectangle {
         enabled: !sidebar.frozen
         opacity: sidebar.frozen ? Metrics.dimFade : 1
         addHeld: sidebar.doorsHeld
-        branchesModel: sidebar.branchesModel
-        remotesModel: sidebar.remotesModel
-        worktreesModel: sidebar.worktreesModel
-        stashesModel: sidebar.stashesModel
-        tagsModel: sidebar.tagsModel
+        sectionModels: sidebar.sectionModels
         openKind: sidebar.peekSection !== null && sidebar.peekSection.visible ? sidebar.peekKind : ""
         onPeekRequested: (kind, top) => sidebar.openPeek(kind, top)
         onPeekLeft: kind => sidebar.leavePeek(kind)
@@ -465,12 +467,10 @@ Rectangle {
             recoverLog.item.takeKeyboard()
     }
 
-    // Filling the pane, so the section opens in the pane's coordinates and size. Inside the section a
-    // bare `rail` or `paneHand` is the section's own property, not this file's item, so both are handed over by name.
+    // Filling the pane, so the section opens in the pane's coordinates and size. Inside the section a bare `paneHand`
+    // is the section's own property, not this file's item, so it is handed over by name.
     Loader {
         id: peekSeat
-        /// The rail the section opens from (`rail` here).
-        readonly property var railHere: rail
         anchors.fill: parent
         active: sidebar.keepBuilt
         sourceComponent: SectionPeekPopup {
@@ -478,7 +478,7 @@ Rectangle {
             addHeld: sidebar.doorsHeld
             repoTab: sidebar.repoTab
             worktree: sidebar.worktree
-            rail: peekSeat.railHere
+            sectionModels: sidebar.sectionModels
             gestures: rowGestures
             paneHand: sidebar.hand
             paneW: sidebar.width

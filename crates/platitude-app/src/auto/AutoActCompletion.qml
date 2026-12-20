@@ -144,7 +144,7 @@ QtObject {
                 "nav-peek-into", "nav-peek-out", "nav-peek-shut", "nav-peek-again", "nav-close", "menu-peek",
                 "eol-gone", "eol-walk", "eol-stay", "card-rewrite", "card-latch",
                 "peek-hold", "menu-block", "author-swap", "list-reread", "eol-change", "wip-reread", "tip-slide",
-                "nav-reread", "recover-reread", "diff-reread", "stash-reread",
+                "nav-reread", "recover-reread", "diff-reread", "stash-reread", "box-reread",
                 "nav-filter", "nav-tip", "nav-jump", "nav-open", "nav-open-foot", "nav-open-then", "nav-open-held",
                 "nav-drag-open", "nav-peek-open", "nav-open-tip", "nav-open-tag", "nav-follow", "nav-follow-lit",
                 "nav-reclick", "nav-reclick-away", "nav-reclick-elsewhere", "nav-rename-far",

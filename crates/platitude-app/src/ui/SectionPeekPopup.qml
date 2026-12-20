@@ -19,8 +19,8 @@ AppCard {
 
     required property var repoTab
     required property var worktree
-    /// The folded rail: which model and which mark each section has.
-    required property var rail
+    /// Each section's model by its kind (`SidebarPane.sectionModels`).
+    required property var sectionModels
     /// Who the rows report their gestures to (`NavList.gestures`).
     required property var gestures
     /// The pane this opens flush against and stays inside, and the list's width.
@@ -51,7 +51,7 @@ AppCard {
     signal remoteMenuRequested(string name)
     signal addRemoteRequested()
 
-    readonly property var sectionModel: peek.kind === "" ? null : peek.rail.modelOf(peek.kind)
+    readonly property var sectionModel: peek.kind === "" ? null : peek.sectionModels[peek.kind]
     // The section headers' words: the rail names a section only by icon.
     readonly property string caption:
         peek.kind === "branch" ? qsTr("BRANCHES")
@@ -259,12 +259,11 @@ AppCard {
             // Rows open under themselves as in the sections, every section's. Worktrees are read off their own section
             // whichever list the row is in.
             offersFacts: true
-            worktreesModel: peek.rail !== null ? peek.rail.modelOf("worktree") : null
+            worktreesModel: peek.sectionModels.worktree
             // For REMOTES and WORKTREES, the rows that speak of another's branch: where the branch reading a
             // remote-tracking row stands, and what the branch a worktree holds reads and how far it stands from it — as
             // the sections hand theirs (`NavSections`).
-            branchesModel: peek.rail !== null && (peek.kind === "remote" || peek.kind === "worktree")
-                           ? peek.rail.modelOf("branch") : null
+            branchesModel: peek.kind === "remote" || peek.kind === "worktree" ? peek.sectionModels.branch : null
             pushRemote: peek.repoTab.defaultRemote
             stretch: true
             remoteNames: peek.repoTab.remoteNames

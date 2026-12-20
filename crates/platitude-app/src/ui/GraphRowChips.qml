@@ -27,6 +27,8 @@ Item {
     /// The name a rename box came up holding (`GraphList.namingOpenedWith`): its least width, and whether a rebuilt
     /// box holds the name still or what was typed over it.
     required property string namingOpenedWith
+    /// The list the row is in, which an open box keeps its keys from; null off a list.
+    required property ListView list
     /// The farthest the box may reach to the right, in this column's frame: the cards' `spaceXxl` stop, measured from
     /// the pane's edge, where the list clips.
     required property real boxReach
@@ -194,6 +196,17 @@ Item {
             onAccepted: {
                 if (!chipColumn.namingRefused)
                     chipColumn.namingSubmitted(nameField.text.trim())
+            }
+            // Qt puts the list's focus on the delegate it makes current (`QQuickItemViewPrivate::updateCurrent`). A
+            // press that moves the current row takes the box down ahead of it; what moves it under a standing box — a
+            // landing the tree causes (`RepoPage.activateRow`'s `followsTree`), the rows a pass put above — is nobody's
+            // press, and the typing goes on here. `focus`, not `forceActiveFocus()`: a keyboard in another pane stays
+            // there. Headless: `box-reread graph`.
+            Connections {
+                target: chipColumn.list
+                function onCurrentItemChanged() {
+                    nameSeat.focus = true
+                }
             }
             // Held on the view, which outlives this recycled delegate.
             onTextEdited: chipColumn.namingEdited(nameField.text)

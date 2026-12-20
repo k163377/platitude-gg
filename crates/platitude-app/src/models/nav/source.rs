@@ -212,6 +212,19 @@ impl Source {
         }
     }
 
+    /// Whether one of its rows goes by `name` (`Entry::known_as`): the refs
+    /// asked through the snapshot's name indexes, as tens of thousands of
+    /// them can stand, the short lists row by row.
+    pub(super) fn lists(&self, name: &str) -> bool {
+        match self {
+            Self::Locals(_) | Self::Remotes(_) => self.branch_named(name).is_some(),
+            Self::Tags(_) => self.tag_named(name).is_some(),
+            _ => (0..self.len())
+                .filter_map(|at| self.entry(at))
+                .any(|of| of.known_as().as_str() == name),
+        }
+    }
+
     /// The remotes carrying tag `name`, once each, with whether it stands
     /// apart from the right reading (`RefsSnapshot::tag_remotes`).
     /// Empty before the remotes are read.

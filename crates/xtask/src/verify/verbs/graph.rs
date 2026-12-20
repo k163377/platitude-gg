@@ -1171,6 +1171,19 @@ pub(super) const TABLE: &[Verb] = &[
                 open=On main: second angle door=On main: second angle \
                 menu=On main: second angle",
     },
+    // A name box standing while a git outside changes what its row stands on:
+    // the left menu's comes down with the row, whatever kind it is, and the
+    // graph's stands — half typed, the keyboard in it — through a commit the
+    // page follows, and comes down with its commit. `asks=true`: the
+    // questions git's answers raise have room again (`RepoPage.askRoom`).
+    Verb {
+        name: "box-reread",
+        when: &[(
+            Arg::Is("graph"),
+            "box_reread where=graph stood=true typed=half-typed left= asks=true",
+        )],
+        plain: "box_reread where=nav left= asks=true",
+    },
     // A discard the log reads in at its top under the hand on an entry's open
     // row: the row stays open on its entry where the read put it, the hand
     // held until it moves.

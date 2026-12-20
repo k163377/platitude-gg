@@ -171,6 +171,18 @@ Rectangle {
         if (!graphArea.namingWaiting)
             return
         graphArea.namingWaiting = false
+        // Held for another try, which a row gone while git was asked has none of.
+        graphArea.closeGoneBox()
+    }
+    /// The commit the box stands on has left the graph — rewritten by another git, or hidden: the box comes down with
+    /// its row, as the left menu's does (`SidebarRowGestures.closeGoneBox`): keyed on no row it would hold the
+    /// questions git's answers raise (`RepoPage.askRoom`) and the arrow keys (`GraphRowWalk.stepRow`) for nothing. One
+    /// whose rename is out is git's answer's (`namingWaiting`). Asked as a pass over the graph finishes
+    /// (`RepoPage`) — a row still streaming in is not a gone one. Headless: `box-reread graph`.
+    function closeGoneBox() {
+        if (graphList.namingOid !== "" && !graphArea.namingWaiting
+                && graphArea.graphModel.rowOf(graphList.namingOid) < 0)
+            graphArea.stopNaming()
     }
     function stopNaming() {
         graphArea.namingWaiting = false

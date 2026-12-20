@@ -294,6 +294,7 @@ Item {
             namingMode: rowItem.ListView.view ? rowItem.ListView.view.namingMode : "tag"
             namingKind: rowItem.ListView.view ? rowItem.ListView.view.namingKind : ""
             namingOpenedWith: rowItem.ListView.view ? rowItem.ListView.view.namingOpenedWith : ""
+            list: rowItem.ListView.view
             // The row's far edge less the cards' cap (デザイン規約 §メニュー); the column stands at the row's left.
             boxReach: rowItem.width - Theme.spaceXxl
             // Only the row holding the box can be refused: the answer is about what is typed, and one row is typed in.

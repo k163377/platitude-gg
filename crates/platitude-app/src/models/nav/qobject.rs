@@ -836,12 +836,21 @@ impl NavSectionModel {
     /// The commit the row known by `full` stands on, as hex; empty for a
     /// name this listing does not hold, whatever the filter. A stash is
     /// known by its commit, so this is whether the entry is still listed —
-    /// what a menu, the details pane's band and a name box standing on it
-    /// ask after a read (`RefRowMenu.oidNow`, `RepoPage.onStashesSettled`,
-    /// `SidebarRowGestures.closeGoneStashBox`).
+    /// what a menu and the details pane's band standing on it ask after a
+    /// read (`RefRowMenu.oidNow`, `RepoPage.onStashesSettled`).
     #[qslot]
     fn oid_of_full(&self, full: String) -> String {
         self.told(Role::Full, &full, Role::OidHex)
+    }
+
+    /// Whether the section lists a row by `name`, as the row's key names it
+    /// (`NavList.keyOf`: a ref by its full name, a stash by its commit, a
+    /// worktree by its path), whatever the filter and the folds hide — what
+    /// a name box asks of its own row after a read
+    /// (`SidebarRowGestures.closeGoneBox`).
+    #[qslot]
+    fn lists(&self, name: String) -> bool {
+        self.all.lists(&name)
     }
 
     /// What one row shows, and what git knows it by (empty out of range) —

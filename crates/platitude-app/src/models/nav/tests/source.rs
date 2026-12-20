@@ -29,6 +29,47 @@ fn a_remotes_branches_and_their_tips_are_the_rows_it_owns() {
     );
 }
 
+/// A row is asked for by what its key names it by: a ref by its full name —
+/// a tag whichever side has it —, a stash by its commit, a worktree by its
+/// path — never by the label a stash's or a worktree's row shows, nor by a
+/// folder the refs stand under.
+#[test]
+fn a_section_says_whether_a_row_still_stands_by_the_name_its_key_carries() {
+    let source = Source::Locals(locals(vec![local("feature/login", false)]));
+    assert!(source.lists("feature/login"));
+    assert!(!source.lists("login") && !source.lists("feature") && !source.lists("gone"));
+
+    let source = Source::Remotes(named(vec![remote("origin/main")], &["origin"]));
+    assert!(source.lists("origin/main"));
+    assert!(!source.lists("main") && !source.lists("origin"));
+
+    let source = Source::Tags(snapshot(Vec::new(), vec![tag("v1", true, false)]));
+    assert!(source.lists("v1"));
+    assert!(!source.lists("v2"));
+
+    let source = Source::Stashes(vec![platitude_core::stash::StashEntry {
+        name: "stash@{0}".into(),
+        oid: oid("a"),
+        time: 0,
+        message: "WIP a".into(),
+        stands: None,
+    }]);
+    assert!(source.lists(&oid("a").to_hex()));
+    assert!(!source.lists("WIP a") && !source.lists("stash@{0}"));
+
+    let source = Source::Worktrees {
+        list: vec![worktree_entry("C:/work/side", None, None)],
+        current: "c:/work/repo".to_string(),
+    };
+    assert!(
+        source.lists("C:/work/side"),
+        "no commit yet, and listed all the same"
+    );
+    assert!(!source.lists("side"));
+
+    assert!(!Source::Waiting.lists(""));
+}
+
 /// A remote row's PR is looked up by its name over there, read where the
 /// writes read the row: `my/fork/main` is `main`, not `fork/main`; a row no
 /// remote owns is on no remote to hold one.

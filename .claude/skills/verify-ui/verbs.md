@@ -169,6 +169,7 @@
 - `wip-reread`(引数 `same`(既定)/ `above` / `inside` / `staged` / `gone` / `fixed`、`--preset eol`。**状態の読み直しで作業ツリーの行が動いた時の手** — 詳細は `AutoActHoverGoneVerbs.qml` の `wipRereadTimer`、判定は `verify/verbs/diff.rs`)
 - `nav-reread`(引数 `above`(既定、`--preset manytags`)/ `short` / `gone`(`--preset basic`)。**読み直しの下の左メニューの開いた行** — 詳細は `AutoActRereadVerbs.qml` の `navTimer`)
 - `stash-reread menu|box --preset stashes`(STASHES の行に立てた印・詳細ペインの帯・開いた行・メニュー・名前の箱が、外の `git stash push` で番号がずれても同じ stash に付いたままか — 詳細は `AutoActRereadVerbs.qml` の `stashTimer`、判定は `verify/verbs/graph.rs`)
+- `box-reread nav|graph`(開いた名前の箱の行を、外の git が消す・ページの着地が動かす。`nav` は左メニューの 5 種の行を 1 本ずつ消して箱が下りるか、`graph` は木が空いて HEAD へ着地しても打ちかけの箱とキーボードが残るか、箱のコミットが消えたら下りるか — 詳細は `AutoActRereadVerbs.qml` の `boxTimer`、判定は `verify/verbs/graph.rs`)
 - `recover-reread`(`--preset discards`。**読み直しの下の破棄記録の開いた行** — 詳細は `AutoActRereadVerbs.qml` の `recoverTimer`)
 - `diff-reread`(引数 `above`(既定)/ `gone`、`--preset manyhunks`。**読み直しの下の diff の行** — 詳細は `AutoActRereadVerbs.qml` の `diffTimer`)
 - `tip-slide`(引数 `files[:<stage>]`(stage = `shown` / `slid` / `still` / `moved`(既定))、`--preset long`。**行と一緒に動く tip** — 詳細は `AutoActHoverGoneVerbs.qml` の `tipSlideTimer`)

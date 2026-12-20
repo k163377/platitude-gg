@@ -4139,7 +4139,8 @@ FocusScope {
     /// binary search of its index), which a landing named only by its commit — the arrows, the search — has to do.
     /// `followsTree`: the landing follows the tree — it emptied, the commit being read went, a pass took commits off
     /// the choice — rather than anything pressed in this window, so a standing question stays up and says the tree as
-    /// it now is (`LeaveFlow`).
+    /// it now is (`LeaveFlow`), and a name box keeps what is typed in it, or its wait for git's answer. Headless:
+    /// `switch-cleared`, `box-reread graph`.
     function activateRow(oidHex, atRow, followsTree) {
         // The history moved — by the arrows, the search, a menu or a click: a rename's second click is not one across
         // it (`Hand.acted`; a click's own landing is taken by its target). `jumpToRef` is the other road.
@@ -4149,9 +4150,10 @@ FocusScope {
         page.pendingHeadAsked = false
         page.pendingWipSelect = false
         // Clicking anywhere is the way out of the name box and of a standing row question.
-        graphPane.stopNaming()
-        if (followsTree !== true)
+        if (followsTree !== true) {
+            graphPane.stopNaming()
             page.stopRowAsk()
+        }
         // The right pane's mark is about the commit it was raised over, and every road to another commit comes through
         // here, keyboard ones included — the one road that keeps it raises it again (`onMessageAsked`).
         detailsPane.dropAttention()
@@ -4278,6 +4280,7 @@ FocusScope {
                 // After the one being read has been placed: the two follows above settle a choice of their own, and
                 // this drops whatever else the pass took away.
                 page.settleChoiceAfterPass()
+                graphPane.closeGoneBox()
             }
             page.trySelectDefault()
         }
