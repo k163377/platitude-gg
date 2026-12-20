@@ -10,8 +10,9 @@ use crate::keepsakes::keepsake_dir;
 /// declare, with Qt staged beside it the way a distribution would ship it.
 /// Without `discover`, the check that the list the `runtime` stage of
 /// ci/linux/Dockerfile installs still holds: the app starts, or the run
-/// stops with the library that broke it.
-pub(super) fn bare(root: &Path, discover: bool) -> Result<(), String> {
+/// stops with the library that broke it. Every container of it is brought
+/// up under `step` ([`super::own`]).
+pub(super) fn bare(root: &Path, discover: bool, step: Option<&str>) -> Result<(), String> {
     // Workspace-wide: pgg-todo-editor (a platitude-core bin) has to stand
     // beside the app for interactive rebase.
     let app = ensure_image(root, "app", false)?;
@@ -29,10 +30,10 @@ pub(super) fn bare(root: &Path, discover: bool) -> Result<(), String> {
         crate::app_build::HARNESS_FEATURE,
     ]
     .map(String::from);
-    in_container(root, &app, &build, false, None, None)?;
+    in_container(root, &app, &build, false, None, None, step)?;
 
     if discover {
-        return discover_deps(root);
+        return discover_deps(root, step);
     }
 
     let runtime = ensure_image(root, "runtime", false)?;
@@ -49,7 +50,7 @@ pub(super) fn bare(root: &Path, discover: bool) -> Result<(), String> {
          QT_FORCE_STDERR_LOGGING=1 _PGG_AUTO_ACT=band \
          _PGG_AUTO_WATCHDOG_MS={BARE_WATCHDOG_MS} _PGG_SHOT_DIR={OUT_MOUNT} /built/release/platitude-gg"
     );
-    let status = run_on_bare(root, &runtime, &out, &script)?;
+    let status = run_on_bare(root, &runtime, &out, &script, step)?;
     if !status.success() {
         return Err(format!(
             "the app did not start on a stock Ubuntu (exit {}). The library \
@@ -97,7 +98,7 @@ const SONAME_PACKAGES: [(&str, &str); 12] = [
 /// binary, read the one library the loader names, install only that, go
 /// round again. Installing more than the named library per round hides
 /// libraries that are needed but are not the current blocker.
-fn discover_deps(root: &Path) -> Result<(), String> {
+fn discover_deps(root: &Path, step: Option<&str>) -> Result<(), String> {
     let bare_tag = ensure_image(root, "bare", false)?;
     let out = keepsake_dir("discover")?;
     let map: String = SONAME_PACKAGES
@@ -147,7 +148,7 @@ echo "a kanji on a stock Ubuntu resolves to: $(fc-match -s 'sans:lang=ja' 2>/dev
 echo "Noto Sans CJK JP resolves to        : $(fc-match 'Noto Sans CJK JP' 2>/dev/null)"
 "#
     );
-    let status = run_on_bare(root, &bare_tag, &out, &script)?;
+    let status = run_on_bare(root, &bare_tag, &out, &script, step)?;
     if !status.success() {
         return Err("the discovery did not reach a start".into());
     }
@@ -166,10 +167,11 @@ fn run_on_bare(
     tag: &str,
     out: &Path,
     script: &str,
+    step: Option<&str>,
 ) -> Result<std::process::ExitStatus, String> {
     // Through the budget's runner, as every container command is
     // (`super::in_container`).
-    let mut cmd = super::carried();
+    let mut cmd = super::carried(step);
     crate::budget::watched(
         cmd.arg("--volume")
             .arg(format!("{}:/built:ro", volume(root, "target")))

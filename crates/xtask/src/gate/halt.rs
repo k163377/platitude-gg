@@ -4,9 +4,8 @@
 //! stamps the rest could earn: the verbs read the app and core trees whole.
 //! So on either side nothing more starts, a step waiting for room gives its
 //! place up, and a running step is ended with what it started
-//! ([`crate::watched::run_step`]) — except a `linux` step with a container
-//! of its own, which is left to finish ([`super::runner`]). Every step it
-//! kept from running or ended is filed as `halted`.
+//! ([`crate::watched::run_step`]), in its container too ([`super::runner`]).
+//! Every step it kept from running or ended is filed as `halted`.
 //!
 //! `--keep-going` (implied by `--whole`) runs the rest, but a red always-step
 //! stops the run either way ([`super::sides::run_sides`]).

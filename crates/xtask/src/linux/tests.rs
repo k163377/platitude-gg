@@ -273,16 +273,17 @@ fn the_command_runs_bracketed_by_a_look_at_what_a_resolve_reads() {
     assert!(script.contains("exit \"$code\""), "{script}");
 }
 
-/// A reap would be an engine's `rm` with no ceiling over it, and nothing
-/// needs one: an interrupted container cannot reach this checkout's
-/// copies (`linux::runner::SCRIPT`), and its cargo lock is waited out
-/// under the step's ceiling. The gate's own container is named and
-/// removed under a ceiling in `container` (`remove_container`).
+/// The line that brings a container up takes none away: that would be an
+/// engine's `rm` with no ceiling over it. Whoever ends this launcher ends
+/// its container, under a ceiling of its own (`linux::own`,
+/// `linux::container`).
 #[test]
-fn no_container_started_here_is_named_or_reaped() {
+fn the_line_that_starts_a_container_takes_none_away() {
     assert!(
-        !args_of(&carried()).iter().any(|arg| arg == "--name"),
-        "a named container is one something has to come back and remove"
+        !args_of(&carried(Some("1758-40-linux-03")))
+            .iter()
+            .any(|arg| arg == "--name"),
+        "one name for the containers a line brings up one after another"
     );
     let source = include_str!("../linux.rs");
     for reaping in [
@@ -298,14 +299,17 @@ fn no_container_started_here_is_named_or_reaped() {
 }
 
 /// `--container` is a prepared copy's road and a marked one: a line
-/// with either flag and not its partner, or a container without a
-/// copy, is one nobody spelled on purpose — and so is `--rebuild`
-/// beside a container already running from an image.
+/// with it and no mark, or no copy, is one nobody spelled on purpose —
+/// and so is `--rebuild` beside a container already running from an
+/// image.
 #[test]
 fn a_container_line_needs_a_copy_and_a_mark_and_nothing_to_rebuild() {
     assert!(options(&words("--container c verify-ui wip")).is_err());
     assert!(options(&words("--runner r --container c verify-ui wip")).is_err());
-    assert!(options(&words("--runner r --step m verify-ui wip")).is_err());
+    // A mark alone is the container's the line brings up for itself.
+    let own = options(&words("--step m clippy -p xtask")).expect("a mark and no container");
+    assert_eq!(own.step.as_deref(), Some("m"));
+    assert!(own.container.is_none());
     assert!(
         options(&words(
             "--rebuild --runner r --container c --step m verify-ui wip"
@@ -330,6 +334,8 @@ fn a_container_line_needs_a_copy_and_a_mark_and_nothing_to_rebuild() {
         options(&words("--container c stop")).is_err(),
         "a stop with no mark"
     );
+    let own = options(&words("--step m stop")).expect("a stop of the step's own container");
+    assert!(own.container.is_none());
 }
 
 #[test]
@@ -588,19 +594,22 @@ fn the_qt_version_comes_from_the_trees_pin() {
 }
 
 /// Every container is under the launcher's announcement and ticket, and
-/// takes neither of its own — why both, at `carried`.
+/// takes neither of its own — why both, at `carried` — and under the mark
+/// of the step that asked for it.
 #[test]
-fn a_container_is_started_carrying_both_marks() {
+fn a_container_is_started_carrying_both_marks_and_its_steps() {
+    let both = vec![
+        "run".to_string(),
+        "--rm".to_string(),
+        "--env".to_string(),
+        format!("{}=1", crate::still::UNDER),
+        "--env".to_string(),
+        format!("{}=1", crate::budget::HELD),
+    ];
+    assert_eq!(args_of(&carried(None)), both);
     assert_eq!(
-        args_of(&carried()),
-        vec![
-            "run".to_string(),
-            "--rm".to_string(),
-            "--env".to_string(),
-            format!("{}=1", crate::still::UNDER),
-            "--env".to_string(),
-            format!("{}=1", crate::budget::HELD),
-        ]
+        args_of(&carried(Some("1758-40-linux-03"))),
+        [both, words("--label pgg.step=1758-40-linux-03")].concat()
     );
 }
 

@@ -151,8 +151,14 @@ fn owned_by_the_gate(root: &Path, named: u32) -> Result<(), String> {
 
 /// Builds the task runner in there and installs it under `name`, for the
 /// gate at `gate` — which has to be the one holding this tree
-/// ([`owned_by_the_gate`]).
-pub(crate) fn prepare(root: &Path, name: &str, gate: u32) -> Result<(), String> {
+/// ([`owned_by_the_gate`]), in a container brought up under `step`
+/// ([`super::own`]).
+pub(super) fn prepare(
+    root: &Path,
+    name: &str,
+    gate: u32,
+    step: Option<&str>,
+) -> Result<(), String> {
     spelled(name)?;
     owned_by_the_gate(root, gate)?;
     if cfg!(target_os = "linux") {
@@ -165,7 +171,8 @@ pub(crate) fn prepare(root: &Path, name: &str, gate: u32) -> Result<(), String> 
     // built from this one (ci/linux/Dockerfile).
     let tag = super::ensure_image(root, "core", false)?;
     let line = line(root, name, NOTE_MOUNT, Some(super::DEMO_MOUNT));
-    super::in_container(root, &tag, &line, false, None, Some(&note_of(root)))?;
+    let note = note_of(root);
+    super::in_container(root, &tag, &line, false, None, Some(&note), step)?;
     // Then the verbs' container, from the image they need — after the
     // copy, so a red build starts nothing (`super::container`).
     let app = super::ensure_image(root, "app", false)?;

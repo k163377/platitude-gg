@@ -60,37 +60,19 @@ pub(super) fn execute_step(
     if let Ok(fake) = std::env::var(FAKE_LOG) {
         return faked(ground, id, command, &fake);
     }
-    // A verb going into the gate's container carries a mark: what a stop
-    // is addressed to when the step is ended out here.
-    let mark = ground
-        .container
-        .filter(|_| into_the_container(command))
-        .map(|_| step_mark(ground.run, log));
-    // Ended by the halt only where everything it started ends with it. A
-    // `linux` line with a container of its own would go on working past
-    // its launcher, so it is left to finish, holding its room.
-    let stoppable = mark.is_some() || !starts_its_own_container(command);
+    let inside = Inside::of(command, ground.container, ground.run, log);
     match crate::watched::run_step(
         ground.dir,
-        &launched(
-            command,
-            ground.runner,
-            ground.copy,
-            ground.container,
-            mark.as_deref(),
-        ),
+        &launched(command, ground.runner, ground.copy, &inside),
         log,
         room,
-        &|| stoppable && ground.halt.raised(),
+        &|| ground.halt.raised(),
     ) {
         Ok(crate::watched::Stepped::Exited(true)) => Ok(Finished::Green),
-        // Ended out here for the run's halt: what it started inside the
-        // container is reached by its mark, as at a ceiling below.
+        // Ended out here for the run's halt, and then in its container.
         Ok(crate::watched::Stepped::Stopped) => {
-            if let (Some(container), Some(mark)) = (ground.container, &mark) {
-                let said = crate::linux::container::stop_step(container, mark, ground.logs)
-                    .unwrap_or_else(|line| line);
-                println!("[{}] {id}: inside the container, {said}", ground.name);
+            if let Some(said) = inside.stop(ground.logs) {
+                println!("[{}] {id}: {said}", ground.name);
             }
             Ok(Finished::Halted)
         }
@@ -99,19 +81,82 @@ pub(super) fn execute_step(
             log.display(),
             crate::watched::log_tail(log)
         )),
-        // A ceiling out here reaps only the host side; the container's
-        // end is reached by its mark, said in the same failure.
-        Err(why) => match (ground.container, mark) {
-            (Some(container), Some(mark)) => Err(format!(
-                "{why}; inside the container, {}",
-                // Either way it came back, the line is what the reader
-                // needs: the step is red already.
-                crate::linux::container::stop_step(container, &mark, ground.logs)
+        // A ceiling out here, the same: both ends are one failure.
+        Err(why) => Err(inside.ended_with(why, ground.logs)),
+    }
+}
+
+/// What a step runs in a container, which its launcher's end leaves
+/// running: whoever ends the launcher ends this after it ([`Inside::stop`]).
+#[derive(Debug, PartialEq)]
+enum Inside<'a> {
+    /// Nothing: the step is its launcher's process tree.
+    Nothing,
+    /// A verb in the gate's container, by the mark its processes carry.
+    TheGates { container: &'a str, mark: String },
+    /// A container the line brings up for itself, by the mark it carries.
+    ItsOwn { mark: String },
+}
+
+impl<'a> Inside<'a> {
+    /// What `command` runs in there, `container` being the gate's where
+    /// this side has one.
+    fn of(command: &[String], container: Option<&'a str>, run: &str, log: &Path) -> Self {
+        let Some(line) = linux_line(command) else {
+            return Self::Nothing;
+        };
+        let mark = step_mark(run, log);
+        match container.filter(|_| crate::linux::a_runner_verb(line)) {
+            Some(container) => Self::TheGates { container, mark },
+            None if crate::linux::brings_a_container_up(line) => Self::ItsOwn { mark },
+            None => Self::Nothing,
+        }
+    }
+
+    /// The options its `linux` line is started with, so that a stop finds
+    /// what it runs in there.
+    fn options(&self) -> Vec<String> {
+        let words: &[&str] = match self {
+            Self::Nothing => &[],
+            Self::TheGates { container, mark } => &["--container", container, "--step", mark],
+            Self::ItsOwn { mark } => &["--step", mark],
+        };
+        words.iter().map(|word| (*word).to_string()).collect()
+    }
+
+    /// Ends what it left running in there, and says what became of it —
+    /// `None` where there was nothing to leave. The line either way: what
+    /// it is said beside has the verdict already.
+    fn stop(&self, logs: &Path) -> Option<String> {
+        match self {
+            Self::Nothing => None,
+            Self::TheGates { container, mark } => Some(format!(
+                "inside the container, {}",
+                crate::linux::container::stop_step(container, mark, logs)
                     .unwrap_or_else(|line| line)
             )),
-            _ => Err(why),
-        },
+            Self::ItsOwn { mark } => Some(format!(
+                "its own container: {}",
+                crate::linux::own::stop(mark, logs).unwrap_or_else(|line| line)
+            )),
+        }
     }
+
+    /// `why` the launcher did not run to its end, with the end of the rest.
+    fn ended_with(&self, why: String, logs: &Path) -> String {
+        match self.stop(logs) {
+            Some(said) => format!("{why}; {said}"),
+            None => why,
+        }
+    }
+}
+
+/// What a plan's step hands `linux`, where it is a `linux` line.
+fn linux_line(command: &[String]) -> Option<&[String]> {
+    command
+        .iter()
+        .position(|word| word == "linux")
+        .map(|at| &command[at + 1..])
 }
 
 /// A step of the tests' faked runs ([`FAKE_LOG`]): its id appended to
@@ -192,16 +237,9 @@ fn faked(
     Ok(Finished::Green)
 }
 
-/// Whether a plan's step is a `linux` line, which brings up a container
-/// of its own (the engine's `run --rm`) unless it goes into the gate's
-/// container by its mark ([`into_the_container`]).
-fn starts_its_own_container(command: &[String]) -> bool {
-    command.iter().any(|word| word == "linux")
-}
-
-/// The mark a step's processes carry inside the gate's container: this
-/// run's name and the step's log name, which together name one step of
-/// one gate and are letters, digits and dashes (`linux::runner::spelled`).
+/// The mark of what a step runs in a container: this run's name and the
+/// step's log name, which together name one step of one gate and are
+/// letters, digits and dashes (`linux::runner::spelled`).
 fn step_mark(run: &str, log: &Path) -> String {
     format!(
         "{run}-{}",
@@ -209,15 +247,6 @@ fn step_mark(run: &str, log: &Path) -> String {
             .map(|stem| stem.to_string_lossy().into_owned())
             .unwrap_or_default()
     )
-}
-
-/// Whether a plan's step is one that starts from the copy inside the
-/// container — `linux` and then one of this program's own verbs.
-fn into_the_container(command: &[String]) -> bool {
-    command
-        .iter()
-        .position(|word| word == "linux")
-        .is_some_and(|at| crate::linux::a_runner_verb(&command[at + 1..]))
 }
 
 /// The container the Linux side will have if its preparation
@@ -333,9 +362,8 @@ pub(super) fn runner(
 /// as [`runner`] does out here.
 ///
 /// A failure here is the side's failure, with no road back to
-/// `cargo xtask` (`linux::runner`). A run that goes red while this waits
-/// for room gets `None`; once it builds it builds to its end, being a
-/// container of its own ([`execute_step`]).
+/// `cargo xtask` (`linux::runner`). A run that goes red elsewhere while
+/// this waits for room or builds gets `None`.
 pub(super) fn linux_runner(
     ground: &Ground<'_>,
     steps: &[&Required],
@@ -374,24 +402,33 @@ pub(super) fn linux_runner(
     // the step runs only if that live gate named it
     // (`linux::runner::owned_by_the_gate`), since this checkout's volume
     // and its one preparation container are not free to take beside a gate.
-    let line = [
-        host.display().to_string(),
+    let verb = [
         "linux".to_string(),
         "runner".to_string(),
         name.clone(),
         "--gate".to_string(),
         std::process::id().to_string(),
     ];
-    match crate::watched::run_step(ground.dir, &line, &log, &room, &|| false) {
+    let inside = Inside::of(&verb, None, ground.run, &log);
+    let mut line = vec![host.display().to_string(), verb[0].clone()];
+    line.extend(inside.options());
+    line.extend_from_slice(&verb[1..]);
+    match crate::watched::run_step(ground.dir, &line, &log, &room, &|| ground.halt.raised()) {
         Ok(crate::watched::Stepped::Exited(true)) => Ok(Some(name)),
-        Ok(crate::watched::Stepped::Stopped) => Ok(None),
+        Ok(crate::watched::Stepped::Stopped) => {
+            if let Some(said) = inside.stop(ground.logs) {
+                println!("[linux] the container's task runner: {said}");
+            }
+            Ok(None)
+        }
         Ok(crate::watched::Stepped::Exited(false)) => Err(format!(
             "the container's task runner did not build (log: {})\n{}",
             log.display(),
             crate::watched::log_tail(&log)
         )),
         Err(why) => Err(format!(
-            "the container's task runner did not run to its end: {why}"
+            "the container's task runner did not run to its end: {}",
+            inside.ended_with(why, ground.logs)
         )),
     }
 }
@@ -400,30 +437,24 @@ pub(super) fn linux_runner(
 /// verbs in the container. Pure, so asking for a container nobody needed
 /// is a test and not a run.
 fn a_copy_is_wanted(steps: &[&Required]) -> bool {
-    steps.iter().any(|r| {
-        !r.cached
-            && r.step
-                .command
-                .iter()
-                .position(|word| word == "linux")
-                .is_some_and(|at| crate::linux::a_runner_verb(&r.step.command[at + 1..]))
-    })
+    steps
+        .iter()
+        .any(|r| !r.cached && linux_line(&r.step.command).is_some_and(crate::linux::a_runner_verb))
 }
 
 /// The command as it is started: `cargo run --locked -p xtask -- <verb>…`
 /// (kept so in the plan, so a stamp's key names one line on every
 /// machine) starts from the runner copy, any other step as spelled.
 ///
-/// A container verb of this program's own is also handed the copy
-/// prepared in there ([`linux_runner`]) and, where the gate has a
-/// container, its name and this step's mark, so the line goes in by exec
-/// (`linux::container::exec_in`). A `linux test` in there stays cargo's.
+/// A `linux` line is also handed what finds it in there
+/// ([`Inside::options`]) and, where it is a verb of this program's own,
+/// the copy prepared in there ([`linux_runner`]). A `linux test` in there
+/// stays cargo's.
 fn launched(
     command: &[String],
     runner: Option<&Path>,
     copy: Option<&str>,
-    container: Option<&str>,
-    mark: Option<&str>,
+    inside: &Inside<'_>,
 ) -> Vec<String> {
     const THROUGH_CARGO: [&str; 6] = ["cargo", "run", "--locked", "-p", "xtask", "--"];
     let through_cargo = command.len() >= THROUGH_CARGO.len()
@@ -436,27 +467,16 @@ fn launched(
     };
     let verb = &command[THROUGH_CARGO.len()..];
     let mut line = vec![runner.display().to_string()];
-    match copy {
-        Some(name)
-            if verb.first().is_some_and(|word| word == "linux")
-                && crate::linux::a_runner_verb(&verb[1..]) =>
-        {
-            line.extend([
-                "linux".to_string(),
-                "--runner".to_string(),
-                name.to_string(),
-            ]);
-            if let (Some(container), Some(mark)) = (container, mark) {
-                line.extend([
-                    "--container".to_string(),
-                    container.to_string(),
-                    "--step".to_string(),
-                    mark.to_string(),
-                ]);
+    match verb.split_first() {
+        Some((word, rest)) if word == "linux" => {
+            line.push(word.clone());
+            if let Some(name) = copy.filter(|_| crate::linux::a_runner_verb(rest)) {
+                line.extend(["--runner".to_string(), name.to_string()]);
             }
-            line.extend(verb[1..].iter().cloned());
+            line.extend(inside.options());
+            line.extend_from_slice(rest);
         }
-        _ => line.extend(verb.iter().cloned()),
+        _ => line.extend_from_slice(verb),
     }
     line
 }
@@ -473,10 +493,18 @@ mod tests {
     use std::path::Path;
 
     use super::super::plan::{Keyed, Side, Step};
-    use super::{Required, a_copy_is_wanted, app_did_not_build, launched};
+    use super::{Inside, Required, a_copy_is_wanted, app_did_not_build, launched};
 
     fn words(line: &[&str]) -> Vec<String> {
         line.iter().map(|w| (*w).to_string()).collect()
+    }
+
+    /// A plan's step as it is spelled there.
+    fn step(line: &str) -> Vec<String> {
+        words(&["cargo", "run", "--locked", "-p", "xtask", "--"])
+            .into_iter()
+            .chain(line.split_whitespace().map(String::from))
+            .collect()
     }
 
     fn owed(line: &str, cached: bool) -> Required {
@@ -488,10 +516,7 @@ mod tests {
                 builds_app: false,
                 release: false,
                 beside: false,
-                command: words(&["cargo", "run", "--locked", "-p", "xtask", "--"])
-                    .into_iter()
-                    .chain(line.split_whitespace().map(String::from))
-                    .collect(),
+                command: step(line),
                 inputs: std::collections::BTreeSet::new(),
                 keyed: Keyed::Bytes,
                 contract: String::new(),
@@ -539,8 +564,7 @@ mod tests {
                 ]),
                 Some(runner),
                 None,
-                None,
-                None
+                &Inside::Nothing
             ),
             words(&[
                 "C:/x/target/gate-logs/xtask-runner-7.exe",
@@ -550,17 +574,17 @@ mod tests {
             ])
         );
         let test = words(&["cargo", "test", "--locked", "-p", "xtask", "--lib"]);
-        assert_eq!(launched(&test, Some(runner), None, None, None), test);
+        assert_eq!(launched(&test, Some(runner), None, &Inside::Nothing), test);
         let verb = words(&["cargo", "run", "--locked", "-p", "xtask", "--", "structure"]);
         assert_eq!(
-            launched(&verb, None, None, None, None),
+            launched(&verb, None, None, &Inside::Nothing),
             verb,
             "without a copy the plan's spelling stands"
         );
         // A spelling without `--locked` is not this runner's line.
         let unlocked = words(&["cargo", "run", "-p", "xtask", "--", "structure"]);
         assert_eq!(
-            launched(&unlocked, Some(runner), None, None, None),
+            launched(&unlocked, Some(runner), None, &Inside::Nothing),
             unlocked
         );
     }
@@ -581,7 +605,7 @@ mod tests {
             "--no-build",
         ]);
         assert_eq!(
-            launched(&verb, Some(runner), Some("1758-40"), None, None),
+            launched(&verb, Some(runner), Some("1758-40"), &Inside::Nothing),
             words(&[
                 "C:/x/target/gate-logs/xtask-runner-7.exe",
                 "linux",
@@ -594,7 +618,7 @@ mod tests {
         );
         // No copy prepared: the line is what it always was.
         assert_eq!(
-            launched(&verb, Some(runner), None, None, None),
+            launched(&verb, Some(runner), None, &Inside::Nothing),
             words(&[
                 "C:/x/target/gate-logs/xtask-runner-7.exe",
                 "linux",
@@ -621,7 +645,7 @@ mod tests {
                 "cargo", "run", "--locked", "-p", "xtask", "--", "linux", "bare",
             ]),
         ] {
-            let started = launched(&line, Some(runner), Some("1758-40"), None, None);
+            let started = launched(&line, Some(runner), Some("1758-40"), &Inside::Nothing);
             assert!(
                 !started.contains(&"--runner".to_string()),
                 "{started:?} is cargo's line"
@@ -629,70 +653,48 @@ mod tests {
         }
     }
 
-    /// Only a container verb: a cargo line in there is as spelled,
-    /// whatever is up.
+    /// A step's launcher can be ended whatever the step is, so whatever a
+    /// step runs in a container is there under a mark: a verb in the gate's
+    /// own, and any other line on the container it brings up.
     #[test]
-    fn a_container_verb_goes_into_the_gates_container_under_its_mark() {
+    fn what_a_step_runs_in_a_container_is_started_under_its_mark() {
         let runner = Path::new("C:/x/target/gate-logs/xtask-runner-7.exe");
-        let verb = words(&[
-            "cargo",
-            "run",
-            "--locked",
-            "-p",
-            "xtask",
-            "--",
-            "linux",
-            "verify-ui",
-            "wip",
-            "--no-build",
-        ]);
+        let gates = "pgg-linux-gate-c-1758-40";
+        let log = Path::new("C:/x/target/gate-logs/linux-12.log");
+        let started = |line: &str| {
+            let command = step(line);
+            let inside = Inside::of(&command, Some(gates), "1758-40", log);
+            launched(&command, Some(runner), Some("1758-40"), &inside)[1..].join(" ")
+        };
         assert_eq!(
-            launched(
-                &verb,
-                Some(runner),
-                Some("1758-40"),
-                Some("pgg-linux-gate-c-1758-40"),
-                Some("1758-40-linux-12")
-            ),
-            words(&[
-                "C:/x/target/gate-logs/xtask-runner-7.exe",
-                "linux",
-                "--runner",
-                "1758-40",
-                "--container",
-                "pgg-linux-gate-c-1758-40",
-                "--step",
-                "1758-40-linux-12",
-                "verify-ui",
-                "wip",
-                "--no-build"
-            ])
+            started("linux verify-ui wip --no-build"),
+            format!(
+                "linux --runner 1758-40 --container {gates} --step 1758-40-linux-12 verify-ui \
+                 wip --no-build"
+            )
         );
-        let cargo = words(&[
-            "cargo",
-            "run",
-            "--locked",
-            "-p",
-            "xtask",
-            "--",
-            "linux",
-            "test",
-            "-p",
-            "platitude-core",
-        ]);
-        let started = launched(
-            &cargo,
-            Some(runner),
-            Some("1758-40"),
-            Some("pgg-linux-gate-c-1758-40"),
-            Some("1758-40-linux-03"),
+        assert_eq!(started("linux bare"), "linux --step 1758-40-linux-12 bare");
+        // Where the line runs on a Linux host, its launcher's end is its own.
+        #[cfg(not(target_os = "linux"))]
+        assert_eq!(
+            started("linux clippy -p xtask"),
+            "linux --step 1758-40-linux-12 clippy -p xtask"
         );
-        assert!(!started.contains(&"--container".to_string()), "{started:?}");
-        assert!(super::into_the_container(&verb));
-        assert!(!super::into_the_container(&cargo));
-        // The mark: this run and this log's name, spelled as a name.
-        let mark = super::step_mark("1758-40", Path::new("C:/x/target/gate-logs/linux-12.log"));
-        assert_eq!(mark, "1758-40-linux-12");
+        assert_eq!(started("verify-ui wip"), "verify-ui wip");
+    }
+
+    /// With no container of the gate's up, a verb brings one up like any
+    /// other line.
+    #[test]
+    #[cfg(not(target_os = "linux"))]
+    fn a_verb_with_no_container_to_go_into_is_in_one_of_its_own() {
+        let command = step("linux verify-ui wip");
+        assert_eq!(
+            Inside::of(&command, None, "1758-40", Path::new("linux-12.log")),
+            Inside::ItsOwn {
+                mark: "1758-40-linux-12".to_string()
+            }
+        );
     }
 
     #[test]

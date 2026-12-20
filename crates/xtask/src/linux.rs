@@ -64,10 +64,11 @@ pub(crate) static RUNNER: command::Command = command::Command {
 
 pub(crate) static STOP: command::Command = command::Command {
     id: "linux.stop",
-    call: "linux --container <name> --step <mark> stop",
-    purpose: "end what a verb left running in the gate's container, by the mark it carries",
+    call: "linux [--container <name>] --step <mark> stop",
+    purpose: "end what a gate's step left running: in the gate's container what carries its \
+              mark, with none named the container the step brought up for itself",
     run_in: Where::Seat,
-    needs: &["the container's name and the step's mark, off the gate's failure line"],
+    needs: &["the step's mark and the container's name, off the gate's failure line"],
     permission: Permission::Plain,
 };
 
@@ -97,6 +98,7 @@ mod bare;
 pub(crate) mod container;
 pub(crate) mod engine;
 pub(crate) mod environment;
+pub(crate) mod own;
 pub(crate) mod runner;
 mod tested;
 #[cfg(test)]
@@ -188,9 +190,10 @@ struct Options {
     /// `--container`: the gate's own container to `exec` the verb
     /// in ([`container::exec_in`]). Only with `--runner`.
     container: Option<String>,
-    /// `--step`: the mark every process of this verb carries inside
-    /// that container, which a stop is addressed to
-    /// ([`container::stop_step`]). Only with `--container`.
+    /// `--step`: the mark a stop of this line is addressed to — on every
+    /// process of the verb inside `--container`
+    /// ([`container::stop_step`]), on the container itself where the line
+    /// brings one up ([`own::stop`]).
     step: Option<String>,
     at: usize,
 }
@@ -263,8 +266,8 @@ fn options(args: &[String]) -> Result<Options, String> {
         ));
     }
     // A container to exec into is for a prepared copy — except on `stop`,
-    // which is about what is already in there — and a mark is for a
-    // process in such a container.
+    // which is about what is already in there — and what goes into one
+    // goes in under a mark.
     let stopping = rest.first().is_some_and(|verb| verb == "stop");
     if opts.container.is_some() && opts.copy.is_none() && !stopping {
         return Err(
@@ -273,10 +276,10 @@ fn options(args: &[String]) -> Result<Options, String> {
                 .into(),
         );
     }
-    if opts.step.is_some() != opts.container.is_some() {
+    if opts.container.is_some() && opts.step.is_none() {
         return Err(
-            "--container <name> and --step <mark> go together: a verb in the gate's container \
-             is addressed by the mark its processes carry, and a mark is for nothing else"
+            "--container <name> needs --step <mark>: a verb in the gate's container is \
+             addressed by the mark its processes carry"
                 .into(),
         );
     }
@@ -288,6 +291,12 @@ fn options(args: &[String]) -> Result<Options, String> {
         );
     }
     Ok(opts)
+}
+
+/// Whether a `linux` line (`rest`, from its command on) brings a container
+/// up: on a Linux host only `bare` does, as [`run`] has it.
+pub(crate) fn brings_a_container_up(rest: &[String]) -> bool {
+    !cfg!(target_os = "linux") || rest.first().is_some_and(|verb| verb == "bare")
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {
@@ -357,13 +366,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
     // The verb that prepares what the others start from, on any host
     // (`runner::prepare`).
     if rest.first().is_some_and(|verb| verb == "runner") {
-        return prepare_the_runner(&root, rest);
+        return prepare_the_runner(&root, rest, step.as_deref());
     }
     // In the container even on Linux: what it asks is whether a stock
     // Ubuntu is enough.
     if rest.first().is_some_and(|verb| verb == "bare") {
         let discover = rest.iter().any(|word| word == "--discover");
-        return bare::bare(&root, discover);
+        return bare::bare(&root, discover, step.as_deref());
     }
     if cfg!(target_os = "linux") {
         if shell {
@@ -392,14 +401,22 @@ pub fn run(args: &[String]) -> Result<(), String> {
         None => stage_for(rest).to_string(),
     };
     let tag = ensure_image(&root, &stage, rebuild)?;
-    in_container(&root, &tag, &command, shell, copy.as_deref(), None)
+    in_container(
+        &root,
+        &tag,
+        &command,
+        shell,
+        copy.as_deref(),
+        None,
+        step.as_deref(),
+    )
 }
 
 /// `runner`, typed (`rest` from the verb on). A preparation builds in
 /// this checkout's volume at its one preparation container, so the line
 /// names the gate it is under, which has to be the live one
 /// (`runner::owned_by_the_gate`).
-fn prepare_the_runner(root: &Path, rest: &[String]) -> Result<(), String> {
+fn prepare_the_runner(root: &Path, rest: &[String], step: Option<&str>) -> Result<(), String> {
     let [_, name, flag, pid] = rest else {
         return Err(format!(
             "`{}` is the gate's own step — it builds in this checkout's volume and \
@@ -418,11 +435,12 @@ fn prepare_the_runner(root: &Path, rest: &[String]) -> Result<(), String> {
     let pid = pid
         .parse::<u32>()
         .map_err(|_| format!("--gate takes the pid of the gate that sent this; got {pid:?}"))?;
-    runner::prepare(root, name, pid)
+    runner::prepare(root, name, pid, step)
 }
 
-/// `stop`, typed: the container and the mark are the line's, and
-/// nothing else on it may ask to start something.
+/// `stop`, typed: the mark is the line's, with the container its
+/// processes are in or with none for the one the step brought up, and
+/// nothing else on the line may ask to start something.
 fn stop(
     root: &Path,
     container: Option<&str>,
@@ -430,10 +448,10 @@ fn stop(
     starting: bool,
     rest: &[String],
 ) -> Result<(), String> {
-    let (Some(name), Some(mark)) = (container, mark) else {
+    let Some(mark) = mark else {
         return Err(
-            "stop takes --container <name> --step <mark>: the container the verb is in \
-             and the mark its processes carry (the step's log name after the run's)"
+            "stop takes --step <mark>, the step's log name after the run's — and --container \
+             <name> beside it for a verb in the gate's container"
                 .into(),
         );
     };
@@ -443,11 +461,15 @@ fn stop(
     if starting {
         return Err("stop starts nothing: drop --runner and --shell".into());
     }
-    // Exits as it found things: a walk that left something carrying
+    // Exits as it found things: a stop that left something carrying
     // the mark is this command's failure, said in the same line.
+    let logs = root.join("target").join("gate-logs");
     println!(
         "{}",
-        container::stop_step(name, mark, &root.join("target").join("gate-logs"))?
+        match container {
+            Some(name) => container::stop_step(name, mark, &logs)?,
+            None => own::stop(mark, &logs)?,
+        }
     );
     Ok(())
 }
@@ -494,7 +516,7 @@ pub(crate) fn sweep_the_volume(
     // Housekeeping on this road can take a generation's last image away
     // ([`TrimTheCache`]).
     let _cache = TrimTheCache;
-    in_container(root, &tag, &command, false, None, None)
+    in_container(root, &tag, &command, false, None, None, None)
 }
 
 fn ensure_image(root: &Path, stage: &str, rebuild: bool) -> Result<String, String> {
@@ -1065,10 +1087,11 @@ impl Drop for TrimTheCache {
 /// `copy` is the name of the prepared task runner the line starts from
 /// ([`runner`]).
 ///
-/// No container started here is named or reaped: an interrupted one
-/// cannot reach this checkout's copies (`runner::SCRIPT`), and the
-/// volume's cargo lock it holds the next build waits out under the step's
-/// own ceiling (`watched::run_step`).
+/// `step` is the mark a gate ends the container by once it has ended this
+/// launcher ([`own`]). One without it is left to its command: it cannot
+/// reach this checkout's copies (`runner::SCRIPT`), and the volume's cargo
+/// lock it holds the next build waits out under its own ceiling
+/// (`watched::run_step`).
 fn in_container(
     root: &Path,
     tag: &str,
@@ -1076,11 +1099,12 @@ fn in_container(
     shell: bool,
     copy: Option<&str>,
     note: Option<&Path>,
+    step: Option<&str>,
 ) -> Result<(), String> {
     // Ahead of the mounts below: every host-side container that names a
     // checkout's volumes starts here.
     housekeeping(root)?;
-    let mut cmd = carried();
+    let mut cmd = carried(step);
     // The tree's gate note, read-only, for the one line that has to
     // read it late (`runner::note_of`). It cannot come in through
     // `/work`: the build volume covers the `target` it stands in.
@@ -1134,8 +1158,8 @@ fn in_container(
     }
     // Through the budget's runner (`crate::budget::watched`): the
     // container goes on running when the launcher is killed. It sees the
-    // engine's CLI only; a container whose CLI was killed too is the
-    // engine's `ps` to find.
+    // engine's CLI only; a container whose CLI was killed too is its
+    // mark's to find, or the engine's `ps`.
     let status = crate::budget::watched(&mut cmd)
         .map_err(|e| format!("failed to run {}: {e}", engine::NAME))?;
     if status.success() {
@@ -1231,10 +1255,15 @@ fn watched_from_inside(inside: &[String], copy: Option<&str>) -> Vec<String> {
 ///
 /// No stdin: nothing in there reads one it was not given a terminal for
 /// (`in_container` hands the terminal over).
-pub(super) fn carried() -> Command {
+///
+/// `step`: the mark the container is brought up under ([`own`]).
+pub(super) fn carried(step: Option<&str>) -> Command {
     let mut cmd = engine::command();
     cmd.arg("run").arg("--rm").stdin(Stdio::null());
     marked(&mut cmd);
+    if let Some(mark) = step {
+        own::labelled(&mut cmd, mark);
+    }
     cmd
 }
 

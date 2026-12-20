@@ -2,7 +2,7 @@
 
 // No `"\` continuation on the opening line (see `demo_repo`).
 pub(super) const ENTRIES: &str = "  linux [--rebuild] [--shell] [--stage core|app] [--runner <name>
-        [--container <name> --step <mark>]] <command…>
+        [--container <name>]] [--step <mark>] <command…>
       Run a command against this checkout on Ubuntu, in a container built
       from ci/linux/Dockerfile — by WSL's own wslc on Windows (WSL 3.0 or
       later, no Docker Desktop), by docker elsewhere. On Linux it skips
@@ -10,14 +10,16 @@ pub(super) const ENTRIES: &str = "  linux [--rebuild] [--shell] [--stage core|ap
         cargo xtask linux test -p platitude-core --test it
         cargo xtask linux verify-ui commit --preset basic
         cargo xtask linux bare
-        cargo xtask linux --container <name> --step <mark> stop
+        cargo xtask linux [--container <name>] --step <mark> stop
       A cargo command goes to cargo; an xtask verb goes to cargo xtask.
       `--runner <name>` starts an xtask verb from the copy a gate
       prepared; with `--container <name> --step <mark>` beside it the verb
       goes into the gate's own container by the engine's exec, every
-      process of it carrying the mark. `stop` ends what still carries a
-      mark in that container — what the gate does at a ceiling, by hand —
-      and says what went and what would not.
+      process of it carrying the mark. On any other line `--step <mark>`
+      marks the container the line brings up. `stop` ends what still
+      carries a mark — in the container it names, or with none named the
+      step's own container whole — which is what the gate does at a
+      ceiling, by hand, and says what went and what would not.
       `runner <name> --gate <pid>` is the gate's own step and not one to
       type: it builds in the checkout's volume, so it runs only when the
       pid it names is the live gate of this tree, and one held up past its

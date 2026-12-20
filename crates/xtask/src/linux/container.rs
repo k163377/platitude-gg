@@ -2,7 +2,7 @@
 //! the engine's `exec`, instead of a container apiece. It is owned by the gate
 //! that prepared the copy they start from (`runner`) and taken down when
 //! that gate's side is over. The cargo steps and `bare` keep a container of
-//! their own: different images or mounts.
+//! their own ([`super::own`]): different images or mounts.
 //!
 //! **What is shared and what is not.** The side's mounts are carried
 //! once. Each verb has its own environment and its own `/out` leaf under
@@ -86,7 +86,7 @@ const BEAT_EVERY: Duration = Duration::from_secs(60);
 /// How long an engine command about the container may take out here,
 /// against a daemon that may be wedged — each is seconds when it works.
 const START_CEILING: Duration = Duration::from_secs(120);
-const STOP_CEILING: Duration = Duration::from_secs(30);
+pub(super) const STOP_CEILING: Duration = Duration::from_secs(30);
 const REMOVE_CEILING: Duration = Duration::from_secs(60);
 
 /// The gate's container for the run `name`, in this tree. Named for
@@ -307,24 +307,35 @@ fn listed_gate(line: &str) -> Option<(String, String, Option<String>)> {
 /// Removes the gate's container, and answers a line saying what
 /// became of it — never an error: the gate's verdict is about its steps.
 pub(crate) fn remove_container(root: &Path, name: &str) -> String {
+    let otherwise = format!(
+        "it leaves on its own {}s after its last verb and the end of its gate's side, and the \
+         next gate in this tree takes it down",
+        IDLE.as_secs()
+    );
+    removed(name, &root.join("target").join("gate-logs"), &otherwise).unwrap_or_else(|line| line)
+}
+
+/// Removes the container `name` with whatever runs in it, and answers a
+/// line saying what became of it: `Ok` where it is there no more.
+/// `otherwise` is what becomes of one that would not go.
+pub(super) fn removed(name: &str, logs: &Path, otherwise: &str) -> Result<String, String> {
     // Under the container's name, so a sweep of several keeps every
     // answer the engine gave.
-    let said = root
-        .join("target")
-        .join("gate-logs")
-        .join(format!("linux-remove-{name}.txt"));
+    let said = logs.join(format!("linux-remove-{name}.txt"));
+    let by_hand = format!("`{} rm --force {name}` ends it now", engine::NAME);
     let mut rm = engine::command();
     rm.args(["rm", "--force", name]);
     // waits(measured): the removal's cost, said on its line and judged by nothing
     let at = std::time::Instant::now();
-    match bounded_both_streams("removing the gate's container", rm, REMOVE_CEILING, &said) {
-        Answer::Ended { status, .. } if status.success() => {
-            format!("{name} removed in {:.1}s", at.elapsed().as_secs_f32())
-        }
-        // Leaving right now on its idle ceiling (`--rm`): docker's own
+    match bounded_both_streams(&format!("removing {name}"), rm, REMOVE_CEILING, &said) {
+        Answer::Ended { status, .. } if status.success() => Ok(format!(
+            "{name} removed in {:.1}s",
+            at.elapsed().as_secs_f32()
+        )),
+        // Leaving right now, its own process over (`--rm`): docker's own
         // "already in progress".
         Answer::Ended { stdout, .. } if stdout.contains("already in progress") => {
-            format!("{name} is not there (gone on its own)")
+            Ok(format!("{name} is not there (gone on its own)"))
         }
         // Whatever the refusal said, the engine's listing decides.
         Answer::Ended { status, stdout } => {
@@ -336,29 +347,23 @@ pub(crate) fn remove_container(root: &Path, name: &str) -> String {
             );
             let asked = said.with_file_name(format!("linux-asked-{name}.txt"));
             match engine::presence(engine::Kind::Container, name, &asked, engine::Asked::Behind) {
-                engine::Presence::Gone => {
-                    format!("{name} is not there (gone on its own, or never started)")
-                }
-                engine::Presence::There => format!(
-                    "{name} was not removed ({refused}) — the next gate in this tree takes it \
-                     down, and `{} rm --force {name}` does now",
-                    engine::NAME
-                ),
-                engine::Presence::Unknown(why) => format!(
+                engine::Presence::Gone => Ok(format!(
+                    "{name} is not there (gone on its own, or never started)"
+                )),
+                engine::Presence::There => Err(format!(
+                    "{name} was not removed ({refused}) — {otherwise}; {by_hand}"
+                )),
+                engine::Presence::Unknown(why) => Err(format!(
                     "{name} was not confirmed removed ({refused}), and asking whether it is \
-                     still there failed ({why}) — it may still be running: the next gate in \
-                     this tree takes it down, and `{} rm --force {name}` does now",
-                    engine::NAME
-                ),
+                     still there failed ({why}) — it may still be running: {otherwise}; {by_hand}"
+                )),
             }
         }
-        Answer::OutOfTime { after, .. } => format!(
-            "{name} was not removed within {:.0}s — it leaves on its own {}s after its last \
-             verb and the end of this gate's side, and the next gate in this tree takes it down",
-            after.as_secs_f32(),
-            IDLE.as_secs()
-        ),
-        Answer::Unstarted(why) => format!("{name} was not removed: {why}"),
+        Answer::OutOfTime { after, .. } => Err(format!(
+            "{name} was not removed within {:.0}s — {otherwise}; {by_hand}",
+            after.as_secs_f32()
+        )),
+        Answer::Unstarted(why) => Err(format!("{name} was not removed: {why}")),
     }
 }
 
