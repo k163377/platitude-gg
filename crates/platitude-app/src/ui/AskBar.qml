@@ -672,10 +672,12 @@ Rectangle {
                         // A key let go after the focus has moved is answered somewhere else (`HoldDriver.focusLost`).
                         holdDrive.focusLost()
                     }
-                    // A drawn pill has to name itself.
+                    // A drawn pill says itself what it is. A screen reader's press answers where one press does; a
+                    // counted pill is left to the keys, the one way past the pointer (デザイン規約 §回数押し).
                     Accessible.role: Accessible.Button
                     Accessible.name: bar.code !== "" ? bar.code : bar.accept
                     Accessible.description: bar.hold ? Words.pressToActivate(bar.holdPresses) : ""
+                    Accessible.onPressAction: if (acceptPill.enabled && bar.holdPresses <= 0) bar.confirmed()
                     HoldFill {
                         progress: bar.holdProgress
                         tone: bar.holdTone

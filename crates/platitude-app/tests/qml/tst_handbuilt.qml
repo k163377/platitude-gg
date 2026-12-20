@@ -93,6 +93,7 @@ Item {
             code: "--skip"
             text: "Leave this commit out"
             note: "2 left"
+            onPicked: root.answer("skip")
         }
         NavHeader {
             id: tagsBand
@@ -218,6 +219,26 @@ Item {
         msg_body: ""
     }
 
+    AskBar {
+        id: question
+        x: 620
+        y: 200
+        width: 260
+        label: "Push topic?"
+        accept: "Push"
+        open: true
+        onConfirmed: root.answer("push")
+    }
+    HashPlate {
+        id: plate
+        x: 620
+        y: 400
+        sha8: "164db4f7"
+        fullSha: "164db4f7aaaabbbbccccddddeeeeffff00001111"
+        parents: ["974a87e8aaaabbbbccccddddeeeeffff00002222", "1b2c3d4eaaaabbbbccccddddeeeeffff00003333"]
+        onParentClicked: oidHex => root.answer(oidHex)
+    }
+
     CommitHoverCard {
         id: card
         x: 620
@@ -249,6 +270,10 @@ Item {
             lineMark.offWhy = ""
             root.remotes.total = 0
             rail.addHeld = false
+            skipRow.enabled = true
+            skipRow.holdPresses = 0
+            question.answerable = true
+            question.hold = false
             card.close()
         }
 
@@ -321,9 +346,42 @@ Item {
             compare(pressed(seat), ["remote:origin/topic"])
         }
 
-        /// Its presses may be counted, so a reader presses it by the keys (`tst_opexitrow`).
         function test_a_way_out_of_an_operation_says_its_whole_row() {
             says(skipRow, "--skip Leave this commit out 2 left")
+            compare(pressed(skipRow), ["skip"])
+            skipRow.enabled = false
+            compare(pressed(skipRow), [], "off, it answers no press")
+            skipRow.enabled = true
+            skipRow.holdPresses = Metrics.holdPressesWarned
+            compare(pressed(skipRow), [], "counted, it is the keys' (`tst_opexitrow`)")
+            compare(skipRow.holdProgress, 0)
+        }
+
+        function test_a_questions_pill_is_a_button() {
+            tryVerify(() => question.pill !== null && question.pill.enabled)
+            says(question.pill, "Push")
+            compare(pressed(question.pill), ["push"])
+            question.answerable = false
+            compare(pressed(question.pill), [], "with no answer to give, it answers no press")
+            question.answerable = true
+            question.hold = true
+            compare(pressed(question.pill), [], "counted, it is the keys'")
+            compare(question.holdProgress, 0)
+        }
+
+        /// Cut or whole, a parent's link says its eight digits.
+        function test_a_parents_hash_is_a_button_to_that_commit() {
+            for (const digits of [plate.wholeDigits, plate.cutDigits]) {
+                plate.parentRoom = plate.lineWidth(plate.parents.length, digits, 0)
+                compare([plate.parentsShown, plate.parentDigits], [plate.parents.length, digits])
+                plate.parents.forEach((hex, i) => {
+                    const link = plate.linkAt(i).face
+                    says(link, hex.substring(0, 8))
+                    compare(link.Accessible.description, "Go to parent commit")
+                    compare(link.parentTip.words, link.Accessible.description)
+                    compare(pressed(link), [hex])
+                })
+            }
         }
 
         function test_a_rails_cell_is_named_by_its_section() {

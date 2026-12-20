@@ -559,10 +559,16 @@ ColumnLayout {
                     id: linkFace
                     width: plate.hashWidth(plate.parentDigits)
                     height: parent.height
+                    // Named by all eight digits, cut or not, and told what a press does in the tip's words, as the own
+                    // hash is (`hashCopy`).
+                    Accessible.role: Accessible.Button
+                    Accessible.name: parentText.text
+                    Accessible.description: qsTr("Go to parent commit")
+                    Accessible.onPressAction: plate.goToParentNow(link.index)
                     readonly property TipAsk parentTip: TipAsk {
                         target: linkFace
                         asked: parentHand.containsMouse
-                        words: qsTr("Go to parent commit")
+                        words: linkFace.Accessible.description
                     }
                     // The whole short hash in the field, the cut drawn over it (`LineText`): a drag takes what shows,
                     // `Ctrl+A` all eight.
