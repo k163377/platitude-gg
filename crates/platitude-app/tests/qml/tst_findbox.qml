@@ -27,12 +27,17 @@ Item {
         name: "FindBox"
         when: windowShown
 
-        /// How wide the graph's box stands over a list of `place`, nothing typed.
-        function boxOver(place) {
-            card.placeWidth = place
+        function init() {
+            card.placeWidth = root.width
+            card.maxWidth = 0
+            card.query = ""
+        }
+
+        /// The graph's box, its card laid out.
+        function boxOnCard() {
             const box = Painted.itemUnder(card, child => child.placeholderText === "Find commits")
             verify(waitForItemPolished(box.parent), "the card's row is laid out")
-            return box.width
+            return box
         }
 
         /// Makes the strip `width` wide, its row laid out, and answers with its `✕`.
@@ -43,11 +48,26 @@ Item {
             return close
         }
 
-        function test_the_graph_s_box_gives_way_once_its_list_is_under_four_of_it() {
-            const rest = boxOver(root.width)
-            compare(boxOver(4 * Metrics.findBoxW), rest)
-            compare(rest - boxOver(3 * Metrics.findBoxW), Metrics.findBoxW / 4)
-            compare(rest - boxOver(2 * Metrics.findBoxW), Metrics.findBoxW / 2)
+        function test_the_graph_s_box_rests_at_its_width_until_its_list_is_under_four_of_it_data() {
+            return [{ tag: "the window's", list: root.width, box: Metrics.findBoxW },
+                    { tag: "four boxes", list: 4 * Metrics.findBoxW, box: Metrics.findBoxW },
+                    { tag: "three", list: 3 * Metrics.findBoxW, box: 3 * Metrics.findBoxW * Metrics.findBoxShare },
+                    { tag: "two", list: 2 * Metrics.findBoxW, box: 2 * Metrics.findBoxW * Metrics.findBoxShare }]
+        }
+        function test_the_graph_s_box_rests_at_its_width_until_its_list_is_under_four_of_it(data) {
+            card.placeWidth = data.list
+            compare(boxOnCard().width, data.box)
+        }
+
+        /// The card adds up to what its parts take: a box handed less scrolls the query's head off, and one handed more
+        /// rests wider than its own width.
+        function test_the_graph_s_box_grows_to_what_is_typed() {
+            card.maxWidth = root.width
+            card.query = "a query longer than the box has room for at rest"
+            const box = boxOnCard()
+            verify(box.wantedWidth > Metrics.findBoxW, "the query outgrows the box at rest: " + box.wantedWidth)
+            compare(box.width, box.wantedWidth)
+            compare(box.positionToRectangle(0).x, 0, "its head is on screen")
         }
 
         function test_the_strip_s_box_fills_up_to_four_of_its_floor() {

@@ -105,9 +105,9 @@ Rectangle {
 
     // Grows with the query up to `maxWidth`, and the minimum wins over the cap. Built from what the parts *want*:
     // reading the card's own width back through a child's `Layout.maximumWidth` is a loop Qt settles at the minimum.
-    implicitWidth: Math.max(findBar.minWidth, Math.min(findRow.wantedWidth + 2 * Theme.spaceSm, findBar.maxWidth))
+    implicitWidth: Math.max(findBar.minWidth, Math.min(findRow.wantedWidth + findRow.margins, findBar.maxWidth))
     implicitHeight: Theme.headerHeight
-    readonly property real minWidth: findRow.minWidth + 2 * Theme.spaceSm
+    readonly property real minWidth: findRow.minWidth + findRow.margins
 
     // Fades whole: a height animating while the contents keep their size looks broken halfway through.
     visible: opacity > 0
@@ -122,6 +122,9 @@ Rectangle {
         anchors.leftMargin: Theme.spaceSm
         anchors.rightMargin: Theme.spaceXs
         spacing: Theme.spaceSm
+        // Between the card's edges and the row: a card that adds up to more than its parts hands the rest to the box,
+        // which then rests wider than its own width.
+        readonly property real margins: findRow.anchors.leftMargin + findRow.anchors.rightMargin
         readonly property real minWidth: findRow.fieldMinWidth + findRow.fixedWidth
         readonly property real wantedWidth:
             Math.max(findRow.fieldMinWidth, field.contentWidth + field.leftPadding + field.rightPadding)
