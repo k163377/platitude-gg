@@ -172,6 +172,15 @@ Item {
         when: leaveFlow.asking
         restoreMode: Binding.RestoreNone
     }
+    // The stop the leave puts down, as the exit card's own ways out name theirs (`OpExitCard.stop`): a rebase carried on
+    // outside stops again with the pill as it was, and what its abort throws away is another commit's work.
+    Binding {
+        target: leaveFlow.graphPane
+        property: "askPremise"
+        value: leaveFlow.worktree.opCommand + "\n" + leaveFlow.worktree.opStep
+        when: leaveFlow.asking
+        restoreMode: Binding.RestoreNone
+    }
     // The move alone costs nothing, so it asks as an information question does (`AskBar.neutral`).
     Binding {
         target: leaveFlow.graphPane

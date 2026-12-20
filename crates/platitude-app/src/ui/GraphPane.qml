@@ -277,6 +277,7 @@ Rectangle {
         askBar.danger = danger
         askBar.hold = hold
         askBar.plainHold = false
+        askBar.premise = ""
         askBar.tip = tip
         graphList.askOid = oidHex === undefined ? "" : oidHex
         // Last of all: dressed, then raised — so nothing on a bar the reader can see is ever written (`AskBar.open`).
@@ -297,6 +298,9 @@ Rectangle {
     property alias askHold: askBar.hold
     /// That hold is the plain delete's two presses (`AskBar.plainHold`); put down as each question is dressed.
     property alias askPlainHold: askBar.plainHold
+    /// What the answer acts on, where that moves under the question (`AskBar.premise`); put down as each question is
+    /// dressed.
+    property alias askPremise: askBar.premise
     /// The word on the pill. **It may move while the question stands, and the gesture moves with it**
     /// (`PublishFlow.publishRefused`: `push` becomes `push -f`, the click a hold). A publish question leaves it
     /// empty for `askCode`; one answered from a chooser writes the picked answer's word here (`RenameCarryFlow`).

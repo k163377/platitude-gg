@@ -91,6 +91,10 @@ Rectangle {
     /// and the word's colour read this: the answer the question waits on can land under a hand, and a pill that changed
     /// its gesture there would take a click for an answer to a question that now wants a hold (デザイン規約 §回数押し).
     readonly property alias armedPresses: holdDrive.armedPresses
+    /// What the pill's presses are aimed at (`HoldDriver.premise`), where the answer acts on something that can move
+    /// under the question with the count the same: the stop a leave puts down (`LeaveFlow`), the commit a replaced
+    /// remote branch is leased to (`RenameCarryFlow`). Empty for a question whose answer is fixed as it is raised.
+    property alias premise: holdDrive.premise
     /// The sweep hand over the question's words, exposed so a run can enter it (as `<card>.background.pad` is).
     /// Each of these is the words' (`askBody`): null until the first question stands.
     readonly property var pad: askBody.item !== null ? askBody.item.pad : null

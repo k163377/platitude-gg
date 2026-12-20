@@ -14,6 +14,12 @@ Item {
     /// What the bar's pill runs, as the page holds it (`RepoPage.rowAskRun`).
     property var run: null
 
+    AskBar {
+        id: bar
+        width: root.width
+        onConfirmed: root.run()
+    }
+
     /// The worktree's facts the question reads (`WorktreeModel`), and its one notice that a read landed.
     readonly property QtObject tree: QtObject {
         id: tree
@@ -22,6 +28,7 @@ Item {
         property bool leaveUndoes: false
         property string leaveCode: "stash"
         property string opCommand: "cherry-pick"
+        property int opStep: 0
         property int conflictCount: 1
         property string headOid: "aaaa000000000000000000000000000000000001"
         property var standing: ({ branch: "main" })
@@ -29,15 +36,16 @@ Item {
     /// The bar's dress as `GraphPane` carries it, written as `GraphPane.startAsking` writes it.
     readonly property QtObject pane: QtObject {
         id: pane
-        property string askLabel: ""
-        property string askLabelSentence: ""
-        property string askLabelRef: ""
-        property color askLabelRefTint: "transparent"
-        property string askDetail: ""
-        property bool askDanger: false
-        property bool askHold: false
-        property bool askNeutral: false
-        property string askCode: ""
+        property alias askLabel: bar.label
+        property alias askLabelSentence: bar.labelSentence
+        property alias askLabelRef: bar.labelRef
+        property alias askLabelRefTint: bar.labelRefTint
+        property alias askDetail: bar.detail
+        property alias askDanger: bar.danger
+        property alias askHold: bar.hold
+        property alias askPremise: bar.premise
+        property alias askNeutral: bar.neutral
+        property alias askCode: bar.code
         property string askOid: ""
         function startAsking(oidHex, label, detail, danger, hold, code, refName, refTint) {
             pane.askNeutral = false
@@ -49,7 +57,9 @@ Item {
             pane.askCode = code
             pane.askDanger = danger
             pane.askHold = hold
+            pane.askPremise = ""
             pane.askOid = oidHex
+            bar.open = true
         }
     }
 
@@ -71,10 +81,13 @@ Item {
 
         function init() {
             leave.asking = false
+            bar.open = false
+            tryVerify(() => bar.shut)
             tree.movesBlocked = true
             tree.leaveUndoes = false
             tree.leaveCode = "stash"
             tree.opCommand = "cherry-pick"
+            tree.opStep = 0
             tree.conflictCount = 1
             tree.headOid = "aaaa000000000000000000000000000000000001"
             tree.standing = { branch: "main" }
@@ -129,6 +142,28 @@ Item {
             compare(pane.askOid, "aaaa000000000000000000000000000000000001")
             tree.headOid = "bbbb000000000000000000000000000000000002"
             compare(pane.askOid, "bbbb000000000000000000000000000000000002")
+        }
+
+        /// …and the pill's presses were made on the stop the bar stood for then: held at both, the count cannot tell the
+        /// two apart, and the last press would put the rebase down from a stop nobody had pressed for.
+        function test_the_pills_count_does_not_follow_the_stop_that_replaced_it() {
+            const sent = []
+            tree.leaveUndoes = true
+            tree.leaveCode = "rebase --abort"
+            tree.opCommand = "rebase"
+            tree.opStep = 1
+            leave.startAsk("feature/clash", leaving => sent.push(leaving))
+            tryVerify(() => bar.settled && bar.pill !== null && bar.pill.activeFocus)
+            keyClick(Qt.Key_Space)
+            tryVerify(() => bar.holdProgress > 0)
+            read({ opStep: 2, headOid: "bbbb000000000000000000000000000000000002" })
+            compare(bar.holdProgress, 0, "dropped at once, not by the idle reset")
+            verify(bar.alertShown, "and told on the pill")
+            for (let i = 1; i < Metrics.holdPressesWarned; i++)
+                keyClick(Qt.Key_Space)
+            compare(sent, [], "the stop under the presses went, so nothing is sent")
+            keyClick(Qt.Key_Space)
+            compare(sent, [true], "until the presses go through on the new one")
         }
 
         /// Nothing in the way any more — the conflicts gone with nothing standing: the bar asks the move the press was

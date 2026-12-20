@@ -286,6 +286,15 @@ Item {
         when: carryFlow.asking
         restoreMode: Binding.RestoreNone
     }
+    // The commit `Replace` deletes the old name at: the row's own where the question rose with none (`pin`), which a
+    // fetch can move between two presses.
+    Binding {
+        target: carryFlow.graphPane
+        property: "askPremise"
+        value: carryFlow.takesAway ? carryFlow.pin : ""
+        when: carryFlow.asking
+        restoreMode: Binding.RestoreNone
+    }
     // The warning is for taking away, not for reaching the remote (user decision — ask before changing): `Replace`
     // is warning + hold, every other answer the information colour + click.
     Binding {
