@@ -43,8 +43,8 @@ pub use ask::{Gate, ask, ask_pressed, outs_of, prune_closed};
 pub use feed::{Feed, Feeds, Wake, attach_feed, attached};
 pub use hiding::{hiding_of, toggle_hiding};
 pub use msg::{
-    CarriedStatusMsg, CloneMsg, CommandMsg, DetailsMsg, DiffMsg, GraphMsg, HeadMsg, OpProgressMsg,
-    OpenMsg, PlanMsg, RefsMsg, StashList, StateMsg, StatusMsg, TabMsg, WorktreeList,
+    CarriedStatusMsg, CloneMsg, CommandMsg, DetailsMsg, DiffMsg, GraphMsg, HeadMsg, NOT_A_WORKTREE,
+    OpProgressMsg, OpenMsg, PlanMsg, RefsMsg, StashList, StateMsg, StatusMsg, TabMsg, WorktreeList,
     own_status_bytes,
 };
 pub use prefs::AvatarUrls;

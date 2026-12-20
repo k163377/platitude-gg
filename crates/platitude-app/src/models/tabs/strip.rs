@@ -45,7 +45,7 @@ impl TabsModel {
     /// placed it. Every road in comes through here and waits — the picker, a
     /// WORKTREES row, another worktree's pill, `_PGG_AUTO_OPEN` — and the
     /// queue (`asking`) is all that keeps `_PGG_AUTO_OPEN=a;b;c` in its order.
-    pub(super) fn ask(&mut self, path: String, picked: bool) {
+    pub(super) fn ask(&mut self, path: String, from: AskedFrom) {
         // Trimmed and spelled once here, so the tab keeps the string it was
         // compared by and the hover reads (デザイン規約 §パスの区切り).
         let path = crate::urlpath::shown_path(path.trim());
@@ -56,7 +56,7 @@ impl TabsModel {
             self.show(position);
             return;
         }
-        self.asking.push_back(Ask { path, picked });
+        self.asking.push_back(Ask { path, from });
         if self.asking.len() == 1 {
             self.start_asking();
         }
@@ -100,6 +100,12 @@ impl TabsModel {
             OpenMsg::Placed { place } => {
                 let worktree = crate::urlpath::shown_path(&place.info.workdir.to_string_lossy());
                 let repo = crate::urlpath::shown_path(&place.repo.to_string_lossy());
+                if let AskedFrom::Page(tab_id) = ask.from
+                    && climbed_out_of(&ask.path, &worktree, &repo)
+                {
+                    self.refuse_worktree(tab_id, &ask.path, NOT_A_WORKTREE);
+                    return;
+                }
                 match landing_for(&self.items, &worktree, &repo) {
                     Landing::Show(at) => self.show(at),
                     Landing::Switch(at) => self.switch_worktree(at, worktree),
@@ -111,8 +117,9 @@ impl TabsModel {
                 near,
                 kind,
                 message,
-            } => {
-                if ask.picked {
+                worktree_why,
+            } => match ask.from {
+                AskedFrom::Picker => {
                     tracing::info!(path = %path.display(), kind, "picked folder refused");
                     self.open_rejected(
                         crate::urlpath::shown_path(&path.to_string_lossy()),
@@ -120,12 +127,27 @@ impl TabsModel {
                         message,
                         near,
                     );
-                } else {
-                    // No picker to go back to: the folder gets a tab,
-                    // named by itself, and the page shows the refusal.
-                    self.open_new(ask.path.clone(), ask.path.clone());
                 }
-            }
+                AskedFrom::Page(tab_id) => {
+                    tracing::info!(path = %path.display(), why = worktree_why, %message, "worktree not opened");
+                    self.refuse_worktree(tab_id, &ask.path, worktree_why);
+                }
+                // The folder gets a tab, named by itself, and the page shows
+                // the refusal.
+                AskedFrom::Path => self.open_new(ask.path.clone(), ask.path.clone()),
+            },
+        }
+    }
+
+    /// Says that the worktree at `path`, which `tab_id`'s page sent the tab
+    /// to, did not open (`worktree_not_opened`). The tab stays where it
+    /// stands, and none is added (user decision — ask before changing): the
+    /// repository has that one (デザイン規約 §タブの所作「同じリポジトリのタブ
+    /// は 1 枚」). Nobody is told once that tab is out of front — its page
+    /// went, and the press with it (`RepoPage.leaveFront`).
+    fn refuse_worktree(&mut self, tab_id: i32, path: &str, why: &str) {
+        if self.current_tab == Some(tab_id) {
+            self.worktree_not_opened(path.to_string(), why.to_string());
         }
     }
 
@@ -513,6 +535,19 @@ pub(super) fn landing_for(items: &[TabItem], worktree: &str, repo: &str) -> Land
     Landing::New
 }
 
+/// Whether git, asked about the worktree at `asked`, climbed out of it: its
+/// `.git` is gone, and git answers for the worktree around it, `worktree`.
+///
+/// The repository's own row asks about `repo` itself, which is no folder git
+/// climbs out of: where the git directory is kept apart from the worktree (a
+/// submodule's, `core.worktree`), the listing names that directory, and it
+/// may lie inside the worktree it answers with.
+fn climbed_out_of(asked: &str, worktree: &str, repo: &str) -> bool {
+    let key = platitude_core::repo::open_key;
+    let (asked, worktree) = (key(asked), key(worktree));
+    asked != worktree && asked.starts_with(&worktree) && asked != key(repo)
+}
+
 /// The tab that comes to the front once the tab in front, at row
 /// `closed`, has been taken out of `items`: its right neighbour, now in that
 /// row, or the last tab when it was the last; none when it was the only one.
@@ -589,6 +624,19 @@ mod tests {
             landing_for(&strip, "C:/two", "C:/two"),
             Landing::Switch(1),
             "and the repository's own worktree, from a tab standing in a linked one"
+        );
+    }
+
+    #[test]
+    fn git_climbs_out_of_a_folder_under_the_worktree_it_answers_with() {
+        assert!(climbed_out_of("C:/one/inside", "C:/one", "C:/one"));
+        assert!(climbed_out_of("C:/one/inside", "C:/one", "C:/two"));
+        assert!(!climbed_out_of("C:/one/inside", "C:/one/inside", "C:/one"));
+        assert!(!climbed_out_of("C:/one/inside/", "C:/one/inside", "C:/one"));
+        assert!(!climbed_out_of("C:/one-inside", "C:/one", "C:/one"));
+        assert!(
+            !climbed_out_of("C:/one/kept.git", "C:/one", "C:/one/kept.git"),
+            "the repository's own row, its git directory kept in the worktree"
         );
     }
 

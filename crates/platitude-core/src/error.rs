@@ -72,7 +72,13 @@ pub enum GitError {
     #[error("{command} was cancelled")]
     Cancelled { command: String },
 
-    /// The given path is not inside a git repository (or does not exist).
+    /// No folder stands at the path an opening was handed, so git was not
+    /// asked (`repo::open`). Apart from [`GitError::NotARepository`] for a
+    /// worktree git still lists: its folder gone is said as that.
+    #[error("no folder at {}", path.display())]
+    NoSuchFolder { path: PathBuf },
+
+    /// The given folder is not inside a git repository.
     ///
     /// `bare`: it is a repository, but one with no working tree to show. The
     /// screen words that differently and cannot tell it from git's text.
@@ -158,6 +164,7 @@ impl GitError {
             | GitError::TimedOut { command, .. }
             | GitError::Cancelled { command } => Some(command),
             GitError::GitNotFound { .. }
+            | GitError::NoSuchFolder { .. }
             | GitError::NotARepository { .. }
             | GitError::UntrustedOwner { .. }
             | GitError::ConfigUnreadable { .. }
@@ -188,6 +195,7 @@ impl GitError {
             | GitError::Reported { .. }
             | GitError::TimedOut { .. }
             | GitError::Cancelled { .. }
+            | GitError::NoSuchFolder { .. }
             | GitError::NotARepository { .. }
             | GitError::UntrustedOwner { .. }
             | GitError::ConfigUnreadable { .. }

@@ -104,6 +104,12 @@ impl TabsModel {
         near: String,
     );
 
+    /// The worktree at `path`, which the page in front sent its tab to, did
+    /// not open (`TabsModel::refuse_worktree`): that page says so, `why` the
+    /// word its sentence goes by (`OpenMsg::Refused`).
+    #[qsignal]
+    pub(super) fn worktree_not_opened(&mut self, path: String, why: String);
+
     /// Takes the folder picked in a FolderDialog (a `file://` URL).
     #[qslot]
     fn open_repository_url(&mut self, url: String) {
@@ -114,15 +120,23 @@ impl TabsModel {
     /// have a picker to go back to.
     #[qslot]
     fn open_picked_path(&mut self, path: String) {
-        self.ask(path, true);
+        self.ask(path, AskedFrom::Picker);
     }
 
-    /// Opens a plain filesystem path (a worktree row, the pill naming the
-    /// worktree holding a branch, `_PGG_AUTO_OPEN`); a refusal shows on the
-    /// tab's failure screen (`Ask::picked`).
+    /// Stands the tab holding `tab_id` in the worktree at `path`, asked for
+    /// from its page (`RepoPage.openRepositoryPathRequested`); a refusal is
+    /// that page's to say (`worktree_not_opened`).
+    #[qslot]
+    fn open_worktree_path(&mut self, tab_id: i32, path: String) {
+        self.ask(path, AskedFrom::Page(tab_id));
+    }
+
+    /// Opens a plain filesystem path no page asked for (a clone just made,
+    /// `_PGG_AUTO_OPEN`); a refusal shows on the failure screen of a tab of
+    /// its own.
     #[qslot]
     fn open_repository_path(&mut self, path: String) {
-        self.ask(path, false);
+        self.ask(path, AskedFrom::Path);
     }
 
     /// Puts back the tabs the last session had open, in the order the

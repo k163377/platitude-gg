@@ -78,6 +78,11 @@ StackLayout {
             if (stack.curPage !== null)
                 stack.curPage.standInWorktree(worktree)
         }
+        // The worktree that page sent its tab to would not open (`TabsModel::refuse_worktree`).
+        function onWorktreeNotOpened(path, why) {
+            if (stack.curPage !== null)
+                stack.curPage.refuseWorktree(path, why)
+        }
     }
 
     Repeater {
@@ -108,7 +113,7 @@ StackLayout {
                 pageCurrent: true
                 pageBand: stack.pageBand
                 onOpenRepositoryPicker: stack.openRepositoryPicker()
-                onOpenRepositoryPathRequested: path => stack.tabsModel.openRepositoryPath(path)
+                onOpenRepositoryPathRequested: path => stack.tabsModel.openWorktreePath(seat.tab_id, path)
                 onSettingsDialogRequested: stack.settingsDialogRequested()
                 onGitSettingsRequested: stack.gitSettingsRequested()
                 onAvatarSettingsRequested: (name, email) => stack.avatarSettingsRequested(name, email)

@@ -37,4 +37,26 @@ QtObject {
     function openFailureQuotesGit(kind) {
         return kind === "other" || kind === "untrusted" || kind === "config"
     }
+
+    /// The heading of the notice on a tab sent to a worktree that would not open (`RepoPage.refuseWorktree`), the same
+    /// for every reason; which is said under it (`worktreeNotOpenedWhy`; both user decisions — ask before changing).
+    function worktreeNotOpened(name) {
+        //: A press that goes to another worktree; %1 is that worktree's name.
+        return qsTr("%1 was not opened").arg(name)
+    }
+    /// …and the line under it: what became of the worktree, then its folder — one form for every reason, git's words
+    /// never in it (user decision — ask before changing). `why` is `OpenMsg::Refused`'s `worktree_why`; one with no
+    /// sentence of its own here borrows the heading its kind has on the other seats (`openFailure`).
+    function worktreeNotOpenedWhy(why, path) {
+        switch (why) {
+        //: A worktree whose folder was deleted or moved; %1 is the folder's full path.
+        case "gone": return qsTr("The folder is gone — %1").arg(path)
+        //: The folder is there, and git no longer takes it for a worktree; %1 is the folder's full path.
+        case "not-a-worktree": return qsTr("It is not a worktree now — %1").arg(path)
+        //: %1 is the worktree's folder, as a full path.
+        case "timed-out": return qsTr("git did not answer in time — %1").arg(path)
+        //: %1 is why the folder would not open, %2 the folder's full path.
+        default: return qsTr("%1 — %2").arg(OpenWords.openFailure(why)).arg(path)
+        }
+    }
 }

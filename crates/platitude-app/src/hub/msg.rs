@@ -10,18 +10,27 @@ pub enum OpenMsg {
     /// The worktree the folder is in, and its repository
     /// ([`platitude_core::repo::Place`]).
     Placed { place: platitude_core::repo::Place },
-    /// `kind` is `plain` / `bare` / `other`, the three the tab's failure
-    /// screen names — where every road but the picker's shows this
-    /// (デザイン規約 §可否・警告の出し場所).
+    /// The folder will not open. Where that is said is the road's
+    /// (デザイン規約 §リポジトリを開く, `TabsModel::land`).
     Refused {
         path: PathBuf,
         /// The folder to reopen the picker at — the one this sits in.
         near: String,
+        /// What the picker's dialog words it by (`OpenWords.openFailure`).
         kind: &'static str,
-        /// git's own words, for `other` alone.
+        /// git's own words, for the kinds whose screens quote them
+        /// (`OpenWords.openFailureQuotesGit`).
         message: String,
+        /// What the notice over the tab sent there words it by
+        /// (`OpenWords.worktreeNotOpenedWhy`): `gone`, [`NOT_A_WORKTREE`],
+        /// `timed-out`, or `kind`.
+        worktree_why: &'static str,
     },
 }
+
+/// Why a worktree a tab was sent to did not open: its folder stands, and is
+/// no worktree now.
+pub const NOT_A_WORKTREE: &str = "not-a-worktree";
 
 /// What became of a clone, for the dialog that asked — there is no tab
 /// yet (`CloneDialog.qml`).
@@ -44,8 +53,8 @@ pub enum TabMsg {
         /// (`platitude_core::ref_files`).
         refs_as_files: bool,
     },
-    /// The repository behind this tab would not open. `kind` as in
-    /// `OpenMsg::Refused`; `message` is git's own, shown only for `other`.
+    /// The repository behind this tab would not open; `kind` and `message` as
+    /// in `OpenMsg::Refused`.
     OpenFailed {
         kind: &'static str,
         path: String,

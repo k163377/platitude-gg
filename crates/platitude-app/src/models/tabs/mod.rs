@@ -4,7 +4,7 @@ use std::sync::Arc;
 use qtbridge::{QListModel, QListModelBase, QModelItem, QObjectHolder, qobject};
 
 use crate::encode::{Fields, Listed, Record, field};
-use crate::hub::{Feed, Hub, OpenMsg};
+use crate::hub::{Feed, Hub, NOT_A_WORKTREE, OpenMsg};
 use crate::urlpath::file_url_to_path;
 
 use super::{impl_move_notified, impl_notify_runs, push_run, qml_register, tab_name};
@@ -117,10 +117,21 @@ struct Ask {
     /// The folder as handed over — what a refusal names, having no
     /// worktree to name instead.
     path: String,
-    /// Asked from the folder picker, so a refusal goes back to it; every
-    /// other road shows the refusal on the tab's failure screen
-    /// (デザイン規約 §可否・警告の出し場所).
-    picked: bool,
+    from: AskedFrom,
+}
+
+/// The road an ask came by, which says where its refusal goes
+/// (デザイン規約 §リポジトリを開く).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AskedFrom {
+    /// The folder picker: back to it, through the dialog.
+    Picker,
+    /// This tab's page, for a worktree of the repository it shows: a notice
+    /// over that page, the strip staying as it stands.
+    Page(i32),
+    /// A bare path — a clone just made, `_PGG_AUTO_OPEN`: a tab of its own,
+    /// on its failure screen.
+    Path,
 }
 
 pub struct TabsModel {

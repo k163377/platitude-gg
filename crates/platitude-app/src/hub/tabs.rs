@@ -191,6 +191,22 @@ impl Tab {
     }
 }
 
+/// The word the notice over a tab takes for the worktree it was sent to and
+/// git would not open (`OpenMsg::Refused`). A folder git turned down is no
+/// worktree now, whatever git says of it: a broken `.git` has other words by
+/// release, and a folder that went bare is a repository still
+/// (`platitude_core::repo::open`). What has no word of its own there goes by
+/// the dialog's.
+fn worktree_why(error: &platitude_core::GitError, kind: &'static str) -> &'static str {
+    match error {
+        platitude_core::GitError::NoSuchFolder { .. } => "gone",
+        platitude_core::GitError::NotARepository { .. }
+        | platitude_core::GitError::Failed { .. } => NOT_A_WORKTREE,
+        platitude_core::GitError::TimedOut { .. } => "timed-out",
+        _ => kind,
+    }
+}
+
 impl Hub {
     /// Asks where `path` opens, without opening anything: the worktree
     /// the folder is in, and its repository
@@ -215,8 +231,12 @@ impl Hub {
                 Ok(place) => OpenMsg::Placed { place },
                 Err(e) => {
                     let (kind, message) = match &e {
-                        platitude_core::GitError::NotARepository { bare, .. } => {
-                            (if *bare { "bare" } else { "plain" }, String::new())
+                        platitude_core::GitError::NotARepository { bare: true, .. } => {
+                            ("bare", String::new())
+                        }
+                        platitude_core::GitError::NoSuchFolder { .. }
+                        | platitude_core::GitError::NotARepository { .. } => {
+                            ("plain", String::new())
                         }
                         // git's words alone: they end in the line that
                         // allows the folder.
@@ -234,6 +254,7 @@ impl Hub {
                         path,
                         kind,
                         message,
+                        worktree_why: worktree_why(&e, kind),
                     }
                 }
             };
@@ -1381,5 +1402,55 @@ mod tests {
                 orig_path: None,
             }
         );
+    }
+
+    /// A folder that is not there, one git turned down — whatever it said —
+    /// and one git never answered for are three things the notice says; the
+    /// rest go by the picker's word.
+    #[test]
+    fn a_worktree_that_did_not_open_is_said_by_what_git_made_of_its_folder() {
+        use platitude_core::GitError;
+        let path = || PathBuf::from("topic");
+        let command = || "git rev-parse".to_string();
+        for (error, kind, why) in [
+            (GitError::NoSuchFolder { path: path() }, "plain", "gone"),
+            (
+                GitError::NotARepository {
+                    path: path(),
+                    stderr: String::new(),
+                    bare: true,
+                },
+                "bare",
+                NOT_A_WORKTREE,
+            ),
+            (
+                GitError::Failed {
+                    command: command(),
+                    code: 128,
+                    stderr: String::new(),
+                },
+                "other",
+                NOT_A_WORKTREE,
+            ),
+            (
+                GitError::TimedOut {
+                    command: command(),
+                    timeout: std::time::Duration::ZERO,
+                },
+                "other",
+                "timed-out",
+            ),
+            (
+                GitError::UntrustedOwner {
+                    path: path(),
+                    stderr: String::new(),
+                },
+                "untrusted",
+                "untrusted",
+            ),
+            (GitError::Cancelled { command: command() }, "other", "other"),
+        ] {
+            assert_eq!(worktree_why(&error, kind), why, "{error:?}");
+        }
     }
 }

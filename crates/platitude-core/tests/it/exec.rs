@@ -89,16 +89,17 @@ async fn open_rejects_a_non_repository() {
     let dir = crate::support::temp::dir();
     let missing = dir.path().join("nope");
     let (executor, cancel) = env();
-    for path in [dir.path(), missing.as_path()] {
-        let err = bounded("repo open", repo::open(&executor, path, &cancel))
-            .await
-            .unwrap_err();
-        assert!(
-            matches!(err, GitError::NotARepository { bare: false, .. }),
-            "{}: got {err:?}",
-            path.display()
-        );
-    }
+    let err = bounded("repo open", repo::open(&executor, dir.path(), &cancel))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, GitError::NotARepository { bare: false, .. }),
+        "{err:?}"
+    );
+    let err = bounded("repo open", repo::open(&executor, &missing, &cancel))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, GitError::NoSuchFolder { .. }), "{err:?}");
 }
 
 /// A folder holding a `.git` git will not take is a repository git cannot
@@ -590,6 +591,44 @@ mod periodic {
         let real = |path: &std::path::Path| std::fs::canonicalize(path).unwrap();
         assert_eq!(real(&place.info.workdir), real(&linked));
         assert_eq!(real(&place.repo), real(&repo_dir.path));
+    }
+
+    /// Where the git directory is kept apart from the worktree (a submodule's),
+    /// git lists the repository's own worktree by that directory. Asked about,
+    /// it answers with the worktree, and with itself as the repository — what
+    /// the strip lets through as the repository's own row
+    /// (`strip::climbed_out_of`).
+    #[tokio::test]
+    #[ignore = "git's listing of a git directory kept apart: not worth the pre-merge run"]
+    async fn place_answers_for_the_git_directory_the_listing_names() {
+        let mut repo_dir = TestRepo::init();
+        repo_dir.commit_file("a.txt", "hello\n", "initial");
+        let kept = repo_dir.path.with_file_name("kept.git");
+        std::fs::rename(repo_dir.path.join(".git"), &kept).unwrap();
+        std::fs::write(
+            repo_dir.path.join(".git"),
+            format!("gitdir: {}\n", kept.display()),
+        )
+        .unwrap();
+        let top = repo_dir.path.to_string_lossy().into_owned();
+        repo_dir.git(&["config", "core.worktree", &top]);
+
+        let (executor, cancel) = env();
+        let listed = bounded(
+            "the listing",
+            platitude_core::worktrees::load(&executor, &repo_dir.path, &cancel),
+        )
+        .await
+        .unwrap();
+        let real = |path: &std::path::Path| std::fs::canonicalize(path).unwrap();
+        let own = std::path::Path::new(&listed[0].path);
+        assert_eq!(real(own), real(&kept));
+
+        let place = bounded("place it", repo::place(&executor, own, &cancel))
+            .await
+            .unwrap();
+        assert_eq!(real(&place.info.workdir), real(&repo_dir.path));
+        assert_eq!(real(&place.repo), real(&kept));
     }
 
     /// A run that ends by itself ends nothing it started: the fsmonitor daemon

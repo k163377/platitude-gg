@@ -184,7 +184,10 @@ impl SessionSink for BridgeSink {
                     platitude_core::GitError::NotARepository { bare: true, .. } => {
                         ("bare", error.to_string())
                     }
-                    platitude_core::GitError::NotARepository { .. } => ("plain", error.to_string()),
+                    platitude_core::GitError::NoSuchFolder { .. }
+                    | platitude_core::GitError::NotARepository { .. } => {
+                        ("plain", error.to_string())
+                    }
                     // git's words alone: they end in the line that allows
                     // the folder.
                     platitude_core::GitError::UntrustedOwner { stderr, .. } => {

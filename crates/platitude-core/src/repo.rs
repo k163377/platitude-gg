@@ -52,10 +52,8 @@ pub async fn open(
     cancel: &CancellationToken,
 ) -> Result<RepoInfo, GitError> {
     if !folder_stands(path).await {
-        return Err(GitError::NotARepository {
+        return Err(GitError::NoSuchFolder {
             path: path.to_path_buf(),
-            stderr: String::new(),
-            bare: false,
         });
     }
 
@@ -329,7 +327,7 @@ mod tests {
         let opening = open(&executor, &gone, &cancel);
         let answer = crate::wait::answered_off_the_workers("the opening", opening);
         assert!(
-            matches!(answer, Err(GitError::NotARepository { .. })),
+            matches!(answer, Err(GitError::NoSuchFolder { .. })),
             "{answer:?}"
         );
     }

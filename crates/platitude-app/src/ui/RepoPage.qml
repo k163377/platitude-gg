@@ -43,7 +43,8 @@ FocusScope {
     /// The blank page's "Open repository…" button (folder picker).
     signal openRepositoryPicker()
     /// A worktree asked for by path (a WORKTREES row, a press on a branch another worktree holds — `switchToRef`): a
-    /// worktree of this repository stands this tab in it (デザイン規約 §タブの所作「同じリポジトリのタブは 1 枚」).
+    /// worktree of this repository stands this tab in it (デザイン規約 §タブの所作「同じリポジトリのタブは 1 枚」), and one
+    /// that will not open is this page's to say (`refuseWorktree`).
     signal openRepositoryPathRequested(string path)
     /// _PGG_AUTO_ACT=settings wants the window's settings dialog open for the screenshot.
     signal settingsDialogRequested()
@@ -2229,6 +2230,21 @@ FocusScope {
     /// changing).
     function enterWorktree(path) {
         worktreeBranchFlow.enter(path)
+    }
+    /// The worktree at `path`, which this page sent the tab to, would not open (`TabsModel::refuse_worktree`; `why`,
+    /// the word of `OpenWords.worktreeNotOpenedWhy`): the tab stays where it stands, and the notice bar says which
+    /// worktree and what its folder is now, in the worktrees' one yellow (デザイン規約 §状態, as `refuseWorktreeRename`) —
+    /// no second tab, and no failure screen over a repository that reads (user decision — ask before changing). Every
+    /// road there ends here: a row the list already marks (`PRUNABLE`) is pressed like any other, the listing being
+    /// older than the press. Headless: `worktree-not-opened`.
+    function refuseWorktree(path, why) {
+        worktreeBranchFlow.refused(path)
+        const named = worktreesModel.worktreeName(path)
+        const heading = name => OpenWords.worktreeNotOpened(name)
+        page.stackNotice({ "label": heading(named.called), "detail": OpenWords.worktreeNotOpenedWhy(why, path),
+                           "tone": "warning",
+                           "marks": Words.marksOf(heading, [[named.called, named.home ? "home" : "tree"]]),
+                           "folds": true })
     }
 
     // ---- double-click on a graph row -------------------------------

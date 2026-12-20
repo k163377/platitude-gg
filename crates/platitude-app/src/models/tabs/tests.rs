@@ -5,8 +5,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use super::{TabItem, TabsModel};
-use crate::hub::{Draft, Hub, from_session, testkit};
+use super::{Ask, AskedFrom, TabItem, TabsModel};
+use crate::hub::{Draft, Hub, OpenMsg, from_session, testkit};
 
 /// A strip of the tabs `ids`, in that order, with `front` in front.
 fn strip(ids: &[i32], front: Option<i32>) -> TabsModel {
@@ -173,4 +173,105 @@ fn reopening_a_window_with_no_tab_does_nothing() {
     let mut model = strip(&[], None);
     model.reopen();
     assert_eq!(model.current_tab, None);
+}
+
+/// A strip of one tab, its session held by the hub: the repository `repo`,
+/// standing in its linked worktree `repo/stood`.
+fn standing_in_a_worktree() -> (i32, TabsModel) {
+    let front = testkit::installed_tab();
+    let mut model = TabsModel::default();
+    model.items.push(TabItem::standing(
+        front,
+        "repo".into(),
+        "repo".into(),
+        "repo/stood".into(),
+    ));
+    model.current_tab = Some(front);
+    model.settle_current();
+    (front, model)
+}
+
+/// Where the strip's tabs stand, in order.
+fn worktrees(model: &TabsModel) -> Vec<&str> {
+    model
+        .items
+        .iter()
+        .map(|tab| tab.worktree_path.as_str())
+        .collect()
+}
+
+fn refused(path: &str) -> OpenMsg {
+    OpenMsg::Refused {
+        path: path.into(),
+        near: String::new(),
+        kind: "plain",
+        message: String::new(),
+        worktree_why: "gone",
+    }
+}
+
+fn placed(worktree: &str, repo: &str) -> OpenMsg {
+    OpenMsg::Placed {
+        place: platitude_core::repo::Place {
+            info: platitude_core::repo::RepoInfo {
+                workdir: worktree.into(),
+                git_dir: repo.into(),
+                config_path: repo.into(),
+                shallow_path: repo.into(),
+                object_format: platitude_core::repo::ObjectFormat::Sha1,
+                ref_store: platitude_core::repo::RefStore::Files,
+            },
+            repo: repo.into(),
+        },
+    }
+}
+
+/// A worktree the tab in front was sent to and git would not open: refused
+/// on that tab, the repository's only one, which stays where it stands.
+#[test]
+fn a_worktree_that_will_not_open_moves_no_tab_and_adds_none() {
+    let (front, mut model) = standing_in_a_worktree();
+    model.land(
+        &Ask {
+            path: "repo/gone".into(),
+            from: AskedFrom::Page(front),
+        },
+        refused("repo/gone"),
+    );
+    assert_eq!(ids(&model), [front]);
+    assert_eq!(worktrees(&model), ["repo/stood"]);
+    assert_eq!(model.current_tab, Some(front));
+}
+
+/// A path no page asked for, which git would not open: a tab of its own says
+/// so, on its failure screen.
+#[test]
+fn a_bare_path_that_will_not_open_gets_a_tab_to_say_so() {
+    let (front, mut model) = standing_in_a_worktree();
+    model.land(
+        &Ask {
+            path: "elsewhere".into(),
+            from: AskedFrom::Path,
+        },
+        refused("elsewhere"),
+    );
+    assert_eq!(worktrees(&model), ["repo/stood", "elsewhere"]);
+    assert_ne!(model.current_tab, Some(front));
+}
+
+/// A worktree's folder with its `.git` gone, under another worktree's: git
+/// climbs out of it and answers with the one around it, which nobody asked
+/// for.
+#[test]
+fn a_worktree_git_answers_for_with_the_one_around_it_moves_no_tab() {
+    let (front, mut model) = standing_in_a_worktree();
+    model.land(
+        &Ask {
+            path: "repo/inside".into(),
+            from: AskedFrom::Page(front),
+        },
+        placed("repo", "repo"),
+    );
+    assert_eq!(ids(&model), [front]);
+    assert_eq!(worktrees(&model), ["repo/stood"]);
 }
