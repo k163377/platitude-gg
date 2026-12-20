@@ -206,6 +206,22 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "worktree_stand tabs=1 grew=false stood=true drew=false kept=true log=true branch=detached",
     },
+    // A worktree git will not open, asked for by its row: no tab added
+    // (`grew=`), the one there standing where it stood (`home=`, `kept=`),
+    // and the notice naming the worktree, what its folder is now and the
+    // folder (`path=`). `gone` is marked by the listing before the press;
+    // `:broken` is not, and its road is let go of only by the refusal
+    // (`WorktreeBranchFlow.refused`) — else the page never settles.
+    Verb {
+        name: "worktree-not-opened",
+        when: &[(
+            Arg::Is("topic:broken"),
+            "worktree_not_opened tabs=1 grew=false home=true kept=true tone=warning path=true \
+             said=topic was not opened says=It is not a worktree now —",
+        )],
+        plain: "worktree_not_opened tabs=1 grew=false home=true kept=true tone=warning path=true \
+                said=gone was not opened says=The folder is gone —",
+    },
     // Away and back: `empty=` is the arrived worktree not wearing the words
     // typed in the one left, `back=` those words in the box again, `wip=`
     // the pane holding them being the one on screen. That no press's wait

@@ -5,8 +5,8 @@ import platitude
 import platitude.ui
 
 /// The dialogs' half of the window's _PGG_AUTO_ACT harness: the platform picker, the clone box, the identity
-/// question, and the two roads out of a folder that turned out not to be a repository. The settings screen's own
-/// verbs are `WindowSettingsActs`.
+/// question, and what each road in says of a folder that will not open. The settings screen's own verbs are
+/// `WindowSettingsActs`.
 // An `Item` only because `QtObject` has no default property to hold the timers; it is sizeless.
 Item {
     id: acts
@@ -300,6 +300,72 @@ Item {
                         + " state=" + (failed !== null ? failed.pageTab.state : "-")
                         + " kind=" + (failed !== null ? failed.pageTab.errorKind : "-")
                         + " commands=" + (failed !== null ? failed.commandsShown : "-")
+                } })
+        }
+    }
+    // A WORKTREES row whose worktree git will not open: the tab stays where it stands, none is added, and the notice
+    // bar says which worktree and what its folder is now (`RepoPage.refuseWorktree`; デザイン規約 §リポジトリを開く).
+    // Window-level, as the answer is the strip's. The argument is the row's folder. `gone` (`--preset worktrees`) has
+    // none on the disk, which its row says before the press. `<folder>:broken` has its `.git` broken under the press,
+    // so the list knows of nothing and the road is the one a worktree that opens takes: the landing the page owes
+    // (`WorktreeBranchFlow.owed`) is let go of, or the run never settles. A tab added ends the run too, and the line
+    // says so (`grew=`).
+    WindowStage {
+        id: notOpenedTimer
+        name: "worktree_not_opened"
+        order: ["asked"]
+        running: Harness.autoAct === "worktree-not-opened"
+        readonly property bool broken: Harness.autoActArg.endsWith(":broken")
+        readonly property string folder: Harness.autoActArg.split(":")[0]
+        /// The path of the row named `folder`, empty before it is listed.
+        function wantedIn(trees) {
+            for (let row = 0; row < trees.shown(); row++) {
+                const facts = trees.worktreeFacts(trees.fullAt(row))
+                if (facts !== undefined && facts.name === notOpenedTimer.folder)
+                    return facts.full
+            }
+            return ""
+        }
+        onTriggered: {
+            const op = notOpenedTimer
+            const page = window.curPage
+            if (op.at("start")) {
+                const full = page === null ? "" : op.wantedIn(page.pageSidebar.worktreesModel)
+                if (!Awaited.all("worktree_not_opened_ready", {
+                    "open": page !== null && page.pageTab.state === "open",
+                    "page": PageSettled.settledUnder(window),
+                    "listed": full !== "" }))
+                    return
+                op.input("asked", () => {
+                    op.witness("wanted", full)
+                    op.witness("home", page.pageTab.repoPath)
+                    op.witness("page", page)
+                    op.witness("tabs", pageRepeater.count)
+                    if (op.broken && Harness.writeFile(full + "/.git", "gitdir: nowhere\n") !== "")
+                        return false
+                    return WorktreeStand.standIn(page, full)
+                })
+                return
+            }
+            op.complete({
+                "name": "worktree_not_opened_said",
+                "when": () => {
+                    const front = window.curPage
+                    return { "said": front !== null && front.noticeCard.settled
+                                     || pageRepeater.count !== op.witnessed("tabs"),
+                             "page": PageSettled.settledUnder(window) }
+                },
+                "report": () => {
+                    const front = window.curPage
+                    const card = front.noticeCard
+                    return "worktree_not_opened tabs=" + pageRepeater.count
+                           + " grew=" + (pageRepeater.count !== op.witnessed("tabs"))
+                           + " home=" + WorktreeStand.standsIn(front, op.witnessed("home"))
+                           + " kept=" + (front === op.witnessed("page"))
+                           + " tone=" + card.tone
+                           + " path=" + card.detail.endsWith(" — " + op.witnessed("wanted"))
+                           + " said=" + card.label
+                           + " says=" + card.detail
                 } })
         }
     }
