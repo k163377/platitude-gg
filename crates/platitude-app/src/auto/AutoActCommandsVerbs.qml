@@ -70,8 +70,9 @@ Item {
     /// release, the second press (`takeAt`), the double behind it (`wordAt`), a drag (`followAt`), the release
     /// (`releaseText`). Each is read off the model's selection:
     ///
-    ///  - `word=` one three quarters into the `t` of the older row's `git` takes `git`: a point on a character's right
-    ///    half is still that character's (`LineRuler.unitAt`), where the nearest boundary would name the space after it.
+    ///  - `word=` one three quarters into the `t` of the older row's `git` takes `git`: a point on a character's
+    ///    right half is still that character's (`LineRuler.unitAt`), where the nearest boundary would name the space
+    ///    after it.
     ///  - `hour=` one three quarters into the clock's second digit takes the two: a word stops at `:`, which the
     ///    nearest boundary would name.
     ///  - `gap=` one on the gap between the clock and the command takes nothing — its tab wears no wash.
@@ -169,10 +170,9 @@ Item {
         }
     }
     // _PGG_AUTO_ACT=commands / commands-select / commands-copy / commands-sweep / commands-word: the log filled as a
-    // hand fills it —
-    // the unstaged heading's `Stage all`, then, once that press is through and the status after it drawn, the staged
-    // heading's `Unstage all` (`WipPane.moveBucket`, the bands themselves: one a standing press holds down takes no
-    // press). `commands` is pictured once both are in.
+    // hand fills it — the unstaged heading's `Stage all`, then, once that press is through and the status after it
+    // drawn, the staged heading's `Unstage all` (`WipPane.moveBucket`, the bands themselves: one a standing press
+    // holds down takes no press). `commands` is pictured once both are in.
     PageStage {
         id: commandsFillTimer
         name: "commands_fill"

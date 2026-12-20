@@ -45,7 +45,7 @@ Item {
                    || act === "avatar-row-lit" || act === "avatar-remove"
                    || act === "avatar-refused" || act === "avatar-enter") {
             // The store starts empty each run, so the argument is filed first. The card and its completion are the
-            // window's (`WindowAutoActDriver`).
+            // window's (`WindowSettingsActs`).
             //
             // The argument (here and `avatar-assign`'s) is the picture's path, made a `file:` URL whole by the
             // product's own conversion (`Harness.fileUrl` = `urlpath::file_url`) and handed to `assignAvatar` as the
