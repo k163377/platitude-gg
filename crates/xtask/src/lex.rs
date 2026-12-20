@@ -1,10 +1,10 @@
 //! The lexical layer of a Rust or QML file — where its comments, its
 //! literals and its code stand — read here, once, for every tool that
-//! reads sources without reading them for meaning: `cargo xtask waits`
-//! blanks the comments and the literals (`waits::source`), the gate keys a
-//! file's code on what stands when the comments and the spacing go with
-//! the literals kept to the character ([`normalized`], `gate::inputs`), and
-//! the harness rules read the code as tokens ([`tokens`]).
+//! reads sources without reading them for meaning. It hands over the
+//! stretches themselves ([`lexemes`]), the file with its comments blanked
+//! in place, its literals too unless they are kept ([`blanked`]), the
+//! tokens of its code ([`tokens`]), or its code with the comments gone and
+//! the spacing evened out ([`normalized`]).
 //!
 //! What is read is what the language's own lexer reads, and no more:
 //! Rust's `//` and nested `/* */`, its `"…"`, `r#"…"#` (under `b` or `c`
@@ -16,10 +16,12 @@
 //! What this reading cannot settle it says ([`Unread`]) rather than
 //! guesses: a literal, a comment or a template's expression left open at
 //! the end of the file, and a `/` after a `}` that reads as a division or
-//! as a regular expression. The two readers lean opposite ways on that —
-//! the gate keys such a file on its bytes, so no two inputs share a key;
-//! the waits check names the place, so no code hides behind it — which is
-//! why the reading is handed over as it is, not as one lenient view.
+//! as a regular expression. What such a place means is each caller's to
+//! decide, so the reading is handed over as it is, not as one lenient
+//! view: the gate keys such a file on its bytes, and no two inputs share a
+//! key (`gate::inputs`); `waits` names the place, and no code hides behind
+//! it; the length count has no number for the file, and stops
+//! (`structure::lengths`).
 
 use std::ops::Range;
 
