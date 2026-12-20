@@ -153,8 +153,9 @@ impl TabsModel {
     /// repository's own (`TabsModel::stand_home`), and that worktree's row
     /// says why (`hub::worktree_refused`); with the repository's own gone too
     /// the tab is dropped (and logged) — out of the reader's hands. A folder
-    /// still there but no longer a repository keeps its tab and shows its
-    /// failure — worth showing.
+    /// still there but no longer what the tab stood in keeps its tab, and is
+    /// found out as that opens: another worktree falls back the same way, and
+    /// the repository's own shows its failure — worth showing.
     ///
     /// Each tab's own folders are asked after here, on the Qt thread: one on a
     /// share that does not answer holds the start until the system gives up,

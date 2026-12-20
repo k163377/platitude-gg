@@ -40,6 +40,12 @@ impl Wake {
         Self(Box::new(move || handle.invoke_mut(drain)))
     }
 
+    /// `told`, called in place: a test's consumer, on no Qt thread.
+    #[cfg(test)]
+    pub(super) fn calling(told: impl Fn() + Send + 'static) -> Self {
+        Self(Box::new(told))
+    }
+
     fn post(&self) {
         (self.0)();
     }

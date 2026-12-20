@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::support::exec::env;
-use crate::support::session::{CaptureSink, TestSession, opened, write_answer};
+use crate::support::session::{CaptureSink, TestSession, opened, whatever_at, write_answer};
 use crate::support::{TestRepo, barrier_hook};
 use platitude_core::OperationId;
 use platitude_core::commit::CommitOptions;
@@ -687,7 +687,7 @@ async fn open_on(sink: &Arc<CaptureSink>, path: &Path, count: usize) -> TestSess
     let session = RepoSession::open(
         crate::support::exec::isolated(),
         tokio::runtime::Handle::current(),
-        path.to_path_buf(),
+        whatever_at(path),
         sink.clone(),
         None,
         RuleBook::default(),

@@ -118,6 +118,14 @@ pub enum GitError {
     #[error("git does not trust the owner of {}: {stderr}", path.display())]
     UntrustedOwner { path: PathBuf, stderr: String },
 
+    /// The folder was to open as a worktree of a repository it is no worktree
+    /// of any more: a repository of its own stands in it, or its `.git` is gone
+    /// and git answered for the repository around it
+    /// (`session::OpenAt::home`). git opened it without a word, so there are
+    /// none of its to carry.
+    #[error("{} is not a worktree of its repository any more", path.display())]
+    NotAWorktree { path: PathBuf },
+
     /// A repository git could not open a configuration file of — its own,
     /// or the account's — after the read was asked once more
     /// (`process::config_unread`): not the moment another git was replacing it, but
@@ -185,6 +193,7 @@ impl GitError {
             GitError::GitNotFound { .. }
             | GitError::NoSuchFolder { .. }
             | GitError::NotARepository { .. }
+            | GitError::NotAWorktree { .. }
             | GitError::UntrustedOwner { .. }
             | GitError::ConfigUnreadable { .. }
             | GitError::UnexpectedOutput { .. }
@@ -217,6 +226,7 @@ impl GitError {
             | GitError::Cancelled { .. }
             | GitError::NoSuchFolder { .. }
             | GitError::NotARepository { .. }
+            | GitError::NotAWorktree { .. }
             | GitError::UntrustedOwner { .. }
             | GitError::ConfigUnreadable { .. }
             | GitError::Withheld { .. } => None,

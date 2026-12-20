@@ -15,8 +15,8 @@ use platitude_core::parse::diff::FilePatch;
 use platitude_core::preview::FilePreview;
 use platitude_core::process::{CommandEnd, GitExecutor};
 use platitude_core::session::{
-    DrawnGraph, FirstPass, LogRow, RefLabel, RefsSnapshot, RelaidRow, RepoSession, RuleBook,
-    SessionEvent, SessionSink, Undrawn,
+    DrawnGraph, FirstPass, LogRow, OpenAt, RefLabel, RefsSnapshot, RelaidRow, RepoSession,
+    RuleBook, SessionEvent, SessionSink, Undrawn,
 };
 use platitude_core::settings::{Settings, State, Store};
 use platitude_core::stash::StashEntry;

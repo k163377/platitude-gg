@@ -22,7 +22,7 @@ use crate::support::TestRepo;
 use crate::support::oid;
 use crate::support::remote::far_tag;
 use crate::support::session::{
-    CaptureSink, TestSession, opened, poll_landed, write_answer, write_settled,
+    CaptureSink, TestSession, opened, poll_landed, whatever_at, write_answer, write_settled,
 };
 use platitude_core::CommandEnd;
 use platitude_core::hiding::Hiding;
@@ -619,7 +619,7 @@ async fn opened_recording_by(work: &TestRepo, rules: RuleBook) -> (Arc<CaptureSi
     let session = RepoSession::open_recording(
         crate::support::exec::isolated(),
         tokio::runtime::Handle::current(),
-        work.path.clone(),
+        whatever_at(&work.path),
         Arc::clone(&sink) as Arc<dyn SessionSink>,
         None,
         rules,

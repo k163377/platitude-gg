@@ -143,7 +143,7 @@ use leaving::Leaving;
 use model::Beside;
 pub use model::{CommitNode, LabelKind, LogOptions, LogRow, RefLabel, RelaidRow, RowNode, Whose};
 pub(crate) use model::{HeadMarks, LabelIndex};
-pub use open::{DrawnGraph, FirstPass};
+pub use open::{DrawnGraph, FirstPass, OpenAt};
 pub use pace::{
     OWN_CEILING, OWN_FLOOR, OWN_REST, PACE_MAX_SECS, PACE_MIN_SECS, PaceBounds, PaceSecs,
     WORKTREE_CEILING, WORKTREE_FLOOR, WorktreesPace,

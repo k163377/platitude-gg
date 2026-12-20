@@ -20,6 +20,18 @@ pub enum FirstPass {
     Swapped,
 }
 
+/// Where an opening is to stand.
+#[derive(Debug, Clone)]
+pub struct OpenAt {
+    /// The folder.
+    pub path: PathBuf,
+    /// The repository's own worktree, as git listed it, where the consumer
+    /// knows `path` for another worktree of that repository: the opening holds
+    /// to it ([`GitError::NotAWorktree`]). `None` opens whatever stands at
+    /// `path`.
+    pub home: Option<PathBuf>,
+}
+
 /// The record of the graph a consumer is showing — the row prints, the
 /// chips they wear and the pass number — moved from the session that drew
 /// it to the one taking its place over the same consumer
@@ -46,7 +58,7 @@ struct Opening {
 }
 
 impl RepoSession {
-    /// Creates the session and starts opening `path` in the background.
+    /// Creates the session and starts opening `at` in the background.
     /// The command log keeps only what the user asks for
     /// ([`RepoSession::open_recording`] keeps the opening's own reads too).
     /// `pass_hooks` lets the outside into the graph passes ([`PassHooks`]);
@@ -55,7 +67,7 @@ impl RepoSession {
     pub fn open(
         executor: GitExecutor,
         runtime: tokio::runtime::Handle,
-        path: PathBuf,
+        at: OpenAt,
         sink: Arc<dyn SessionSink>,
         pass_hooks: Option<Arc<dyn PassHooks>>,
         rules: RuleBook,
@@ -63,7 +75,7 @@ impl RepoSession {
         Self::open_recording(
             executor,
             runtime,
-            path,
+            at,
             sink,
             pass_hooks,
             rules,
@@ -78,7 +90,7 @@ impl RepoSession {
     pub fn open_standing_in(
         executor: GitExecutor,
         runtime: tokio::runtime::Handle,
-        path: PathBuf,
+        at: OpenAt,
         sink: Arc<dyn SessionSink>,
         pass_hooks: Option<Arc<dyn PassHooks>>,
         rules: RuleBook,
@@ -87,7 +99,7 @@ impl RepoSession {
         Self::open_as(
             executor,
             runtime,
-            path,
+            at,
             sink,
             pass_hooks,
             Opening {
@@ -128,7 +140,7 @@ impl RepoSession {
     pub fn open_recording(
         executor: GitExecutor,
         runtime: tokio::runtime::Handle,
-        path: PathBuf,
+        at: OpenAt,
         sink: Arc<dyn SessionSink>,
         pass_hooks: Option<Arc<dyn PassHooks>>,
         rules: RuleBook,
@@ -137,7 +149,7 @@ impl RepoSession {
         Self::open_as(
             executor,
             runtime,
-            path,
+            at,
             sink,
             pass_hooks,
             Opening {
@@ -153,7 +165,7 @@ impl RepoSession {
     fn open_as(
         executor: GitExecutor,
         runtime: tokio::runtime::Handle,
-        path: PathBuf,
+        at: OpenAt,
         sink: Arc<dyn SessionSink>,
         pass_hooks: Option<Arc<dyn PassHooks>>,
         opening: Opening,
@@ -264,7 +276,7 @@ impl RepoSession {
         let write_loop = runtime.spawn(Arc::clone(&session).write_loop(write_rx));
         *relock(&session.write_join) = Some(write_loop);
 
-        runtime.spawn(settle(Arc::clone(&session), path));
+        runtime.spawn(settle(Arc::clone(&session), at));
         session
     }
 }
@@ -273,9 +285,13 @@ impl RepoSession {
 /// with the word that the opening is over. That word is a completion
 /// boundary: before it, `workdir()` answering `None` means *not yet*;
 /// after it, *never* (`RepoSession::workdir_when_open`).
-async fn settle(s: Arc<RepoSession>, path: PathBuf) {
+async fn settle(s: Arc<RepoSession>, at: OpenAt) {
     let cancel = s.root_cancel.clone();
-    match repo::open(&s.executor, &path, &cancel).await {
+    let opened = match &at.home {
+        Some(home) => repo::open_worktree_of(&s.executor, home, &at.path, &cancel).await,
+        None => repo::open(&s.executor, &at.path, &cancel).await,
+    };
+    match opened {
         Ok(info) => {
             let workdir = info.workdir.clone();
             s.set_info(info.clone());
@@ -315,7 +331,10 @@ async fn settle(s: Arc<RepoSession>, path: PathBuf) {
         }
         Err(error) => {
             if !error.is_cancelled() {
-                s.sink.event(SessionEvent::OpenFailed { path, error });
+                s.sink.event(SessionEvent::OpenFailed {
+                    path: at.path,
+                    error,
+                });
             }
         }
     }

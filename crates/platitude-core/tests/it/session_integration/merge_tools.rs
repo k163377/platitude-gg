@@ -13,7 +13,7 @@
 use platitude_core::conflict;
 use platitude_core::session::{RepoSession, RuleBook, SessionEvent};
 
-use crate::support::session::{CaptureSink, TestSession};
+use crate::support::session::{CaptureSink, TestSession, whatever_at};
 use crate::support::{exec, repo::TestRepo};
 
 /// The first settled answer, whatever it names.
@@ -71,7 +71,7 @@ async fn a_session_whose_open_failed_answers_the_merge_tool_ask() {
     let session = TestSession::new(RepoSession::open(
         exec::isolated(),
         tokio::runtime::Handle::current(),
-        plain.path().to_path_buf(),
+        whatever_at(plain.path()),
         sink.clone(),
         None,
         RuleBook::default(),
@@ -101,7 +101,7 @@ async fn an_ask_inside_the_opening_names_the_configured_tool_first() {
     let session = TestSession::new(RepoSession::open(
         exec::isolated(),
         tokio::runtime::Handle::current(),
-        repo.path.clone(),
+        whatever_at(&repo.path),
         sink.clone(),
         None,
         RuleBook::default(),
@@ -128,7 +128,7 @@ async fn an_ask_made_after_the_opening_gave_up_is_answered() {
     let session = TestSession::new(RepoSession::open(
         exec::isolated(),
         tokio::runtime::Handle::current(),
-        plain.path().to_path_buf(),
+        whatever_at(plain.path()),
         sink.clone(),
         None,
         RuleBook::default(),
@@ -156,7 +156,7 @@ async fn a_session_closed_inside_its_opening_answers_every_ask() {
     let session = TestSession::new(RepoSession::open(
         exec::isolated(),
         tokio::runtime::Handle::current(),
-        repo.path.clone(),
+        whatever_at(&repo.path),
         sink.clone(),
         None,
         RuleBook::default(),
@@ -197,7 +197,7 @@ mod periodic {
         let session = TestSession::new(RepoSession::open(
             exec::isolated(),
             tokio::runtime::Handle::current(),
-            repo.path.clone(),
+            whatever_at(&repo.path),
             sink.clone(),
             None,
             RuleBook::default(),

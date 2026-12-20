@@ -7,8 +7,8 @@ use crate::support::wait::bounded;
 use crate::support::{Patience, TestRepo};
 use platitude_core::hiding::Hiding;
 use platitude_core::session::{
-    Carried, FollowUp, LogRow, PassHooks, PassStep, RelaidRow, RepoSession, RowNode, RuleBook,
-    SessionEvent, SessionSink, Whose,
+    Carried, FollowUp, LogRow, OpenAt, PassHooks, PassStep, RelaidRow, RepoSession, RowNode,
+    RuleBook, SessionEvent, SessionSink, Whose,
 };
 use platitude_core::{GitError, Oid, OperationId, OperationKind};
 
@@ -718,6 +718,15 @@ pub async fn poll_landed(session: &Arc<RepoSession>) {
     assert!(outcome.landed(), "the poll ran: {outcome:?}");
 }
 
+/// An opening of whatever stands at `path`, whichever repository that is
+/// (`OpenAt::home`).
+pub fn whatever_at(path: &std::path::Path) -> OpenAt {
+    OpenAt {
+        path: path.to_path_buf(),
+        home: None,
+    }
+}
+
 /// `None` doors is how the application opens.
 fn start(
     path: &std::path::Path,
@@ -729,7 +738,7 @@ fn start(
     let session = RepoSession::open(
         exec,
         tokio::runtime::Handle::current(),
-        path.to_path_buf(),
+        whatever_at(path),
         sink.clone(),
         doors,
         rules,

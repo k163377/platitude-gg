@@ -16,7 +16,10 @@ pub(in crate::session) fn session(rules: RuleBook) -> Arc<RepoSession> {
     RepoSession::open(
         crate::refusing::git().0,
         tokio::runtime::Handle::current(),
-        crate::refusing::nowhere(),
+        OpenAt {
+            path: crate::refusing::nowhere(),
+            home: None,
+        },
         Arc::new(Unheard),
         None,
         rules,

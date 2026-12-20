@@ -9,7 +9,8 @@ use crate::support::remote::far;
 use crate::support::rename_held::renaming_head_beside;
 use crate::support::session::{
     CaptureSink, TestSession, end_of, is_refs_spawn, is_status_spawn, is_stream_event,
-    is_walk_spawn, open_unawaited, opened, pass_of, scenario, write_answer, write_settled,
+    is_walk_spawn, open_unawaited, opened, pass_of, scenario, whatever_at, write_answer,
+    write_settled,
 };
 use crate::support::wait::bounded;
 use platitude_core::OperationKind;
@@ -744,7 +745,7 @@ async fn opening_with_reads_held(
     let session = RepoSession::open_recording(
         crate::support::exec::isolated(),
         tokio::runtime::Handle::current(),
-        repo.path.clone(),
+        whatever_at(&repo.path),
         Arc::clone(&sink) as Arc<dyn SessionSink>,
         None,
         RuleBook::default(),

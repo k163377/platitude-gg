@@ -113,6 +113,17 @@ impl LeftWrites {
 }
 
 impl Tab {
+    /// Where the tab's session opens: the worktree it stands in, held to the
+    /// repository it is named after where that is another of its worktrees
+    /// (`OpenAt::home`) — a folder that is another repository's by now would
+    /// be shown under this one's name.
+    pub(super) fn opens_at(&self) -> OpenAt {
+        OpenAt {
+            path: self.path.clone(),
+            home: (self.home != self.path).then(|| self.home.clone()),
+        }
+    }
+
     /// Moves the stand along by `f`, and ends it where the worktree stood in
     /// is open and drawn ([`Stand`]). Nothing with no stand on.
     fn move_stand(&mut self, f: impl FnOnce(&mut Stand)) {
@@ -193,8 +204,9 @@ impl Tab {
 
 /// The word a tab takes for the worktree it was sent to, or stood in, and git
 /// would not open (`OpenMsg::Refused`, `TabMsg::OpenFailed`). A folder in no
-/// repository, one whose `.git` git will not take and one that went bare are
-/// no worktree now (`platitude_core::repo::open` tells them apart). What has
+/// repository, one whose `.git` git will not take, one that went bare and one
+/// another repository stands in are no worktree now
+/// (`platitude_core::repo::open` and `OpenAt::home` tell them apart). What has
 /// no word of its own there goes by the dialog's — a worktree that is whole,
 /// which git ends in an error over for another reason (a fault in a
 /// configuration file), among them.
@@ -202,6 +214,7 @@ pub(super) fn worktree_why(error: &platitude_core::GitError, kind: &'static str)
     match error {
         platitude_core::GitError::NoSuchFolder { .. } => FOLDER_GONE,
         platitude_core::GitError::NotARepository { .. }
+        | platitude_core::GitError::NotAWorktree { .. }
         | platitude_core::GitError::BrokenRepository { .. } => NOT_A_WORKTREE,
         platitude_core::GitError::TimedOut { .. } => "timed-out",
         _ => kind,
@@ -350,7 +363,8 @@ impl Hub {
     /// the picker's folder (`RepoTab::picker_folder_url`).
     pub fn home_worktree(&self, id: i32) -> Option<String> {
         let tab = self.tabs.get(&id)?;
-        (tab.home != tab.path).then(|| tab.home.to_string_lossy().into_owned())
+        let home = tab.opens_at().home?;
+        Some(home.to_string_lossy().into_owned())
     }
 
     /// The repository's own worktree as the tab's WORKTREES rows name it
@@ -442,7 +456,7 @@ impl Hub {
         // Taken on every opening, so none outlives it
         // (`Hub::let_go_of_session` is the only writer).
         let drawn = tab.drawn.take();
-        let path = tab.path.clone();
+        let at = tab.opens_at();
         // Anything queued came from a released session (a task that had
         // its answer when cancellation reached it); read as the new
         // session's, one message can leave the graph on a generation the
@@ -469,12 +483,12 @@ impl Hub {
         let session = match first_pass {
             FirstPass::Streamed => {
                 let sink = Arc::clone(&sink) as _;
-                RepoSession::open(executor, handle, path, sink, hooks, book)
+                RepoSession::open(executor, handle, at, sink, hooks, book)
             }
             FirstPass::Swapped => RepoSession::open_standing_in(
                 executor,
                 handle,
-                path,
+                at,
                 Arc::clone(&sink) as _,
                 hooks,
                 book,
@@ -1489,6 +1503,11 @@ mod tests {
                     bare: true,
                 },
                 "bare",
+                NOT_A_WORKTREE,
+            ),
+            (
+                GitError::NotAWorktree { path: path() },
+                "other",
                 NOT_A_WORKTREE,
             ),
             (

@@ -145,6 +145,39 @@ pub async fn open(
     })
 }
 
+/// [`open`], held to the repository git listed `path` as a worktree of, by its
+/// own worktree `home`. Two folders git opens all the same are none of it any
+/// more ([`GitError::NotAWorktree`]): one another repository stands in, and
+/// one whose `.git` is gone, which git climbs out of to the worktree around
+/// it.
+pub(crate) async fn open_worktree_of(
+    executor: &GitExecutor,
+    home: &Path,
+    path: &Path,
+    cancel: &CancellationToken,
+) -> Result<RepoInfo, GitError> {
+    let info = open(executor, path, cancel).await?;
+    if !same_place(&info.workdir, path).await || is_anothers(&info, home).await {
+        return Err(GitError::NotAWorktree {
+            path: path.to_path_buf(),
+        });
+    }
+    Ok(info)
+}
+
+/// Whether the opened `repo` is another than the one whose own worktree git
+/// listed at `home`. Not where no repository is left there: moved away, its
+/// worktrees repaired to where it is now, it is told from no other.
+async fn is_anothers(repo: &RepoInfo, home: &Path) -> bool {
+    let Some(common) = repo.common_dir() else {
+        return false;
+    };
+    // Every git directory has a `HEAD` (gitrepository-layout(5)).
+    let head = git_dir_listed_at(home).await.join("HEAD");
+    tokio::fs::symlink_metadata(head).await.is_ok()
+        && is_worktree_of(common, home).await == Some(false)
+}
+
 /// What an opening ends in for a `folder` git turned down: `out` is what it
 /// said to `command`.
 async fn turned_down(

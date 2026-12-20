@@ -15,8 +15,8 @@ use platitude_core::session::{
 use crate::support::oid;
 use crate::support::remote::{origin_and_clone, row};
 use crate::support::session::{
-    CaptureSink, PassDoors, TestSession, open_with_doors, opened, quiet, scenario, write_answer,
-    write_settled,
+    CaptureSink, PassDoors, TestSession, open_with_doors, opened, quiet, scenario, whatever_at,
+    write_answer, write_settled,
 };
 use crate::support::wait::bounded;
 use crate::support::{TestRepo, barrier_hook};
@@ -771,7 +771,7 @@ impl Deleting {
         let next = RepoSession::open_standing_in(
             crate::support::exec::isolated(),
             tokio::runtime::Handle::current(),
-            self.beside.clone(),
+            whatever_at(&self.beside),
             sink.clone(),
             doors,
             RuleBook::default(),
