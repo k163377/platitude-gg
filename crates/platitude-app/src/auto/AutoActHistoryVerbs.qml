@@ -293,9 +293,11 @@ Item {
 
     /// The `--hard` row of the reset card. `tagged=`: on a row that can be pressed, the tag is there exactly when
     /// there is something to lose, so it holds on a clean fixture and a dirty one alike (a greyed row warns of
-    /// nothing). `warning=` carries spaces, so it goes last.
+    /// nothing). `card=`: the card the row stands in is out — the row's words are there whether or not it is, and the
+    /// menu it hangs off stands in the picture either way. `warning=` carries spaces, so it goes last.
     function resetRow() {
         return "reset_row tagged=" + ((hardResetItem.tag !== "") === (worktree.hardResetTakes > 0))
+               + " card=" + resetMenu.visible
                + " files=" + worktree.hardResetTakes
                + " untracked=" + worktree.untrackedCount
                + " warning=" + hardResetItem.tag

@@ -458,10 +458,12 @@ pub(super) const TABLE: &[Verb] = &[
     },
     // The row before the hold: the tag saying what else `--hard` takes is
     // read against the count it is drawn from, so this holds on a clean
-    // fixture (no tag) as well as a dirty one.
+    // fixture (no tag) as well as a dirty one. `card=`: the reset card is
+    // out, which the picture's parts cannot say apart from the commit's
+    // menu.
     Verb {
         name: "reset-hard-confirm",
         when: &[],
-        plain: "reset_row tagged=true",
+        plain: "reset_row tagged=true card=true",
     },
 ];
