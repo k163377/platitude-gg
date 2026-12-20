@@ -1,5 +1,5 @@
 //! Tests of what a ref's menu reads off the sections beside its row
-//! (`row_lead`).
+//! (`row_lead`), and the record its card stands on (`CardRecord`).
 
 use super::super::testkit::*;
 use super::super::*;
@@ -236,9 +236,10 @@ fn a_row_landing_on_no_branch_has_no_place_of_its_own() {
 
 /// What the BRANCH card reads of its upstream comes in one record
 /// (`card_of`): the reading and its commit, the upstream it is
-/// configured with, and the far side core reads off the same row. A row
-/// that is no local branch's reads nothing over there, even where a local
-/// branch carries its name.
+/// configured with, and the far side core reads off the same row. An
+/// upstream here has a commit the plain delete is measured against and no
+/// reading to lease a remote delete to. A row that is no local branch's
+/// reads nothing over there, even where a local branch carries its name.
 #[test]
 fn a_branch_card_reads_its_upstream_off_one_record() {
     use platitude_core::offers::{BranchFar, Tracks};
@@ -248,7 +249,11 @@ fn a_branch_card_reads_its_upstream_off_one_record() {
     reads.upstream_drifted = true;
     let mut lost = local("lost", false);
     lost.upstream_gone = "origin/lost".into();
-    let mut list = vec![reads, lost, local("origin/reads", false)];
+    let mut stacked = local("stacked", false);
+    stacked.upstream_local = "reads".into();
+    stacked.upstream_here = true;
+    stacked.upstream_oid = Some(oid("a"));
+    let mut list = vec![reads, lost, stacked, local("origin/reads", false)];
     list.sort_by(|a, b| a.short.cmp(&b.short));
     let snapshot = platitude_core::session::RefsSnapshot {
         locals: list,
@@ -288,6 +293,22 @@ fn a_branch_card_reads_its_upstream_off_one_record() {
         "gone: no reading to name or lease to, an upstream to take off"
     );
     assert_eq!(
+        card("branch", "stacked"),
+        Some(CardRecord::Branch(BranchUpstream {
+            far: Some(BranchFar {
+                tracks: Tracks::Here,
+                has_remote: true,
+                ahead: 0,
+            }),
+            counterpart: String::new(),
+            counterpart_oid: String::new(),
+            upstream: "reads".to_string(),
+            upstream_here: true,
+            upstream_oid: oid("a").to_hex(),
+        })),
+        "on a branch here: no reading to name or lease to, a commit to measure against"
+    );
+    assert_eq!(
         card("remote", "origin/reads"),
         Some(CardRecord::Branch(BranchUpstream::default())),
         "a remote branch's row, whatever local branch carries its name"
@@ -304,7 +325,9 @@ fn a_branch_card_reads_its_upstream_off_one_record() {
 }
 
 /// What `GitFacts.menuOn` reads off the record a card hands it as it was
-/// read: its far side, whichever model's record it is (`CardRecord`).
+/// read: its far side, whichever model's record it is (`CardRecord`). The
+/// two commits here are two, as no row with a reading has them, so one
+/// taken for the other shows.
 #[test]
 fn a_cards_record_is_read_as_its_far_side() {
     use platitude_core::offers::{BranchFar, FarSide, TagFar, TagSides, Tracks};
@@ -317,9 +340,9 @@ fn a_cards_record_is_read_as_its_far_side() {
         far: Some(far),
         counterpart: "origin/main".to_string(),
         counterpart_oid: oid("b").to_hex(),
-        upstream: "origin/main".to_string(),
-        upstream_here: false,
-        upstream_oid: oid("b").to_hex(),
+        upstream: "main".to_string(),
+        upstream_here: true,
+        upstream_oid: oid("a").to_hex(),
     };
     let read = |map: &qtbridge::qtbridge_type_lib::QVariantMap| {
         CardRecord::from_map(map).map(|card| card.far())
@@ -329,6 +352,17 @@ fn a_cards_record_is_read_as_its_far_side() {
         CardRecord::from_map(&upstream.to_map()),
         Some(CardRecord::Branch(upstream.clone())),
         "handed back whole"
+    );
+    let named = |key| crate::encode::field::<String>(&upstream.to_map(), key);
+    assert_eq!(
+        named("remoteCounterpartOid"),
+        Some(oid("b").to_hex()),
+        "what the menu leases a remote delete to"
+    );
+    assert_eq!(
+        named("upstreamOid"),
+        Some(oid("a").to_hex()),
+        "what the menu measures the plain delete against"
     );
     assert_eq!(
         read(&BranchUpstream::default().to_map()),
