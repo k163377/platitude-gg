@@ -351,7 +351,8 @@ FocusScope {
 
     // ---- which worktree the WIP pane is about ---------------------
     //
-    // Another worktree's uncommitted row is keyed by that worktree's path (`readKey`). **Empty means this window's own
+    // Another worktree's uncommitted row is keyed by that worktree's path (`readKey`), not by the branch it has out
+    // (user decision — ask before changing: a worktree at work on no branch has none). **Empty means this window's own
     // tree, and only then can anything here be written.**
     readonly property string carriedPath: page.readKey !== undefined && page.readKey.kind === "worktree"
                                           ? page.readKey.path : ""
