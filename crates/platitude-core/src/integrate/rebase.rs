@@ -20,8 +20,6 @@ use crate::relied_messages;
 pub struct RebaseOptions {
     /// `--onto <newbase>`: transplant onto something other than `upstream`.
     pub onto: Option<String>,
-    /// Which branch to rebase; HEAD when `None`.
-    pub branch: Option<String>,
     /// `--root`: replay from the first commit; `upstream` is left off, as
     /// the first commit has no parent to name.
     pub root: bool,
@@ -295,9 +293,6 @@ pub(crate) fn rebase_command(
         cmd = cmd.arg("--root");
     } else {
         cmd = cmd.args(["--", upstream]);
-    }
-    if let Some(branch) = &options.branch {
-        cmd = cmd.arg(branch);
     }
     cmd
 }
