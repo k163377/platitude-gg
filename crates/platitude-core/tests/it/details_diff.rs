@@ -4,11 +4,13 @@
 #![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
 
 use crate::support::TestRepo;
-use crate::support::exec::env;
+use crate::support::exec::{env, isolated, logged};
 use crate::support::stage::file_diff;
 use platitude_core::Oid;
 use platitude_core::details::{self, DiffTarget};
 use platitude_core::parse::diff::DiffLineKind;
+use platitude_core::process::GitCommand;
+use tokio_util::sync::CancellationToken;
 
 #[tokio::test]
 async fn details_of_a_merge_commit_use_the_first_parent() {
@@ -612,6 +614,84 @@ async fn a_choice_stacks_the_patch_of_each_commit_that_touched_the_file() {
             (DiffLineKind::Addition, "three".to_string())
         ]
     );
+}
+
+/// Commits enough for their ids not to fit a Windows command line (32,767
+/// characters). One Shift click chooses as many.
+const PAST_A_COMMAND_LINE: usize = 1_000;
+
+/// A line of that many commits, newest first: each writes `f.txt` anew and
+/// adds a file of its own.
+async fn more_than_a_command_line_names(repo: &mut TestRepo) -> Vec<Oid> {
+    let mut stream = String::new();
+    for at in 0..PAST_A_COMMAND_LINE {
+        stream.push_str(&format!(
+            "commit refs/heads/main\ncommitter t <t@example.invalid> {} +0000\ndata 1\nc\n\
+             M 100644 inline f.txt\ndata 5\n{at:04}\n\nM 100644 inline n{at:04}.txt\ndata 0\n\n",
+            1_700_000_000 + at,
+        ));
+    }
+    let import = GitCommand::new()
+        .cwd(&repo.path)
+        .args(["fast-import", "--quiet"])
+        .input(stream.into_bytes());
+    isolated()
+        .run(import, &CancellationToken::new())
+        .await
+        .expect("the line of commits");
+    let chosen: Vec<Oid> = repo
+        .git(&["rev-list", "main", "--"])
+        .lines()
+        .map(|hex| Oid::from_hex_str(hex).expect("a commit"))
+        .collect();
+    assert_eq!(chosen.len(), PAST_A_COMMAND_LINE);
+    chosen
+}
+
+#[tokio::test]
+async fn one_git_lists_a_choice_a_command_line_has_no_room_for() {
+    let mut repo = TestRepo::init();
+    let chosen = more_than_a_command_line_names(&mut repo).await;
+
+    let (executor, log, cancel) = logged();
+    let files = details::union_files(&executor, &repo.path, &chosen, &cancel)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        files.len(),
+        PAST_A_COMMAND_LINE + 1,
+        "each commit's and f.txt"
+    );
+    let newest: Vec<&str> = files[..3].iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(newest, ["f.txt", "n0999.txt", "n0998.txt"]);
+    assert_eq!(files.last().map(|f| f.path.as_str()), Some("n0000.txt"));
+    let asked = log.displays();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+}
+
+#[tokio::test]
+async fn a_file_of_a_choice_a_command_line_has_no_room_for_shows_each_patch() {
+    let mut repo = TestRepo::init();
+    let chosen = more_than_a_command_line_names(&mut repo).await;
+
+    let (executor, cancel) = env();
+    let patches = file_diff(
+        &executor,
+        &repo.path,
+        &DiffTarget::Choice {
+            oids: chosen.clone(),
+            path: "f.txt".to_string(),
+            orig_path: None,
+        },
+        &cancel,
+    )
+    .await
+    .expect("git started");
+
+    let heads: Vec<&str> = patches.iter().map(|p| p.from_commit.as_str()).collect();
+    let oldest_first: Vec<String> = chosen.iter().rev().map(|oid| format!("{oid} c")).collect();
+    assert_eq!(heads, oldest_first);
 }
 
 #[tokio::test]

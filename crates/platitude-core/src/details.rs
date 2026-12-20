@@ -9,7 +9,7 @@ use std::path::Path;
 use tokio_util::sync::CancellationToken;
 
 use crate::error::GitError;
-use crate::oid::Oid;
+use crate::oid::{Oid, listed};
 use crate::parse::name_status::{FileChange, parse_name_status};
 use crate::process::{GitCommand, GitExecutor, literal_pathspec};
 
@@ -175,10 +175,6 @@ fn parse_details(bytes: &[u8]) -> Option<CommitDetails> {
 /// `<status>\0<path>\0` pairs, and a status is an ASCII capital.
 const UNION_MARK: u8 = 0x01;
 
-/// Commit ids per command line: Windows caps a command line at 32k, and
-/// one Shift click can choose more rows than fit.
-const UNION_CHUNK: usize = 200;
-
 /// The files a set of commits changed, each against its own first
 /// parent, merged into one list — per commit, since adjacent graph rows
 /// need not form a git range (デザイン規約 §複数のコミットを選ぶ). A path
@@ -190,24 +186,10 @@ pub async fn union_files(
     oids: &[Oid],
     cancel: &CancellationToken,
 ) -> Result<Vec<FileChange>, GitError> {
-    let mut out: Vec<FileChange> = Vec::new();
-    let mut seen: HashSet<String> = HashSet::new();
-    for chunk in oids.chunks(UNION_CHUNK) {
-        for change in union_chunk(executor, workdir, chunk, cancel).await? {
-            if seen.insert(change.path.clone()) {
-                out.push(change);
-            }
-        }
+    // A `log` named no commit reads HEAD.
+    if oids.is_empty() {
+        return Ok(Vec::new());
     }
-    Ok(out)
-}
-
-async fn union_chunk(
-    executor: &GitExecutor,
-    workdir: &Path,
-    oids: &[Oid],
-    cancel: &CancellationToken,
-) -> Result<Vec<FileChange>, GitError> {
     let cmd = GitCommand::new()
         .cwd(workdir)
         .args(DIFF_SHAPE_ARGS)
@@ -222,25 +204,30 @@ async fn union_chunk(
             "--find-renames",
             "--diff-merges=first-parent",
             "--format=%x01",
+            "--stdin",
+            "--",
         ])
-        .args(oids.iter().map(Oid::to_hex))
-        .arg("--");
+        .input(listed(oids.iter().copied()));
     let out = executor.run(cmd, cancel).await?;
-    let mut changes = Vec::new();
+    let mut union = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
     // The first split is what stands before the first record: nothing.
     for record in out.stdout.split(|b| *b == UNION_MARK).skip(1) {
         // `log` puts `\0\n` between the format expansion and the file
         // list; the newline would otherwise glue onto the first status.
         let files = record.trim_prefix(b"\0");
         let files = files.trim_prefix(b"\n");
-        changes.extend(
-            parse_name_status(files).map_err(|e| GitError::UnexpectedOutput {
-                command: "git log --no-walk --name-status".to_string(),
-                message: e.to_string(),
-            })?,
-        );
+        let changes = parse_name_status(files).map_err(|e| GitError::UnexpectedOutput {
+            command: "git log --no-walk --name-status".to_string(),
+            message: e.to_string(),
+        })?;
+        for change in changes {
+            if seen.insert(change.path.clone()) {
+                union.push(change);
+            }
+        }
     }
-    Ok(changes)
+    Ok(union)
 }
 
 /// The files that differ between two commits' trees — a choice of exactly
@@ -424,8 +411,9 @@ pub async fn file_diff_raw(
                     // The whole id: how short to show it is the lists' to say,
                     // and git's `%h` grows with the repository.
                     "--format=%x01%H %s",
+                    "--stdin",
                 ])
-                .args(oids.iter().rev().map(Oid::to_hex));
+                .input(listed(oids.iter().rev().copied()));
             for_paths(c, path, orig_path.as_deref())
         }
         DiffTarget::Staged { path, orig_path } => for_paths(
@@ -620,8 +608,8 @@ mod tests {
         assert!(split_record(b"one\0two\0").is_none());
     }
 
-    /// `log --no-walk` given no ids reads HEAD, so an empty choice must not
-    /// reach git; an ask that slipped through would fail on the spawn.
+    /// An empty choice must not reach git; an ask that slipped through would
+    /// fail on the spawn.
     #[tokio::test]
     async fn a_choice_of_nothing_reads_nothing_and_asks_git_nothing() {
         let (exec, asked) = refusing::git();
