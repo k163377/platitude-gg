@@ -90,9 +90,7 @@ pub(super) fn compare(mut opts: Options) -> Result<(), String> {
             std::fs::read_to_string(output.join("method.txt")).map_err(|e| e.to_string())?,
         );
     }
-    if let Some(note) = methods_apart(methods.get("A"), methods.get("B")) {
-        println!("{note}");
-    }
+    say_methods(&directory, methods.get("A"), methods.get("B"))?;
     println!(
         "A/B complete: {} (ABBA, {} samples per variant; compare matching cache/platform/case rows)",
         directory.display(),
@@ -115,8 +113,22 @@ fn methods_apart(a: Option<&String>, b: Option<&String>) -> Option<String> {
     })
 }
 
+/// Says it ([`methods_apart`]) to who watches the comparison and, in its
+/// directory, to who reads the runs later.
+fn say_methods(directory: &Path, a: Option<&String>, b: Option<&String>) -> Result<(), String> {
+    let Some(note) = methods_apart(a, b) else {
+        return Ok(());
+    };
+    println!("{note}");
+    std::fs::write(directory.join(METHODS_APART), format!("{note}\n")).map_err(|e| e.to_string())
+}
+
 /// A build that says no method, in `method.txt`.
 const NO_METHOD: &str = "not said";
+
+/// The file of a comparison's directory that says its two sides measure
+/// differently; one whose sides measure alike has none.
+const METHODS_APART: &str = "methods-apart.txt";
 
 fn freeze_corpus(opts: &mut Options, found: super::corpus::Corpus) -> Result<(), String> {
     if let Some(complaint) = super::corpus::mismatch(&found, &opts.corpus) {
@@ -341,6 +353,21 @@ mod tests {
         assert!(methods_apart(Some(&synced), None).is_none());
         let note = methods_apart(Some(&silent), Some(&synced)).expect("two methods");
         assert!(note.contains(&synced), "{note}");
+    }
+
+    /// Who reads only the comparison's directory is told too, and a
+    /// comparison of one method leaves nothing there to read.
+    #[test]
+    fn a_comparison_of_two_methods_says_so_beside_its_runs() {
+        let synced = "frames=synced start=idle".to_string();
+        let silent = NO_METHOD.to_string();
+        let one = crate::yard::Yard::new("perf-one-method");
+        say_methods(&one, Some(&synced), Some(&synced)).unwrap();
+        assert!(!one.join(METHODS_APART).exists());
+        let two = crate::yard::Yard::new("perf-two-methods");
+        say_methods(&two, Some(&silent), Some(&synced)).unwrap();
+        let left = std::fs::read_to_string(two.join(METHODS_APART)).expect("the sentence is kept");
+        assert!(left.contains(&synced) && left.contains(&silent), "{left}");
     }
 
     #[test]
