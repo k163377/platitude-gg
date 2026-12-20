@@ -53,6 +53,10 @@ pub enum RemoteWrite {
     /// name, so a push queued behind another sends what was pressed, to
     /// where the press saw it go. What it may change is named off the same
     /// value.
+    ///
+    /// Not held to the commit the row showed: the branch goes as it stands
+    /// by the write's turn, which loses no commit here, and what it may
+    /// write over on the far side is [`remote::PushForce`]'s to hold.
     Push { spec: remote::PushSpec },
     /// The first push of `branch`, to the target the user just named.
     ///

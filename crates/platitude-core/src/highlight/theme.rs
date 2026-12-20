@@ -87,7 +87,7 @@ pub(super) fn knows(path: &str) -> bool {
     syntax_for(&assets().syntaxes, path).is_some()
 }
 
-/// Whether the set has a syntax of its own for this path, past the
+/// Whether [`syntax_for`] answers this path with a syntax past the
 /// plain-text one, which colours nothing — whether a file that outgrew
 /// its grammar is worth handing to the lexer (`patch::patch_colors`).
 pub(super) fn reads(path: &str) -> bool {
@@ -150,7 +150,10 @@ pub(super) fn syntax_for<'a>(syntaxes: &'a SyntaxSet, path: &str) -> Option<&'a 
     let name = path.rsplit('/').next().unwrap_or(path);
     // Extension first, then the whole name: Sublime's definitions list
     // `Makefile` and `Dockerfile` among their extensions, and a dotfile
-    // (`.gitignore`) reads as an extension already.
+    // (`.gitignore`) reads as an extension already. So a listed name that
+    // ends in another syntax's extension is read as that one:
+    // `CMakeLists.txt` and `requirements.txt` as plain text,
+    // `resolv.conf` as nginx's.
     let ext = name.rsplit_once('.').map_or(name, |(_, e)| e);
     syntaxes
         .find_syntax_by_extension(ext)

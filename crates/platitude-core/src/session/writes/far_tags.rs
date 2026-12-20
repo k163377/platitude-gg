@@ -25,7 +25,8 @@ use std::time::Duration;
 pub enum FarTagWrite {
     /// Sends one tag to one remote. `expect` pins a leased overwrite to the
     /// commit that remote was last seen holding the tag on; none sends it
-    /// plain (see [`remote::push_tag`]).
+    /// plain (see [`remote::push_tag`]). The tag goes as it stands here by
+    /// the write's turn, as a branch does (`RemoteWrite::Push`).
     Push {
         target: remote::RemoteTag,
         expect: Option<Oid>,

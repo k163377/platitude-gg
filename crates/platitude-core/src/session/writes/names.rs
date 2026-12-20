@@ -44,7 +44,9 @@ pub enum NameWrite {
     /// [`Self::SetUpstream`] is.
     UnsetUpstream { branch: String },
     /// Renames a branch; git renames it in whichever worktree has it out,
-    /// HEAD's own included.
+    /// HEAD's own included. Not held to the commit the row showed: the name
+    /// is what was pressed, and whatever it holds by then goes under the new
+    /// one.
     RenameBranch {
         from: String,
         to: String,
@@ -54,7 +56,10 @@ pub enum NameWrite {
     /// existing name is git's to refuse (see [`crate::tag::create`]).
     CreateTag { name: String, at: Option<Oid> },
     /// Renames a tag: a new name on the same object, then the old name
-    /// dropped (git has no rename of its own — see [`crate::tag`]).
+    /// dropped (git has no rename of its own — see [`crate::tag`]). Not held
+    /// to the commit the row showed, as a branch's is not
+    /// ([`Self::RenameBranch`]); a tag moved from outside between the two
+    /// commands loses where it moved to.
     RenameTag { from: String, to: String },
     /// Deletes a tag. What it marked may have nothing else reaching it, so
     /// the UI asks first — and those commits leave the graph at once

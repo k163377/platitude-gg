@@ -378,8 +378,9 @@ const BRANCH_REFUSED: i32 = 255;
 
 /// The folder every worktree made here lives in: beside the
 /// repository's own worktree `main`, of the repository's name with `.worktrees`
-/// after it (git's paths, `/` throughout). `None` for a `main` with no
-/// parent.
+/// after it (git's paths, `/` throughout). Not `<repo>-<branch>` beside the
+/// repository: the screen calls a worktree by its folder, and every such name
+/// would open with the repository's. `None` for a `main` with no parent.
 #[must_use]
 pub fn worktrees_folder(main: &str) -> Option<String> {
     match main.trim_end_matches('/').rsplit_once('/') {

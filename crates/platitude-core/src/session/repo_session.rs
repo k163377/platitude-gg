@@ -504,12 +504,14 @@ impl RepoSession {
     /// git processes is left running, and on Windows none of what a stopped
     /// one had started (`process::family`): a run of this session standing
     /// in its worktree is what Windows refuses a folder's rename for. Git the
-    /// app runs outside a session (a dialog's own reads) is not counted
-    /// here. The write asking goes on, on a token of its own, and nothing is
-    /// read behind it; what the session drew is kept for the tab to stand on
-    /// in a new one ([`Self::take_drawn_graph`]). Close it after, as any
-    /// other. An error names runs let go with their end not told: one may
-    /// stand there still.
+    /// app runs outside a session (a dialog's reads and saves, the discard
+    /// log's reads) is not counted here: one standing in this worktree as its
+    /// folder is renamed has Windows turn the rename down, which the report
+    /// says (`was not renamed`). The write asking goes on, on a token of its
+    /// own, and nothing is read behind it; what the session drew is kept for
+    /// the tab to stand on in a new one ([`Self::take_drawn_graph`]). Close
+    /// it after, as any other. An error names runs let go with their end not
+    /// told: one may stand there still.
     pub(super) async fn stand_down(&self) -> Result<(), crate::process::UntoldEnds> {
         // The token first: a command not yet spawned ends at its slot, or
         // just before its spawn (`process::Live`).

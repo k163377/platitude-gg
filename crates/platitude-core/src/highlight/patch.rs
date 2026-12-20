@@ -149,9 +149,11 @@ fn patch_colors(
     if let Some(lang) = super::grammar::for_path(patch.path()) {
         // …unless the file has outgrown its grammar (`tree::reads`: newer
         // syntax, Kotlin's `when` guards or `val [a, b]`, can cost every
-        // row past the break its captures) and the fallback set has a real
-        // syntax for it; with none (plist, jsonc, mjs — `theme::reads`),
-        // the grammar's partial answer is still the best there is.
+        // row past the break its captures) and the fallback road has a real
+        // syntax for it (`theme::reads`); with none (jsonc, mjs, cjs, jsx,
+        // plist and PowerShell, which the set lacks, and `CMakeLists.txt`,
+        // which `theme::syntax_for` misses), the grammar's partial answer
+        // is still the best there is.
         //
         // Whole files, not per hunk: keeping the tree for the hunks above
         // the break was rejected — re-propose only with new measurements.

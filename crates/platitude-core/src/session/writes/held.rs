@@ -11,8 +11,15 @@
 //! commit (`ReportKind::BranchMoved` / `BranchGone`, a tag's likewise), as
 //! a write on HEAD holds to where its press saw HEAD (`head::HeadSeen`); a
 //! merge is handed the row's commit in the name's place
-//! (`history::merge_target`). git has no held form for these, so what is
-//! left is the stretch between this read and git's own.
+//! (`history::merge_target`).
+//!
+//! What is left is the stretch between this read and git's own:
+//! `branch --delete`, `tag --delete` and `merge` take no old value.
+//! `update-ref -d <ref> <old>` does, but asks nothing a branch's delete
+//! asks — whether it is merged, whether a worktree has it out — and leaves
+//! the branch's section in the config, all of which the app would then have
+//! to see to itself; and the log would show another command than the row's
+//! chip.
 
 use super::*;
 
