@@ -4,8 +4,8 @@
 //! The app has a watchdog of its own ([`crate::verify::run`] passes it
 //! in); this side allows [`GRACE_MS`] beyond it and then reaps, so a
 //! wedged GUI cannot hold the run open. It reaps sooner only a run ordered
-//! to hold with no deadline thread ([`ordered_hold`]) and one whose QML
-//! would not load ([`qml_refused`]).
+//! to hold with no deadline thread ([`ordered_hold`]) and one the app's own
+//! lines decide already ([`decides`]).
 
 use std::ffi::OsString;
 use std::io::Read;
@@ -95,8 +95,8 @@ pub(super) struct Ran {
     /// this side reaped it at the ceiling or the held station
     /// (`super::look::look_at`); empty otherwise.
     pub(super) looked: Vec<String>,
-    /// Why the parent gave up on a run already decided (QML that would
-    /// not load); `None` otherwise.
+    /// Why the parent gave up on a run already decided ([`decides`]);
+    /// `None` otherwise.
     pub(super) gave_up: Option<String>,
     /// The app's streams a process still held open past the app's end,
     /// worded as the wait for their ends ran out ([`said_by`]); `None` for
@@ -121,6 +121,30 @@ fn qml_refused(line: &str) -> bool {
 const QML_REFUSED_ACCOUNT: &str = "the app said its QML would not load, so nothing was waiting to be photographed — \
      the lines above are Qt's own account of it";
 
+/// The app's first line (`platitude-app`'s `main`) from a build without the
+/// harness ([`crate::app_build::HARNESS_FEATURE`]): it answers no verb and
+/// has no watchdog, so its window stands until somebody ends it.
+fn built_without_the_harness(line: &str) -> bool {
+    line.contains("build tree ") && line.contains(" harness=false")
+}
+
+const PLAIN_BUILD_ACCOUNT: &str = "the app is a build without the verification harness, so no verb could run — a `cargo \
+     build --release` that did not name the feature left it where this runner's own build \
+     lands; run again without --no-build, which builds the app with it";
+
+/// What `line` decides of the run it is said in, if it does: the account of
+/// a run that can give no picture. The wait ends on that line, since nothing
+/// in a build without the harness would end the run before its ceiling.
+fn decides(line: &str) -> Option<&'static str> {
+    if qml_refused(line) {
+        Some(QML_REFUSED_ACCOUNT)
+    } else if built_without_the_harness(line) {
+        Some(PLAIN_BUILD_ACCOUNT)
+    } else {
+        None
+    }
+}
+
 /// Starts the app, waits it out, and answers with everything it said.
 pub(super) fn run_app(start: &Start<'_>) -> Result<Ran, String> {
     // Held until the app has ended: no other run's Qt writes there meanwhile.
@@ -142,14 +166,9 @@ pub(super) fn run_app(start: &Start<'_>) -> Result<Ran, String> {
     // A verb killed mid-run leaves the app standing, and its budget room
     // stays held while it does (`crate::budget::child_started`).
     crate::budget::child_started(child.id(), &app);
-    // QML that will not load leaves a windowless app in its event loop
-    // until the ceiling, and `gate::sides::verbs` would run such a tree's
-    // verbs one at a time, each paying the full watchdog. Qt says so the
-    // moment it happens, so the wait ends on that line.
-    let unloadable = Arc::new(AtomicBool::new(false));
     let mut streams = Streams::new();
-    streams.watch(Stream::Out, child.stdout.take(), &unloadable);
-    streams.watch(Stream::Err, child.stderr.take(), &unloadable);
+    streams.watch(Stream::Out, child.stdout.take());
+    streams.watch(Stream::Err, child.stderr.take());
 
     let mut timed_out = false;
     let mut gave_up = None;
@@ -168,8 +187,8 @@ pub(super) fn run_app(start: &Start<'_>) -> Result<Ran, String> {
         });
         // No look is taken: a wedge's diagnostics are for an unknown
         // reason, and this one's is in the lines the app already wrote.
-        if unloadable.load(Ordering::SeqCst) {
-            gave_up = Some(QML_REFUSED_ACCOUNT.to_string());
+        if let Some(why) = streams.decided() {
+            gave_up = Some(why.to_string());
             let (under, ended) = crate::reap::reap(&mut child);
             reaped = Some(under.line());
             break ended;
@@ -440,6 +459,9 @@ impl Stream {
 struct Streams {
     out: SaidSoFar,
     err: SaidSoFar,
+    /// Raised by either reader at a line that decides the run
+    /// ([`decides`]), so the wait reads the lines only then.
+    marked: Arc<AtomicBool>,
     /// The streams a reader was started on.
     reading: Vec<Stream>,
     ended: (Sender<Stream>, Receiver<Stream>),
@@ -450,20 +472,15 @@ impl Streams {
         Self {
             out: SaidSoFar::default(),
             err: SaidSoFar::default(),
+            marked: Arc::default(),
             reading: Vec::new(),
             ended: std::sync::mpsc::channel(),
         }
     }
 
     /// Starts the reader of `stream`'s pipe; a child spawned without the
-    /// pipe has nothing to read there. Raises `unloadable` at the line
-    /// that says the QML would not load ([`qml_refused`]).
-    fn watch<R: Read + Send + 'static>(
-        &mut self,
-        stream: Stream,
-        pipe: Option<R>,
-        unloadable: &Arc<AtomicBool>,
-    ) {
+    /// pipe has nothing to read there.
+    fn watch<R: Read + Send + 'static>(&mut self, stream: Stream, pipe: Option<R>) {
         let Some(pipe) = pipe else {
             return;
         };
@@ -474,14 +491,25 @@ impl Streams {
         let ended = self.ended.0.clone();
         crate::app_out::hand_over(
             pipe,
-            Arc::clone(unloadable),
-            qml_refused,
+            Arc::clone(&self.marked),
+            |line| decides(line).is_some(),
             Arc::clone(said),
             move || {
                 let _sent = ended.send(stream);
             },
         );
         self.reading.push(stream);
+    }
+
+    /// Why the run is decided already, off what the app said so far
+    /// ([`decides`]).
+    fn decided(&self) -> Option<&'static str> {
+        if !self.marked.load(Ordering::SeqCst) {
+            return None;
+        }
+        [&self.out, &self.err]
+            .into_iter()
+            .find_map(|said| Said::first_in(said, decides))
     }
 
     /// When either stream last carried anything, of what was read so far.
@@ -512,6 +540,7 @@ fn said_by(streams: Streams, bound: Budget, verb: &str) -> Heard {
         err,
         mut reading,
         ended: (tx, rx),
+        ..
     } = streams;
     // The readers hold the senders from here: one gone without a word is
     // said as an end that never came.
@@ -586,10 +615,12 @@ fn hold_the_store(config_dir: &Path, verb: &str) -> Result<Option<crate::locks::
 #[cfg(test)]
 mod tests {
     use std::io::Write;
-    use std::sync::Arc;
     use std::time::Duration;
 
-    use super::{LET_GO_FILE, Stream, Streams, clear_any_let_go, said_by};
+    use super::{
+        LET_GO_FILE, PLAIN_BUILD_ACCOUNT, QML_REFUSED_ACCOUNT, Stream, Streams, clear_any_let_go,
+        said_by,
+    };
     use crate::wait::Budget;
     use crate::yard::Yard;
 
@@ -600,7 +631,7 @@ mod tests {
     fn a_stream_held_open_keeps_what_was_read_and_is_named() {
         let (reader, mut holder) = std::io::pipe().expect("a pipe");
         let mut streams = Streams::new();
-        streams.watch(Stream::Err, Some(reader), &Arc::default());
+        streams.watch(Stream::Err, Some(reader));
         holder
             .write_all(b"first\nscreenshot saved=true\n")
             .expect("the app's lines");
@@ -628,8 +659,8 @@ mod tests {
         let (out, mut out_end) = std::io::pipe().expect("a pipe");
         let (err, mut err_end) = std::io::pipe().expect("a pipe");
         let mut streams = Streams::new();
-        streams.watch(Stream::Out, Some(out), &Arc::default());
-        streams.watch(Stream::Err, Some(err), &Arc::default());
+        streams.watch(Stream::Out, Some(out));
+        streams.watch(Stream::Err, Some(err));
         out_end.write_all(b"one\ntwo").expect("stdout's lines");
         err_end.write_all(b"three\n").expect("stderr's line");
         drop((out_end, err_end));
@@ -639,6 +670,55 @@ mod tests {
         assert_eq!(heard.out.lines, ["one", "two"]);
         assert_eq!(heard.err.lines, ["three"]);
         assert!(heard.left_open.is_none(), "{:?}", heard.left_open);
+    }
+
+    /// What the app saying `lines` decides of its run.
+    fn decided_by(lines: &[&str]) -> Option<&'static str> {
+        let (reader, mut app) = std::io::pipe().expect("a pipe");
+        let mut streams = Streams::new();
+        streams.watch(Stream::Err, Some(reader));
+        for line in lines {
+            writeln!(app, "{line}").expect("the app's line");
+        }
+        crate::wait::until(
+            "the reader to hand every line over",
+            || streams.err.lock().map(|said| said.lines.len()).unwrap_or(0),
+            |read| *read == lines.len(),
+        );
+        streams.decided()
+    }
+
+    const WINDOW_LOADED: &str = "2026-10-05T00:13:24.888380Z  INFO platitude_gg: window loaded";
+
+    /// The app's first line, as it writes it, from a build with the harness
+    /// and from one without. The window comes up either way.
+    #[test]
+    fn a_build_without_the_harness_decides_its_run_and_one_with_it_does_not() {
+        let build_tree = |harness: bool| {
+            format!(
+                "2026-10-05T00:13:24.294891Z  INFO platitude_gg: build tree tree=\"a\" \
+                 tag=\"v0.0.0\" release=false harness={harness} commit=\"df976d24\""
+            )
+        };
+
+        assert_eq!(
+            decided_by(&[&build_tree(false), WINDOW_LOADED]),
+            Some(PLAIN_BUILD_ACCOUNT)
+        );
+        assert_eq!(decided_by(&[&build_tree(true), WINDOW_LOADED]), None);
+    }
+
+    /// Qt's word that no window is coming decides the run too, and the line
+    /// after it takes nothing back.
+    #[test]
+    fn qml_that_would_not_load_decides_its_run() {
+        assert_eq!(
+            decided_by(&[
+                "QQmlApplicationEngine failed to load component",
+                "qrc:/qt/qml/platitude/ui/Main.qml:3:1: module \"platitude.auto\" is not installed",
+            ]),
+            Some(QML_REFUSED_ACCOUNT)
+        );
     }
 
     /// A mark that cannot be cleared would let this run's held hook go at

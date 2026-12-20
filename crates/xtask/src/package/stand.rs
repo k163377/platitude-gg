@@ -296,7 +296,7 @@ mod tests {
     fn started() -> Vec<String> {
         [
             "dyld[812]: <9F848759-9AB8-3BD2-96A1-C069DC1FFD43> /Users/runner/work/_temp/package/Platitude GG.app/Contents/MacOS/platitude-gg",
-            "2026-10-05T00:13:24.294891Z  INFO platitude_gg: build tree tree=\"-\" tag=\"v0.0.0\" release=false commit=\"df976d24\"",
+            "2026-10-05T00:13:24.294891Z  INFO platitude_gg: build tree tree=\"-\" tag=\"v0.0.0\" release=false harness=false commit=\"df976d24\"",
         ]
         .map(String::from)
         .to_vec()

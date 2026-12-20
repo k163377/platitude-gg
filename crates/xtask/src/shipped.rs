@@ -396,7 +396,7 @@ mod tests {
 
     /// Two of the app's lines, as it writes them.
     const BUILD_TREE: &str = "2026-10-05T00:13:24.294891Z  INFO platitude_gg: build tree \
-                              tree=\"a\" tag=\"v0.0.0\" release=false commit=\"df976d24\"";
+                              tree=\"a\" tag=\"v0.0.0\" release=false harness=false commit=\"df976d24\"";
     const WINDOW_LOADED: &str = "2026-10-05T00:13:24.888380Z  INFO platitude_gg: window loaded";
 
     fn said(lines: &[&str]) -> Vec<String> {

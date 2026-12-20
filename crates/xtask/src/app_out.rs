@@ -72,6 +72,12 @@ impl Said {
         std::mem::take(&mut *so_far.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
+    /// What `read` makes of the first line of `so_far` it makes anything of.
+    pub(crate) fn first_in<T>(so_far: &SaidSoFar, read: fn(&str) -> Option<T>) -> Option<T> {
+        let said = so_far.lock().unwrap_or_else(PoisonError::into_inner);
+        said.lines.iter().find_map(|line| read(line))
+    }
+
     /// When the stream `so_far` is read off last carried anything.
     pub(crate) fn last_in(so_far: &SaidSoFar) -> Option<std::time::Duration> {
         so_far.lock().unwrap_or_else(PoisonError::into_inner).last()
@@ -106,9 +112,8 @@ fn read_marking<R: Read>(
 /// Drains a pipe on its own thread, so a chatty child never blocks on a
 /// full pipe while the parent waits for it to exit, and raises `mark` the
 /// moment a line `when` recognises arrives, so the parent's wait can end
-/// on that line: a verdict already decided (`verify::child`: Qt saying the
-/// QML would not load) or the word it waits for (`shipped`: the window
-/// loaded).
+/// on that line: a verdict already decided (`verify::child::decides`) or the
+/// word it waits for (`shipped`: the window loaded).
 pub(crate) fn collect_marking<R: Read + Send + 'static>(
     reader: R,
     mark: Arc<AtomicBool>,

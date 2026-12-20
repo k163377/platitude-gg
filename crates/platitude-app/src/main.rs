@@ -61,13 +61,15 @@ fn main() {
     }
     // Before anything else can fail, so a run whose window never comes up
     // still names the tree it was built from. Its words are how xtask's
-    // `shipped` and `package` stand tell the app started (`build tree`).
+    // `shipped` and `package` stand tell the app started (`build tree`), and
+    // `harness` how `verify::child` tells a build no verb can run on.
     let tree = models::build_tree();
     let build = models::build_id();
     tracing::info!(
         tree = if tree.is_empty() { "-" } else { tree.as_str() },
         tag = build.tag.as_str(),
         release = build.release,
+        harness = cfg!(feature = "automation"),
         commit = if build.commit.is_empty() {
             "-"
         } else {
