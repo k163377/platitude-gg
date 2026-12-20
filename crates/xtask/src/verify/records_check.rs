@@ -14,10 +14,14 @@
 //!
 //! Each case must pass, say the release came while held and before the
 //! completion, complete on the write's records in the log, and — where
-//! the write raises the log — on its rows built.
+//! the write raises the log — on its rows built. Where git turns the write
+//! down, the verdict has to have counted it, or every run would pass over a
+//! refusal.
 
 use std::path::Path;
 use std::time::Instant;
+
+use super::outcome::{ECHOED, WRITE_FAILURES};
 
 /// One write, and what it leaves in the log.
 struct Case {
@@ -118,7 +122,29 @@ impl Case {
                 format!("{ROW} in the census of a write that raises no log")
             });
         }
+        // The verdict's own line: the run's are echoed ahead of it, behind a mark.
+        let verdict = lines
+            .iter()
+            .find(|line| !line.starts_with(ECHOED) && line.contains(WRITE_FAILURES));
+        match verdict {
+            None => out.push(format!("no verdict counting its `{WRITE_FAILURES}…`")),
+            Some(line)
+                if self.is_refused()
+                    && number_after(line, WRITE_FAILURES).is_none_or(|count| count < 1) =>
+            {
+                out.push(format!(
+                    "git refused this write and the verdict counted none — the words a refused \
+                     write is read by are not the ones core warns in (`verify::outcome`): {line}"
+                ));
+            }
+            Some(_) => {}
+        }
         out
+    }
+
+    /// Whether git turns the write down, which its line says it expects.
+    fn is_refused(&self) -> bool {
+        self.line.contains("--allow-write-failure")
     }
 }
 
@@ -150,7 +176,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             if wrong.is_empty() {
                 "waited for its records"
             } else {
-                "did NOT wait for its records"
+                "did NOT read back as it owes"
             },
             began.elapsed().as_secs_f32()
         );
@@ -166,7 +192,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
     Err(format!(
-        "a completion did not wait for its write's records:\n  {}",
+        "a run with its write's records held did not read back as it owes:\n  {}",
         failed.join("\n  ")
     ))
 }
@@ -196,6 +222,7 @@ fn drive(me: &Path, case: &Case, build: bool) -> Result<(bool, String), String> 
 #[cfg(test)]
 mod tests {
     use super::{CASES, Case, RECORDS, RELEASED, ROW, number_after};
+    use crate::verify::outcome::WRITE_FAILURES;
 
     fn several() -> &'static Case {
         CASES
@@ -208,16 +235,8 @@ mod tests {
     /// and one of several commands that raises the log.
     #[test]
     fn the_cases_cover_success_refusal_and_several_commands() {
-        assert!(
-            CASES
-                .iter()
-                .any(|case| !case.line.contains("--allow-write-failure"))
-        );
-        assert!(
-            CASES
-                .iter()
-                .any(|case| case.line.contains("--allow-write-failure"))
-        );
+        assert!(CASES.iter().any(|case| !case.is_refused()));
+        assert!(CASES.iter().any(|case| case.is_refused()));
         assert!(several().raises_log);
         for case in CASES {
             let registered =
@@ -242,7 +261,8 @@ mod tests {
         let waited = "  | INFO bench: fault_records released=held name=write_settled held=12\n\
                       \x20 | INFO bench: complete run=r verb=push-tag owner=page op=write_barrier gen=1\n\
                       \x20 | INFO bench: fault_records op=2 recorded=true rows=3\n\
-                      \x20 | INFO bench: census=CommandRowDelegate,CommandsPane\n";
+                      \x20 | INFO bench: census=CommandRowDelegate,CommandsPane\n\
+                      PASS: push-tag in 3.1s (exit 0, screenshot saved=true, write-failures 1)\n";
         assert!(
             case.wrong(true, waited).is_empty(),
             "{:?}",
@@ -251,7 +271,8 @@ mod tests {
         let first = "  | INFO bench: complete run=r verb=push-tag owner=page op=write_barrier gen=1\n\
                      \x20 | INFO bench: fault_records op=2 recorded=false rows=0\n\
                      \x20 | INFO bench: fault_records released=after-completion held=12\n\
-                     \x20 | INFO bench: census=CommandRowDelegate,CommandsPane\n";
+                     \x20 | INFO bench: census=CommandRowDelegate,CommandsPane\n\
+                     FAIL: push-tag in 3.1s (exit 0, screenshot saved=true, write-failures 1)\n";
         let wrong = case.wrong(false, first);
         // The run's failure, the release out of its hold, the completion
         // ahead of it, and the records it stood on.
@@ -262,14 +283,44 @@ mod tests {
         let unraised = "  | INFO bench: fault_records released=held name=completion held=4\n\
                         \x20 | INFO bench: complete run=r\n\
                         \x20 | INFO bench: fault_records op=2 recorded=true rows=3\n\
-                        \x20 | INFO bench: census=CommandsPane\n";
+                        \x20 | INFO bench: census=CommandsPane\n\
+                        PASS: push-tag in 3.1s (exit 0, screenshot saved=true, write-failures 1)\n";
         let wrong = case.wrong(true, unraised);
         assert_eq!(wrong.len(), 1, "{wrong:?}");
         assert!(wrong[0].contains(ROW), "{wrong:?}");
         let wrong = case.wrong(true, "nothing");
-        assert_eq!(wrong.len(), 3, "{wrong:?}");
-        for (why, owed) in wrong.iter().zip([RELEASED, RECORDS, ROW]) {
+        assert_eq!(wrong.len(), 4, "{wrong:?}");
+        for (why, owed) in wrong.iter().zip([RELEASED, RECORDS, ROW, WRITE_FAILURES]) {
             assert!(why.contains(owed), "{owed}: {wrong:?}");
+        }
+    }
+
+    /// The refusals are the runs the count of refused writes is witnessed
+    /// by: one that comes to none read past git's answer, whatever the run
+    /// quoted of another's verdict, and a write that lands owes none.
+    #[test]
+    fn a_refusal_the_verdict_counts_no_write_for_is_named() {
+        let wrong = |case: &Case, counted: usize| {
+            let said = format!(
+                "  | INFO bench: fault_records released=held name=write_settled held=12\n\
+                 \x20 | INFO bench: complete run=r\n\
+                 \x20 | INFO bench: fault_records op=2 recorded=true rows=3\n\
+                 \x20 | INFO bench: census={}\n\
+                 \x20 | quoted write-failures 1)\n\
+                 PASS: x in 1.0s (exit 0, write-failures {counted})\n",
+                if case.raises_log { ROW } else { "CommandsPane" }
+            );
+            case.wrong(true, &said)
+        };
+        for case in CASES {
+            let (none, one) = (wrong(case, 0), wrong(case, 1));
+            assert!(one.is_empty(), "{}: {one:?}", case.line);
+            if case.is_refused() {
+                assert_eq!(none.len(), 1, "{}: {none:?}", case.line);
+                assert!(none[0].contains(WRITE_FAILURES), "{none:?}");
+            } else {
+                assert!(none.is_empty(), "{}: {none:?}", case.line);
+            }
         }
     }
 

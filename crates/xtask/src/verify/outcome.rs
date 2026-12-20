@@ -96,6 +96,15 @@ impl Outcome {
 /// the verdict (`super::shot_check`) tells the run's lines from its own.
 pub(super) const ECHOED: &str = "  | ";
 
+/// What core's warning of a refused write says (`session::write`), which a
+/// run's refused writes are counted by. `records-check` walks a refusal and
+/// reads the count back (`super::records_check`), so words that part from
+/// core's are a red there: here they would pass every refusal by.
+const REFUSED: &str = "write failed";
+
+/// What the verdict's line says ahead of that count.
+pub(super) const WRITE_FAILURES: &str = "write-failures ";
+
 /// What the run's own lines make of it — and, for the runs that have one,
 /// what the witness on disk says (`config` is the run's gitconfig,
 /// `config_dir` its settings directory). `run` is the run's id, which its
@@ -127,10 +136,7 @@ pub(super) fn judge(
             .iter()
             .chain(out_lines.iter())
             .any(|l| l.contains("auto-act watchdog expired")),
-        write_failures: err_lines
-            .iter()
-            .filter(|l| l.contains("write failed"))
-            .count(),
+        write_failures: err_lines.iter().filter(|l| l.contains(REFUSED)).count(),
         allow_write_failure: opts.allow_write_failure,
         contract_broken: err_lines
             .iter()
@@ -220,7 +226,7 @@ pub(super) fn announce(
     let shots = filed_shots(opts, shot_dir);
 
     println!(
-        "{}: {} in {:.1}s (exit {}, screenshot saved={}, write-failures {}{})",
+        "{}: {} in {:.1}s (exit {}, screenshot saved={}, {WRITE_FAILURES}{}{})",
         if passed { "PASS" } else { "FAIL" },
         opts.verb,
         elapsed.as_secs_f32(),
