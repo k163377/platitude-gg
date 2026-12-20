@@ -128,9 +128,9 @@ SampleTimer {
     /// - `when`: the terms the completion stands on (`{ name: holds }`), read now — the move happens on their yes —
     ///   and again by the completion's hold each time it reads, until the report is read: a condition the verb needs
     ///   at its completion, not only before it.
-    /// - `report`: read by the completion's route in the turn its reading holds — `when`, the page's reads (but the
-    ///   `arriving` ones) and the page's own holds all at once — and checked against a second reading in that turn;
-    ///   the run's claim, from the state that reading confirmed, and the witnesses the generation kept.
+    /// - `report`: read by the completion's route in the turn its reading holds — `when` and the page's reads (but
+    ///   the `arriving` ones) at once — and checked against a second reading in that turn; the run's claim, from the
+    ///   state that reading confirmed, and the witnesses the generation kept.
     /// - `arriving`: the page's reads this verb photographs on their way (`PageSettled.missing`'s names; `*` for
     ///   every read).
     /// - `lost`: what a `when` term falling during the hold is: `wait` (the default) holds on and reads again until

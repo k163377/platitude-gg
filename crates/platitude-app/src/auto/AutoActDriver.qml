@@ -282,14 +282,6 @@ Item {
         const answer = driver.owedReport()
         return Array.isArray(answer) ? answer : [answer]
     }
-    /// What the page holds a completion for besides its reads (`Awaited.pageHolds`): a menu a press of this run's took
-    /// down still on its way out (`menuGoing`). The page that claimed the run can be gone by then — a
-    /// window verb closing its tab, or standing it in another worktree — and a page gone holds nothing.
-    function completionHolds() {
-        if (driver === null)
-            return ({})
-        return { "menuGone": driver.menuGoing === null || !driver.menuGoing.visible }
-    }
 
     // A read-only verb completes on a rendered surface. A write also waits out its own answer: its request leaving
     // this item says nothing about the repository.
@@ -336,9 +328,6 @@ Item {
     /// **Stash verbs only as it stands**: `graphBarrier` also holds for the stash total moving, so a non-stash write
     /// that set this would wait out the watchdog. Widen the barrier before pointing a new verb at it.
     property var graphGoneKey: undefined
-    /// The menu a row's press left on its way out (`pressRow`), or null: a menu with an exit transition stays
-    /// `visible` through it, which the census counts (`WindowCensus`) — so `complete` holds until it has gone.
-    property AppMenu menuGoing: null
     /// How many entries the stash list held before that write. The list is read after the rebuild, so a shot taken
     /// when the graph settles can frame a sidebar still counting the old entries.
     property int stashTotalBefore: -1
@@ -584,14 +573,10 @@ Item {
     /// through `pressWrite`, with this as its press.
     // reach(press)
     function pressRow(row) {
-        const menu = row.menu
-        if (!row.completeHold()) {
-            Awaited.noteAt(Awaited.pressingOp, driver.outOfReach(row))
-            return false
-        }
-        if (menu.visible)
-            driver.menuGoing = menu
-        return true
+        if (row.completeHold())
+            return true
+        Awaited.noteAt(Awaited.pressingOp, driver.outOfReach(row))
+        return false
     }
     /// `pressRow` for a press made once, its menu raised in the same turn with nothing out that a row waits for: out of
     /// reach there, the row stays so, and the run ends on the line that names it. The dispatch is such a turn — the
@@ -851,11 +836,10 @@ Item {
             // Tabs are constructed before their active index settles. The page that becomes current claims the one
             // process-wide verb; pages opened by that verb can never replay it. The claim is its own reading: it
             // answers false for every page but the one that took it.
-            if (autoActTimer.at("start")) {
-                if (!autoActTimer.input("claimed", () => page.pageCurrent && page.Window.window.claimAutoPageAct()))
-                    return
-                Awaited.holdPage(driver.completionHolds)
-            }
+            if (autoActTimer.at("start")
+                    && !autoActTimer.input("claimed", () => page.pageCurrent
+                                                            && page.Window.window.claimAutoPageAct()))
+                return
             // `open` only means the path was accepted; the baseline is HEAD known and `PageSettled` — without the rows
             // agreeing with the status, a verb naming rows by number (`3:5:6`) presses one row off. A run holding the
             // worktree row back on purpose (`:row-late`, `AutoActCardFlowVerbs`) starts on the page that hold keeps

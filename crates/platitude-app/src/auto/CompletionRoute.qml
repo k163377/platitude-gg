@@ -5,17 +5,16 @@ import platitude.ui
 /// The route every completion takes (`Awaited.complete`, `Awaited.route`): `from` is the completing operation's
 /// `{ op, record, gen, name, when, report, lost, arriving }`, or null for a run a breach ended.
 ///
-/// The completion stands on one reading of three things at once: the verb's own conditions (`when`, which held when
-/// the operation moved and are read again here), the page's reads but those the completion declared arriving
-/// (`owed`), and the page's own holds (`Awaited.pageHolds` — a menu on its way out). It holds, reading again each
-/// beat, until that reading holds; then the report is read, and the reading taken again in the same turn: a report
-/// read across a change — a read landing on the page's own thread, a condition falling — is thrown away unsaid and
-/// the hold goes on. A report that stands is said, and `readied` goes out in that turn — the walk and the
-/// completion's line that follow are of the state the report read, with the witnesses it read named
-/// (`witnessesRead`). A verb condition that falls during the hold is waited for again, or ends the run as a breach
-/// where the verb said so (`lost: "fail"`); its input is never pressed again. The conditions must stand through a
-/// polish begun after they became ready, even when the first reading holds: an input can change an already sized
-/// layout without starting a page read, before its placement is updated.
+/// The completion stands on one reading of two things at once: the verb's own conditions (`when`, which held when
+/// the operation moved and are read again here), and the page's reads but those the completion declared arriving
+/// (`owed`). It holds, reading again each beat, until that reading holds; then the report is read, and the reading
+/// taken again in the same turn: a report read across a change — a read landing on the page's own thread, a condition
+/// falling — is thrown away unsaid and the hold goes on. A report that stands is said, and `readied` goes out in
+/// that turn — the walk and the completion's line that follow are of the state the report read, with the witnesses it
+/// read named (`witnessesRead`). A verb condition that falls during the hold is waited for again, or ends the run as
+/// a breach where the verb said so (`lost: "fail"`); its input is never pressed again. The conditions must stand
+/// through a polish begun after they became ready, even when the first reading holds: an input can change an already
+/// sized layout without starting a page read, before its placement is updated.
 ///
 /// A list the page shows with rows and no size (`unsized`) holds the completion for a polish pass of the window that
 /// began after the reading (`Awaited.polishes`): no size is the layout's answer or a polish not run yet — a log raised
@@ -71,8 +70,8 @@ Item {
     }
 
     /// One reading of what the completion stands on: `{ when, owed, unsized, terms }`, or null when it could not be
-    /// read — a `when` or page holds that threw, a breach said at once: the hold would otherwise stand to the ceiling
-    /// naming nothing.
+    /// read — a `when` that threw, a breach said at once: the hold would otherwise stand to the ceiling naming
+    /// nothing.
     function reading() {
         const from = route.completing
         const terms = ({})
@@ -91,16 +90,6 @@ Item {
             if (from.arriving.indexOf("*") < 0 && from.arriving.indexOf(term) < 0)
                 terms["page:" + term] = false
         }
-        let holds = ({})
-        try {
-            holds = Awaited.pageHolds === null ? ({}) : Awaited.pageHolds()
-        } catch (e) {
-            hold.stop()
-            Awaited.breach(from.op, "the page's holds on the completion could not be read: " + e)
-            return null
-        }
-        for (const name in holds)
-            terms[name] = Boolean(holds[name])
         route.markReady(terms)
         const unsized = route.unsized()
         const sized = route.sizing !== null && route.sizing.key === unsized.join(",")
@@ -109,7 +98,7 @@ Item {
             terms["sized:" + name] = sized
         return { "when": when, "owed": owed, "unsized": unsized, "terms": terms }
     }
-    /// Adds the `laid-out:completion` term: data and page holds can change a layout with a positive size, so the
+    /// Adds the `laid-out:completion` term: what the terms wait for can change a layout with a positive size, so the
     /// pass after every other term holds is required — the mark restarts if they fall again, and a pass made while a
     /// read was still pending settles nothing of its result.
     function markReady(terms) {

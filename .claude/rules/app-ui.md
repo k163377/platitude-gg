@@ -53,8 +53,8 @@ UI の**値**の正本は `Theme.qml` / `Metrics.qml`。**どこで何に使う�
 
 - **完了条件は動詞固有の因果だけ** — 入力の受理 → busy 開始 → 終了 → 対象モデルの更新 → 出力プロパティか描画可能状
   態。**完了は `op.complete({ when, report })`** — 共通の経路(`CompletionRoute`)が `when`・page の
-  settled(`PageSettled.missing` が空)・page の保留を確かめた読みのターンに報告を読み、同じターンの読み直しと一致した時だ
-  け完了する(各論は rules-refs「観測・遷移・完了は分ける」)。完了と絵の間で部品の集合が動いても
+  settled(`PageSettled.missing` が空)を確かめた読みのターンに報告を読み、同じターンの読み直しと一致した時だけ完了する(各
+  論は rules-refs「観測・遷移・完了は分ける」)。完了と絵の間で部品の集合が動いても
   FAIL(`pictured … name=window … page=`)。`--watchdog-ms` は診断の天井で撮影時点を選ばない。性能測定の窓は測定入力で、完
   了は `perf_done` と親 watchdog の別勘定
 - **1 run の完了 owner は 1 つ**(page が原子的に claim し、window-level 動詞は defer)。撮影は完了 1 回の後だけ

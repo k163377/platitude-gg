@@ -20,9 +20,9 @@ import platitude.ui
 ///   generation and stage and said so (`witness run= …`). A condition the verb needs at its completion (`when`) is
 ///   read when the operation moves and again each time the completion's hold reads. The state the run claims is
 ///   the report, read by the completion route (`CompletionRoute`) in the turn its reading holds — the verb's
-///   conditions, the page's reads but those declared arriving, the page's own holds — and checked against a
-///   second reading in that same turn; then the scene is walked, and `complete run= …` says the witnesses the
-///   report read beside the state it confirmed.
+///   conditions and the page's reads but those declared arriving — and checked against a second reading in that
+///   same turn; then the scene is walked, and `complete run= …` says the witnesses the report read beside the
+///   state it confirmed.
 ///
 /// What a verb says at a stage (`advance` / `input` / `say`) is said as that stage's (`said run= …: <line>`): the
 /// run's history, never its claim — a claim is the completion's report.
@@ -85,13 +85,6 @@ QtObject {
     /// The completion route (`CompletionRoute`), which holds a completion until its reads are in and then reads its
     /// report (`finishFrom`). Set by the harness as it is built.
     property var route: null
-    /// The page's own holds on a completion — its menu still on its way out (`AutoActDriver.completionHolds`) —
-    /// handed in by the page that claimed the run (`holdPage`).
-    property var pageHolds: null
-    // reach(beat)
-    function holdPage(holds) {
-        awaited.pageHolds = holds
-    }
 
     /// Whether a list (`ListView`) has built the rows it shows. A model's rows are there the moment they land; their
     /// delegates come in the polish after (`QQuickItemView::refill`, which fills the viewport in one pass — the cache

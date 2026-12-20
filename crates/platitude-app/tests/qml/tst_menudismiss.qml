@@ -81,13 +81,15 @@ Item {
         }
 
         /// A plain row clicked — under a hand, and by automation (`AppMenuItem.completeHold`), which goes in only where
-        /// a hand's click could: in a card that stands. Either way the row runs once and every level goes.
+        /// a hand's click could: in a card that stands. Either way the row runs once and every level is gone in the
+        /// press's own turn: no menu leaves by a transition, and what reads the page behind a press — a run's walk over
+        /// its parts (`WindowCensus`) — waits for none.
         function test_a_plain_row_clicked_takes_every_level() {
             openHostAndCard()
             mouseClick(inCard)
             compare(clicks.count, 1, "the row ran")
-            tryCompare(card, "visible", false)
-            tryCompare(host, "visible", false)
+            compare(card.visible, false)
+            compare(host.visible, false)
         }
 
         function test_automation_clicks_a_plain_row_in_a_card_that_stands() {
@@ -98,8 +100,8 @@ Item {
             verify(host.openSub(card))
             compare(inCard.completeHold(), true, "its card is up")
             compare(clicks.count, 1, "the row ran")
-            tryCompare(card, "visible", false)
-            tryCompare(host, "visible", false)
+            compare(card.visible, false)
+            compare(host.visible, false)
         }
 
         // The other direction, which the rules also lean on.

@@ -73,9 +73,9 @@
   度だけ押すなら(dispatch)`driver.pressRowOnce(row)` — 押せなければ名指して run を終える。ボタン・質問の pill・git の答
   えまでメニューを残す行の回数押しは `driver.holdToEnd(...)`。**動詞が仕掛けた物は動詞が待ってから完了する** — sampler
   は `PageStage` / `WindowStage` の op、完了は `op.complete({ when, report })` で、共通の完了経路(`CompletionRoute`)が
-  `when`・`PageSettled.settled(page)`(読みと、見える一覧の delegate)・page の保留を 1 回の読みで確かめてから報告を読
-  む(書き方は下の §操作の書き方、段の移し方・予約名・機械の検査は rules-refs/app-ui.md の「観測・遷移・完了は分ける」)。
-  開いた diff は `DiffPane.diffSettled()`、書いた後の読み直しは `RepoPage.diffSettling`、replay の途中の作業ツリーの行は
+  `when`・`PageSettled.settled(page)`(読みと、見える一覧の delegate)を 1 回の読みで確かめてから報告を読む(書き方は下の
+  §操作の書き方、段の移し方・予約名・機械の検査は rules-refs/app-ui.md の「観測・遷移・完了は分ける」)。開いた diff は
+  `DiffPane.diffSettled()`、書いた後の読み直しは `RepoPage.diffSettling`、replay の途中の作業ツリーの行は
   `AutoActHistoryVerbs.replayRow`。仕掛けた物が届く前に完了した動詞は、絵と観測(`census.txt`)の部品を機械の順で載せたり
   落としたりする — 完了の後にページへ届く物が主題を変えるなら `PageSettled.settled(page)` を項に足し、絵の主張を
   `Awaited.claim` で置く(反映前テストの機械化.md §検証時点)。**時計が部品を出し入れする手前では撮らない** — hover の
@@ -113,7 +113,7 @@
 |---|---|---|
 | 入力前・押下中・入力直後に成り立った事実(`was=` など履歴) | `op.witness("名", 値)`(beat か press で。後から届く答えの縁は届いた時に) / 報告で `op.witnessed("名")`、有無は `op.kept("名")` | 操作・世代・段と結び付けて保存し `witness run=… stage=… name=` を言う。完了の行が報告の読んだ証人を `witnesses=<owner>/<op>/<世代>/<段>/<名>` で名指す |
 | 完了時にも要る条件(主題の状態) | `op.complete({ "when": () => ({ "項": 真偽 }), … })` | 拍で読んで真なら完了へ移り、保留の各回と報告を読む時にも読み直す。崩れたら既定は待ち直し(`"lost": "fail"` で breach)。入力は撃ち直さない |
-| 完了時の状態(現在値の主張) | `"report": () => [行, …]`(読む関数) | 確定の読み(`when`・page の読み・page の保留)が揃ったターンで読み、同じターンで読み直して変わっていれば捨てて保留を続ける |
+| 完了時の状態(現在値の主張) | `"report": () => [行, …]`(読む関数) | 確定の読み(`when`・page の読み)が揃ったターンで読み、同じターンで読み直して変わっていれば捨てて保留を続ける |
 
 - 完了:
   `op.complete({ "name": "観測名", "when": () => ({ … }), "report": () => …, "arriving": ["項"], "lost": "fail" })`(`name`
