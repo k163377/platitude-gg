@@ -6,7 +6,7 @@
 
 use crate::support::TestRepo;
 use crate::support::exec::env;
-use platitude_core::branch::{self, CheckoutOutcome, CheckoutTarget, ResetMode};
+use platitude_core::branch::{self, CheckoutOutcome, CheckoutTarget, OverWork, ResetMode};
 
 #[tokio::test]
 async fn a_branch_made_stands_by_until_it_is_switched_to() {
@@ -22,7 +22,7 @@ async fn a_branch_made_stands_by_until_it_is_switched_to() {
     let feature = CheckoutTarget::Branch {
         name: "feature".into(),
     };
-    branch::checkout(&exec, &repo.path, &feature, &cancel)
+    branch::checkout(&exec, &repo.path, &feature, OverWork::Refused, &cancel)
         .await
         .expect("switch");
     assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "feature");
@@ -140,7 +140,7 @@ async fn a_branch_made_at_a_readings_commit_lands_and_tracks_only_where_one_remo
             at,
             reading: reading.clone(),
         };
-        let moved = branch::checkout(&exec, &repo.path, &made, &cancel)
+        let moved = branch::checkout(&exec, &repo.path, &made, OverWork::Refused, &cancel)
             .await
             .expect("made at the commit, whoever owns the reading");
         assert!(matches!(moved, CheckoutOutcome::Moved), "{short}");
@@ -221,6 +221,7 @@ mod periodic {
             &CheckoutTarget::Branch {
                 name: "main".into(),
             },
+            OverWork::Refused,
             &cancel,
         )
         .await
@@ -336,6 +337,7 @@ mod periodic {
             &CheckoutTarget::Branch {
                 name: "other".into(),
             },
+            OverWork::GoesRound,
             &cancel,
         )
         .await

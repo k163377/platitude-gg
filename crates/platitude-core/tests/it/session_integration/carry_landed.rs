@@ -7,8 +7,11 @@
 
 use crate::support::exec::env;
 use crate::support::integrate::branch_row;
-use crate::support::session::{CaptureSink, install_todo_editor, opened, rewrote, write_answer};
+use crate::support::session::{
+    CaptureSink, install_todo_editor, opened, rewrote, rows_ended, write_answer,
+};
 use crate::support::{TestRepo, oid};
+use platitude_core::CommandEnd;
 use platitude_core::branch::CheckoutTarget;
 use platitude_core::discards::{self, Restore};
 use platitude_core::integrate::{MergeOptions, RebaseOptions};
@@ -39,7 +42,7 @@ impl Fails {
             repo.write_file("theirs.txt", "mine, uncommitted\n");
         }
         if matches!(self, Self::Hook | Self::Both) {
-            repo.write_hook("post-checkout", "exit 2\n");
+            repo.write_hook("post-checkout", "echo \"the hook says no\" >&2\nexit 2\n");
         }
     }
 
@@ -131,6 +134,46 @@ async fn a_branch_made_off_a_remote_one_tracks_it_whatever_fails_behind_the_move
         assert_eq!(entries(&mut repo), fails.entries_left(), "{fails:?}");
         let origin = ("origin".to_string(), "refs/heads/x".to_string());
         assert_eq!(upstream(&mut repo, "x"), Some(origin), "{fails:?}");
+        session.close_and_wait().await;
+    }
+}
+
+/// A hook's no is a failed row of the log, its words under it: the notice
+/// sends the reader there. A refusal the carry goes round is git's answer, and
+/// raises nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hooks_no_is_a_failed_row_and_a_refusal_gone_round_is_not() {
+    for fails in Fails::EACH {
+        let (repo, at) = with_a_reading();
+        fails.arm(&repo);
+        let (sink, session) = opened(&repo).await;
+
+        let asked = session
+            .submit(TreeWrite::Checkout {
+                target: CheckoutTarget::Create {
+                    local: "x".into(),
+                    at,
+                    reading: TrackingRef::listed("origin/x"),
+                },
+            })
+            .expect("accepted")
+            .id;
+        assert!(write_answer(&sink, asked).await.is_some(), "{fails:?}");
+
+        let rows = rows_ended(&sink, "git switch");
+        let ended_in = |code| rows.iter().filter(move |(end, _)| *end == code);
+        let gone_round = ended_in(CommandEnd::Answered(1)).count();
+        let failed = ended_in(CommandEnd::Exited(1)).count();
+        let expected = match fails {
+            Fails::Restore => (1, 0),
+            Fails::Hook => (0, 1),
+            Fails::Both => (1, 1),
+        };
+        assert_eq!((gone_round, failed), expected, "{fails:?}: {rows:?}");
+        assert!(
+            ended_in(CommandEnd::Exited(1)).all(|(_, said)| said.contains("the hook says no")),
+            "{fails:?}: {rows:?}"
+        );
         session.close_and_wait().await;
     }
 }

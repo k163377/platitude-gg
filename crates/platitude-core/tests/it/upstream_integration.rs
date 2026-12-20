@@ -11,7 +11,7 @@ use crate::support::push::{row, row_spec};
 use crate::support::remote::{far, moved_over_there, origin_and_clone};
 use crate::support::session::opened;
 use crate::support::{TestRepo, oid};
-use platitude_core::branch::{self, CheckoutTarget};
+use platitude_core::branch::{self, CheckoutTarget, OverWork};
 use platitude_core::remote::{self, PushForce, PushStanding};
 use platitude_core::session::RemoteWrite;
 
@@ -166,6 +166,7 @@ async fn checkout_of_a_remote_branch_creates_a_tracking_branch() {
             at,
             reading: reading.clone(),
         },
+        OverWork::Refused,
         &cancel,
     )
     .await
@@ -220,6 +221,7 @@ async fn moving_a_branch_onto_a_remote_ref_leaves_its_upstream_alone() {
             local: "topic".into(),
             start: there,
         },
+        OverWork::Refused,
         &cancel,
     )
     .await

@@ -417,7 +417,8 @@ async fn end_on_the_branch(
         name: name.to_string(),
     };
     use crate::branch::CheckoutOutcome::{Blocked, HookFailed, Moved};
-    match crate::branch::checkout(executor, &repo.workdir, &target, cancel).await? {
+    let over_work = crate::branch::OverWork::Refused;
+    match crate::branch::checkout(executor, &repo.workdir, &target, over_work, cancel).await? {
         Moved | HookFailed(_) => Ok(()),
         Blocked(refusal) => Err(refusal),
     }

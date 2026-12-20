@@ -6,10 +6,11 @@
 //! git, so the reading is what they claim.
 
 use crate::support::TestRepo;
-use crate::support::exec::env;
+use crate::support::exec::{env, logged};
 use crate::support::info;
 use crate::support::integrate::helper;
 use crate::support::remote::shallow_clone;
+use platitude_core::CommandEnd;
 use platitude_core::error::GitError;
 use platitude_core::integrate::{self, RebaseOutcome};
 use platitude_core::rebase_plan::{self, PlanAnswer, PlanRefusal};
@@ -481,4 +482,46 @@ async fn a_commit_landed_during_the_replay_is_kept_and_the_replay_refused() {
             "{case}: the tree and the index are the branch's"
         );
     }
+}
+
+/// HEAD is not put back on the branch over an untracked file where the landed
+/// commit has one: git's refusal is the answer, and a failed row of the log.
+#[tokio::test]
+async fn a_way_back_git_turns_down_is_the_answer_and_a_failed_row() {
+    let (mut repo, ids) = four_commits();
+    let landed = repo.commit_file_id("e.txt", "five\n", "landed");
+    repo.git(&["reset", "--hard", "-q", &ids[3]]);
+    let (exec, log, cancel) = logged();
+    let repo_info = info(&repo).await;
+
+    let mut steps = sequencer::plan_for(&exec, &repo.path, &ids[1], &cancel)
+        .await
+        .expect("plan");
+    steps[0].action = TodoAction::Drop;
+    repo.write_hook(
+        "post-checkout",
+        &format!("echo mine > e.txt\ngit update-ref refs/heads/main {landed}\n"),
+    );
+    let err = sequencer::rebase_interactive(
+        &exec,
+        &repo_info,
+        &ids[1],
+        &steps,
+        &Default::default(),
+        &helper(),
+        &cancel,
+    )
+    .await
+    .expect_err("the way back is refused");
+    assert!(
+        err.command()
+            .is_some_and(|command| command.contains("switch")),
+        "the move back is the one that failed: {err:?}"
+    );
+    assert_eq!(log.ends_of(&["git switch"]), [CommandEnd::Exited(1)]);
+    assert!(
+        !repo.git_ok(&["symbolic-ref", "-q", "HEAD"]),
+        "HEAD is on none"
+    );
+    assert_eq!(repo.git(&["rev-parse", "main"]), landed, "left where it is");
 }

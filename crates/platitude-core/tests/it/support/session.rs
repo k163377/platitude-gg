@@ -10,7 +10,7 @@ use platitude_core::session::{
     Carried, FollowUp, LogRow, OpenAt, PassHooks, PassStep, RelaidRow, RepoSession, RowNode,
     RuleBook, SessionEvent, SessionSink, Whose,
 };
-use platitude_core::{GitError, Oid, OperationId, OperationKind};
+use platitude_core::{CommandEnd, GitError, Oid, OperationId, OperationKind};
 
 /// Picks the event a [`CaptureSink`] hook fires on.
 type When = Box<dyn Fn(&SessionEvent) -> bool + Send>;
@@ -864,6 +864,27 @@ pub fn command_words(display: &str) -> &str {
         words = after.split_once(' ').map_or("", |(_, rest)| rest);
     }
     words
+}
+
+/// How each row of the log that begins with `row` ended, and what stands under
+/// it, in the order they ended.
+pub fn rows_ended(sink: &CaptureSink, row: &str) -> Vec<(CommandEnd, String)> {
+    let events = sink.events.lock().unwrap();
+    let begins = |of: u64| {
+        events.iter().any(|event| {
+            matches!(event, SessionEvent::CommandStarted { id, display, .. }
+                if *id == of && display.starts_with(row))
+        })
+    };
+    events
+        .iter()
+        .filter_map(|event| match event {
+            SessionEvent::CommandFinished {
+                id, end, message, ..
+            } if begins(*id) => Some((*end, message.clone())),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Whether the session said this write came to rest on a stop

@@ -4,6 +4,7 @@
 use super::stash_round::{pop_back_after_failure, pop_back_split_first, stash_everything};
 use super::writes::{AsPressed, merge_target};
 use super::*;
+use crate::branch::OverWork;
 use crate::report::StopPress;
 
 /// Everything one `git rebase --interactive` needs, so the carry's two
@@ -219,15 +220,20 @@ enum Carried<'a> {
 }
 
 impl Carried<'_> {
+    /// Runs the command once. `over_work` is what is done where git turns it
+    /// down over work in the way — the first attempt is gone round, the one
+    /// behind the stash is not —, which a move's row in the log goes by
+    /// ([`branch::checkout`]).
     async fn attempt(
         &self,
         executor: &GitExecutor,
         repo: &RepoInfo,
+        over_work: OverWork,
         cancel: &CancellationToken,
     ) -> Result<Attempt, GitError> {
         match self {
             Carried::Move(target) => {
-                match branch::checkout(executor, &repo.workdir, target, cancel).await? {
+                match branch::checkout(executor, &repo.workdir, target, over_work, cancel).await? {
                     branch::CheckoutOutcome::Moved => {
                         Ok(Attempt::Landed(integrate::Landing::Done.into()))
                     }
@@ -471,7 +477,8 @@ async fn carrying(
     what: &Carried<'_>,
     cancel: &CancellationToken,
 ) -> Result<Landed, GitError> {
-    match what.attempt(executor, repo, cancel).await? {
+    let first = OverWork::GoesRound;
+    match what.attempt(executor, repo, first, cancel).await? {
         Attempt::Landed(landed) => Ok(landed),
         Attempt::Blocked(refusal) => {
             tracing::info!(%refusal, "refused over work in the way: going round through a stash");
@@ -523,14 +530,15 @@ async fn carry_across(
     if integrate::InProgress::from_state(&state).is_some() {
         return Err(what.under_standing(&state, refusal));
     }
+    let last = OverWork::Refused;
     let Some(entry) = stash_everything(executor, repo, cancel).await? else {
         // Cleaned since the refusal: nothing to carry, so just rerun.
-        return match what.attempt(executor, repo, cancel).await? {
+        return match what.attempt(executor, repo, last, cancel).await? {
             Attempt::Landed(landed) => Ok(landed),
             Attempt::Blocked(again) => Err(again),
         };
     };
-    let landed = match what.attempt(executor, repo, cancel).await {
+    let landed = match what.attempt(executor, repo, last, cancel).await {
         Ok(Attempt::Landed(landed)) => landed,
         Ok(Attempt::Blocked(_)) => {
             // Not something a stash gets past (a `--skip-worktree` file,

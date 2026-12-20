@@ -68,6 +68,20 @@ pub enum CheckoutOutcome {
     Blocked(GitError),
 }
 
+/// What whoever asks for a move does where git turns it down over
+/// uncommitted work ([`CheckoutOutcome::Blocked`]) — and so what that
+/// refusal's row in the command log is
+/// (デザイン規約 §git が言ったことを読む場所).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OverWork {
+    /// Goes round through a stash: the row is git's answer, and raises
+    /// nothing.
+    GoesRound,
+    /// Answers with the refusal: the row is a failure with git's words under
+    /// it, where the notice of it sends the reader.
+    Refused,
+}
+
 /// Whether a name opens with `-`: `git branch` reads one as an option
 /// wherever nothing ends them first — as `git worktree add -b` hands its
 /// name on.
@@ -97,14 +111,18 @@ pub async fn checkout(
     executor: &GitExecutor,
     workdir: &Path,
     target: &CheckoutTarget,
+    over_work: OverWork,
     cancel: &CancellationToken,
 ) -> Result<CheckoutOutcome, GitError> {
-    // Exit 1 is "not while that work is there" (the caller retries through
-    // a stash), or the hook's no; 128 stays a failure.
-    let cmd = GitCommand::new()
-        .cwd(workdir)
-        .answers_by_code(1)
-        .arg("switch");
+    let cmd = GitCommand::new().cwd(workdir).arg("switch");
+    // Exit 1 is an answer in the one refusal the caller goes round. The
+    // hook's no and unmerged paths end in it too: failures, as a 128 is.
+    let cmd = match over_work {
+        OverWork::GoesRound => cmd
+            .answers_by_code(1)
+            .except_when(|said, _| !work_is_in_the_way(said)),
+        OverWork::Refused => cmd,
+    };
     let cmd = match target {
         CheckoutTarget::Branch { name } => cmd.args(["--", name.as_str()]),
         // An object name starts no tracking; `--no-track` says so whatever

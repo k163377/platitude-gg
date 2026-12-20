@@ -2,15 +2,18 @@
 //! stash keeps hold of when it cannot. git's own refusal of a plain move
 //! while an operation stands is in [`periodic`].
 
-use crate::support::session::{CaptureSink, end_of, opened, write_answer, write_result};
+use crate::support::session::{
+    CaptureSink, end_of, opened, rows_ended, write_answer, write_result,
+};
 use crate::support::{TestRepo, in_each_store, oid};
-use platitude_core::OperationKind;
 use platitude_core::integrate::StopSeen;
 use platitude_core::session::SessionEvent;
 use platitude_core::session::{StashWrite, TreeWrite};
+use platitude_core::{CommandEnd, OperationKind};
 
 /// A move still refused once the tree has been emptied puts the work back,
-/// and git's first refusal is what comes out.
+/// and git's first refusal is what comes out. The row that refusal nothing
+/// goes round leaves in the log is a failed one, with git's words.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_move_nothing_can_unblock_puts_the_stashed_work_back() {
     let mut repo = TestRepo::init();
@@ -36,6 +39,11 @@ async fn a_move_nothing_can_unblock_puts_the_stashed_work_back() {
         error.is_some_and(|e| e.contains("would be overwritten")),
         "git's first refusal is the one worth reporting"
     );
+    let rows = rows_ended(&sink, "git switch");
+    let [(CommandEnd::Answered(1), _), (CommandEnd::Exited(1), said)] = &rows[..] else {
+        panic!("one gone round and one not, not {rows:?}");
+    };
+    assert!(said.contains("would be overwritten"), "{said}");
 
     assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "main");
     assert!(
