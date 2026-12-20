@@ -145,29 +145,44 @@ Item {
         }
     }
 
-    // _PGG_AUTO_ACT=write-left <delete|commit> (`--preset slowhook-beside`, whose hooks hold the commit and the push
-    // until the run lets them go, and take them): the write still out as the tab stands in the linked worktree.
-    // `delete`: the row of `origin/feature/far`, taken off at the press, stays off there (`hidden=`) though the listing
-    // the next session read has the branch (`listed=`), and is let go of once git has deleted it and that session has
-    // read again for it (`after=`; `ops::StandIn`). `commit`: the words it went out with are put back as the tab
-    // returns before git's answer (`back=`), and go at its landing (`after=`; `Hub::commit_landed`).
+    // _PGG_AUTO_ACT=write-left <delete|delete:refused|commit> (`--preset slowhook-beside`, whose hooks hold the commit
+    // and the push until the run lets them go, and take them): the write still out as the tab stands in the linked
+    // worktree. `delete`: the row of a branch `origin` alone has, taken off at the press, stays off there (`hidden=`)
+    // though the listing the next session read has the branch (`listed=`), and so does the commit only it holds
+    // (`drawn=`, its row on the graph); the list lets go of the row once git has deleted the branch and that session
+    // has read again for it (`after=`; `ops::StandIn`), and the commit is not drawn back (`redrawn=`;
+    // `session::leaving`). `delete:refused`: `origin` keeps the branch, and its row and its commit come back with the
+    // refusal told there. `commit`: the words it went out with are put back as the tab returns before git's answer
+    // (`back=`), and go at its landing (`after=`; `Hub::commit_landed`).
     WindowStage {
         id: writeLeftTimer
         name: "write_left"
-        readonly property bool deletes: Harness.autoActArg === "delete"
-        readonly property string far: "origin/feature/far"
+        readonly property bool deletes: Harness.autoActArg !== "commit"
+        /// The branch deleted: the one `origin` lets go, or the one it keeps.
+        readonly property string far: Harness.autoActArg === "delete:refused" ? "origin/feature/kept"
+                                                                             : "origin/feature/far"
         /// Words no repository can produce.
         readonly property string typed: "chore: sent before the tab moved"
         order: writeLeftTimer.deletes ? ["sent", "left", "answered"] : ["sent", "left", "returned", "answered"]
         after: ["page/act/dispatched"]
         running: Harness.autoAct === "write-left"
 
+        /// Whether the graph has a row for the commit `oid`.
+        function draws(page, oid) {
+            return page.pageGraph.rowOfKey(GitFacts.commitKey(oid)) >= 0
+        }
+        /// Whether the branch deleted is listed and its commit drawn — what the press takes off.
+        function stands(op, page) {
+            const tip = page.pageSidebar.remotesModel.oidOfName(op.far)
+            return tip !== "" && op.draws(page, tip)
+        }
         /// Presses the write through the product's own door. Answers whether it went in.
         function send(op, page) {
             if (op.deletes) {
-                const lease = page.pageSidebar.remotesModel.oidOfName(op.far)
-                return lease !== "" && op.pressWrite(page.pageTab, "push", () => {
-                    page.pageTab.deleteRemoteBranch(op.far, lease)
+                const tip = page.pageSidebar.remotesModel.oidOfName(op.far)
+                op.witness("tip", tip)
+                return op.pressWrite(page.pageTab, "push", () => {
+                    page.pageTab.deleteRemoteBranch(op.far, tip)
                     return true
                 })
             }
@@ -188,7 +203,8 @@ Item {
                     "open": page !== null && page.pageTab.state === "open" && !page.pageTab.standing,
                     "loaded": page !== null && page.pageWorktree.loaded,
                     "walked": page !== null && page.pageGraph.finishCount > 0,
-                    "away": page !== null && WorktreeStand.elsewhere(page) !== "" }))
+                    "away": page !== null && WorktreeStand.elsewhere(page) !== "",
+                    "stands": page !== null && (!op.deletes || op.stands(op, page)) }))
                     return
                 op.input("sent", () => {
                     op.witness("home", page.pageTab.repoPath)
@@ -215,6 +231,7 @@ Item {
                 op.input("answered", () => {
                     op.witness("listed", page.pageSidebar.remotesModel.oidOfName(op.far) !== "")
                     op.witness("hidden", page.pageTab.goneRemote.includes(op.far))
+                    op.witness("drawn", op.draws(page, op.witnessed("tip")))
                     return Harness.letHookGo() === ""
                 })
                 return
@@ -240,10 +257,13 @@ Item {
                 "report": () => {
                     const page = acts.window.curPage
                     if (op.deletes)
-                        return "write_left write=delete listed=" + op.witnessed("listed")
+                        return "write_left write=" + Harness.autoActArg
+                            + " listed=" + op.witnessed("listed")
                             + " hidden=" + op.witnessed("hidden")
-                            + " after=" + (page.pageSidebar.remotesModel.oidOfName(op.far) !== "" ? "listed"
-                                           : page.pageTab.goneRemote.length > 0 ? "hidden" : "gone")
+                            + " drawn=" + op.witnessed("drawn")
+                            + " after=" + (page.pageTab.goneRemote.length > 0 ? "hidden"
+                                           : page.pageSidebar.remotesModel.oidOfName(op.far) !== "" ? "listed" : "gone")
+                            + " redrawn=" + op.draws(page, op.witnessed("tip"))
                     return "write_left write=commit back=" + op.witnessed("back")
                         + " after=" + (page.pageWip.subjectText === "" ? "empty" : "words")
                 } })

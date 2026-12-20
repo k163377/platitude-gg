@@ -425,15 +425,35 @@ pub(super) fn slowhook(repo: &mut DemoRepo) -> Result<(), String> {
     )
 }
 
-/// [`slowhook`] with a linked worktree beside and an `origin`, its
-/// `feature/far` held here by nothing else; the pushes are held the same way
-/// and go through — a commit, or the delete of that branch, the tab walks
-/// away from before git answers it (`write-left`).
+/// [`slowhook`] with a linked worktree beside and an `origin` with two
+/// branches more, each on a commit nothing else holds. The pushes are held
+/// the same way and go through, but that `origin` keeps `feature/kept` — a
+/// commit, or the delete of either branch, the tab walks away from before
+/// git answers it (`write-left`).
 fn slowhook_beside(repo: &mut DemoRepo) -> Result<(), String> {
     slowhook(repo)?;
     repo.add_origin()?;
-    repo.git(&["push", "origin", "main", "main:feature/far"])?;
+    repo.git(&["push", "origin", "main"])?;
+    for branch in ["feature/far", "feature/kept"] {
+        // Made without a checkout: the hook above holds every commit made
+        // in one.
+        let subject = format!("feat: the one commit of {branch}");
+        let tip = repo.git(&["commit-tree", "main^{tree}", "-p", "main", "-m", &subject])?;
+        let pushed = format!("{}:refs/heads/{branch}", tip.trim());
+        repo.git(&["push", "origin", &pushed])?;
+    }
     repo.git(&["worktree", "add", "-b", "side/here", "../here"])?;
+    install_hook(
+        &repo.root.join("origin.git").join("hooks"),
+        "pre-receive",
+        "#!/bin/sh\n\
+         while read -r old new ref; do\n\
+         if [ \"$ref\" = refs/heads/feature/kept ]; then\n\
+         echo \"error: GH006: Protected branch update failed for $ref.\" >&2\n\
+         exit 1\n\
+         fi\n\
+         done\n",
+    )?;
     install_hook(
         &repo.work.join(".git").join("hooks"),
         "pre-push",

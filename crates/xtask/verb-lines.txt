@@ -1212,3 +1212,4 @@ worktree-stand --preset worktrees	ChangeIcon FileRowDelegate GraphRowChips Graph
 worktree-tip --preset worktrees	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 write-left commit --preset slowhook-beside	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody NavStateMark TabItemDelegate
 write-left delete --preset slowhook-beside	ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody NavStateMark TabItemDelegate WipTallyRow
+write-left delete:refused --preset slowhook-beside --allow-write-failure	CappedLines ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody NavStateMark TabItemDelegate WipTallyRow
