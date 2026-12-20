@@ -22,15 +22,15 @@ pub(super) const ENTRIES: &str = "  land [<branch>]
       session's permit records): what went up after the ask is UI the user
       has not approved, so the landing takes them off and leaves the
       permit waiting for the user's next message, and the session asks for
-      that approval and lands on the next /land. Reads the permit again before the rebase and just before main moves: a
-      landing run in the background outlives the user's next message,
-      which closes the permit, so the landing stops there with nothing
-      moved. A landing that stops once it has taken its turn — a rebase
-      that stopped, a red gate, runs awaiting approval found after the
-      gate, a closed permit, a refused fast-forward — leaves the line of
-      landings, and the user's next /land puts the seat back at the end;
-      so does a branch with nothing to land, whose /land ends there with
-      the permit unspent. A refusal ahead of the turn (a dirty seat, a
+      that approval and lands on the next /land. Reads the permit again
+      before the rebase and just before main moves: a landing run in the
+      background outlives the user's next message, which closes the
+      permit, so the landing stops there with nothing moved. A landing
+      that stops once it has taken its turn — a rebase that stopped, a red
+      gate, runs awaiting approval found after the gate, a closed permit,
+      a refused fast-forward — leaves the line of landings, and the user's
+      next /land puts the seat back at the end; so does a branch with
+      nothing to land, whose /land ends there with the permit unspent. A refusal ahead of the turn (a dirty seat, a
       branch checked out nowhere, a seat behind the head) is the session's
       to put right and land again, but for a permit no longer open and a
       seat the line has no place for: those wait for the user's next
