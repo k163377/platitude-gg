@@ -748,7 +748,7 @@ QtObject {
         // the heading has to say which one it answers.
         case "head-left":
         case "head-moved": return Words.heldUndone(fact)
-        // A write turned down before git ran over files needing Git LFS where git cannot run it
+        // A write turned down before git ran it, over files needing Git LFS where git cannot run it
         // (`ReportKind::NeedsLfs`), or over changes git would not copy (`CopyRefused`): which write it was, as a
         // write held to HEAD says it.
         case "needs-lfs":

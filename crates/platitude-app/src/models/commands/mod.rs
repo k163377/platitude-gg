@@ -289,10 +289,10 @@ impl CommandsModel {
     /// one already here goes quiet, one still to come arrives quiet, as the
     /// report and the rows come down separate feeds in no fixed order. Only
     /// the mark: the row keeps git's words and its red edge as the record.
-    /// Matched by the write, never counted, so a write with no row — turned
-    /// down before git ran, or its rows gone with a session the tab left —
-    /// quiets nobody else's failure. Answers whether a failed row of it is
-    /// in the log now.
+    /// Matched by the write, never counted, so a write with no failed row —
+    /// turned down here with nothing refused by git, or its rows gone with a
+    /// session the tab left — quiets nobody else's failure. Answers whether
+    /// a failed row of it is in the log now.
     #[qslot]
     fn note_reported(&mut self, operation: i32) -> bool {
         self.reported.push_back(operation);

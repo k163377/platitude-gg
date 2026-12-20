@@ -18,11 +18,12 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use platitude_core::GitError;
 use platitude_core::branch::ResetMode;
 use platitude_core::lfs;
+use platitude_core::process::CommandEnd;
 use platitude_core::report::ReportKind;
 use platitude_core::session::{Recording, RepoSession, SessionEvent, TreeWrite};
 
 use crate::support::exec::env;
-use crate::support::session::{CaptureSink, TestSession, opened, poll_landed};
+use crate::support::session::{CaptureSink, TestSession, command_words, opened, poll_landed};
 use crate::support::{TestRepo, oid};
 
 const LFS_LINE: &str = "filter=lfs diff=lfs merge=lfs -text";
@@ -559,6 +560,50 @@ fn uncopied() -> Option<(ReportKind, String)> {
     Some((ReportKind::CopyRefused, "reset".to_string()))
 }
 
+/// The copy's `git add`s the command log shows as failures, each with
+/// git's words under it: the rows the report sends the reader to.
+fn failed_adds(sink: &CaptureSink) -> Vec<(String, String)> {
+    let events = sink.events.lock().unwrap();
+    let added = |of: u64| {
+        events.iter().find_map(|event| match event {
+            SessionEvent::CommandStarted {
+                id,
+                display,
+                operation: Some(_),
+                ..
+            } if *id == of && command_words(display).starts_with("add ") => Some(display.clone()),
+            _ => None,
+        })
+    };
+    events
+        .iter()
+        .filter_map(|event| match event {
+            SessionEvent::CommandFinished {
+                id,
+                end: CommandEnd::Exited(code),
+                message,
+                ..
+            } if *code != 0 => Some((added(*id)?, message.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// One `git add` failed in the log: the one of `path` alone, git's words
+/// naming it.
+#[track_caller]
+fn failed_over(sink: &CaptureSink, path: &str) {
+    let failed = failed_adds(sink);
+    let [(display, said)] = &failed[..] else {
+        panic!("one failed add, not {failed:?}");
+    };
+    assert!(
+        display.ends_with(&format!(":(literal){path}'")),
+        "{display}"
+    );
+    assert!(said.contains(path), "{said}");
+}
+
 /// The status as git prints it, each line's leading blank kept.
 fn status_lines(repo: &mut TestRepo) -> String {
     String::from_utf8(repo.git_raw(&["status", "--porcelain=v1"])).expect("a UTF-8 status")
@@ -631,6 +676,7 @@ async fn a_change_the_copy_cannot_take_turns_the_reset_down_whatever_the_cause()
             uncopied(),
             "onto a commit holding a.psd: {holds_a}"
         );
+        failed_over(&sink, "a.psd");
         left_as_it_was(&mut scene.repo, &head, "newer layers\n", "AM a.psd\n");
         session.close_and_wait().await;
     }
@@ -639,7 +685,9 @@ async fn a_change_the_copy_cannot_take_turns_the_reset_down_whatever_the_cause()
 /// Nothing to do with Git LFS: a change git cannot convert out of its
 /// `working-tree-encoding` (`git add` dies, 128), which a reset would
 /// overwrite with the commit's — git goes through it. The press is turned
-/// down all the same, the file as it was.
+/// down all the same, the file as it was, and the log's one failed row is
+/// the copy of that file: not the runs it was found by, nor the files
+/// beside it.
 #[tokio::test]
 async fn a_change_git_cannot_encode_turns_the_reset_down_too() {
     let mut repo = TestRepo::init();
@@ -652,10 +700,12 @@ async fn a_change_git_cannot_encode_turns_the_reset_down_too() {
     let head = repo.git(&["rev-parse", "HEAD"]);
     let unpaired: &[u8] = b"h\0i\0\0\xd8\n";
     std::fs::write(repo.path.join("w.txt"), unpaired).expect("write w.txt");
+    repo.write_file("other.md", "more notes\n");
     let (sink, session) = opened(&repo).await;
 
     let (refused, _) = hard_reset(&sink, &session, &mut repo, &onto).await;
     assert_eq!(refused, uncopied());
+    failed_over(&sink, "w.txt");
     assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
     let held = std::fs::read(repo.path.join("w.txt")).expect("w.txt");
     assert_eq!(held, unpaired);

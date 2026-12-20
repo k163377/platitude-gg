@@ -623,7 +623,9 @@ FocusScope {
     /// A report comes down (`showReport`) for the write `id`, which tells its failure: the `>_` mark stays quiet for
     /// that write's failed rows, and where one is in the log the seat blinks to say git's words are there
     /// (`blinkCommands`) — now, or as the row comes in (`CommandsModel.reportedFailed`: the report and the rows come
-    /// down separate feeds in no fixed order). A write turned down before git ran has no row, and blinks nothing.
+    /// down separate feeds in no fixed order). A write turned down here with nothing refused by git has no failed
+    /// row, and blinks nothing; a hard reset turned down over a change its copy could not take has one, the copy's
+    /// `add` (`discards::copy` `Refusal`).
     function tellReport(report, id) {
         page.showReport(report, Words.commandsAt("write", id))
         if (commandsModel.noteReported(id))

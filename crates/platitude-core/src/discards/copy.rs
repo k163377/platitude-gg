@@ -192,8 +192,15 @@ pub async fn copy_work(
         } else {
             Some(index.tree(executor, of, &head, cancel).await?)
         };
+        let refusal = match of.operation {
+            CopyOperation::ResetHard => Refusal::Failure,
+            CopyOperation::Discard
+            | CopyOperation::Hunk
+            | CopyOperation::Lines
+            | CopyOperation::Untracked => Refusal::Answer,
+        };
         index
-            .take(executor, of, of.tracked, &mut not_copied, cancel)
+            .take_as(executor, of, of.tracked, refusal, &mut not_copied, cancel)
             .await?;
         let work = index.tree(executor, of, &head, cancel).await?;
         Some(match index_tree {
@@ -807,6 +814,18 @@ async fn untracked_tree(
     Ok((tree != empty).then_some(tree))
 }
 
+/// What git's no over a path tried on its own is to the command log
+/// ([`IndexCopy::take_as`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Refusal {
+    /// An answer: the path is left out and the work goes on.
+    Answer,
+    /// A failure, git's words under its row: the write is turned down over
+    /// the path (`RepoSession::hold_reset`), and the report sends the reader
+    /// to that row for the reason (`ReportKind::CopyRefused`).
+    Failure,
+}
+
 /// A temporary index, dropped with the handle.
 #[derive(Debug)]
 struct IndexCopy {
@@ -922,6 +941,20 @@ impl IndexCopy {
         executor.run(put, cancel).await.map(drop)
     }
 
+    /// [`Self::take_as`] for work that goes on without a path git will not
+    /// take.
+    async fn take(
+        &self,
+        executor: &GitExecutor,
+        of: &CopyOf<'_>,
+        paths: &[String],
+        not_copied: &mut Vec<String>,
+        cancel: &CancellationToken,
+    ) -> Result<(), GitError> {
+        self.take_as(executor, of, paths, Refusal::Answer, not_copied, cancel)
+            .await
+    }
+
     /// Takes `paths` from the working tree as `add --all` takes them — a
     /// path no longer there goes from the index. A path git will not take
     /// is left as it was and goes into `not_copied`.
@@ -931,12 +964,14 @@ impl IndexCopy {
     /// to the path on its own. A refused path then costs at most four gits a
     /// cut, however many paths stand beside it — the write waits for them
     /// all. Cut in two, one would cost as many, and a run of mostly refused
-    /// paths more.
-    async fn take(
+    /// paths more. The no of a run still to be cut is an answer in the log,
+    /// whatever `refusal` makes of the path's own.
+    async fn take_as(
         &self,
         executor: &GitExecutor,
         of: &CopyOf<'_>,
         paths: &[String],
+        refusal: Refusal,
         not_copied: &mut Vec<String>,
         cancel: &CancellationToken,
     ) -> Result<(), GitError> {
@@ -951,11 +986,15 @@ impl IndexCopy {
         // definition (exit 1), which a temporary index has no reason to. The
         // byte copy carries the skip-worktree bits too; git drops a file's
         // bit when it reads the file on disk.
-        let add = |paths: &[&String]| {
-            isolated(of.workdir, of.git_dir, index)
+        let add = |run: &[&String]| {
+            let cmd = isolated(of.workdir, of.git_dir, index)
                 .args(["add", "--sparse", "--all", "--force", "--"])
-                .args(paths.iter().map(|path| literal_pathspec(path)))
-                .answers_by_code(128)
+                .args(run.iter().map(|path| literal_pathspec(path)));
+            if run.len() == 1 && refusal == Refusal::Failure {
+                cmd
+            } else {
+                cmd.answers_by_code(128)
+            }
         };
         let mut runs: Vec<&[&String]> = path_batches(&present).collect();
         runs.reverse();

@@ -4,11 +4,12 @@
 
 use super::{begin, copy_and_record, finish, git_dir, oid, one, read, read_at, restores, same_dir};
 use crate::support::TestRepo;
-use crate::support::exec::{env, logged};
+use crate::support::exec::{Log, env, logged};
 use crate::support::remote::far;
 use platitude_core::discards::{
     self, CopyOf, CopyOperation, DiscardKind, Look, RemoteTip, Restore,
 };
+use platitude_core::process::CommandEnd;
 
 /// What a discard of `tracked` and `untracked` would copy.
 fn discard_of<'a>(
@@ -26,6 +27,28 @@ fn discard_of<'a>(
         touches_index: false,
         moved: None,
     }
+}
+
+/// The same for a `reset --hard`.
+fn reset_of<'a>(
+    repo: &'a TestRepo,
+    git_dir: &'a std::path::Path,
+    tracked: &'a [String],
+    untracked: &'a [String],
+) -> CopyOf<'a> {
+    CopyOf {
+        operation: CopyOperation::ResetHard,
+        ..discard_of(repo, git_dir, tracked, untracked)
+    }
+}
+
+/// What the failed rows of `log` ran over: the words after their `--`.
+fn failed_over(log: &Log) -> Vec<String> {
+    let rows = log.0.lock().expect("the log");
+    rows.iter()
+        .filter(|(_, end)| matches!(end, Some(CommandEnd::Exited(code)) if *code != 0))
+        .map(|(display, _)| display.split(" -- ").last().unwrap_or(display).to_string())
+        .collect()
 }
 
 fn paths(names: &[&str]) -> Vec<String> {
@@ -202,6 +225,17 @@ async fn the_users_settings_do_not_stop_a_copy() {
     assert!(discarded.parts[0].not_copied.is_empty());
 }
 
+/// The filter `absent` required and its driver not here: git will not take
+/// a file whose attributes name it.
+fn filter_absent(repo: &mut TestRepo) {
+    repo.git(&["config", "filter.absent.required", "true"]);
+    repo.git(&[
+        "config",
+        "filter.absent.clean",
+        "absent-filter-that-is-not-here",
+    ]);
+}
+
 /// A file git will not take — its required filter has no driver here — is
 /// left out and named; the rest is copied.
 #[tokio::test]
@@ -209,12 +243,7 @@ async fn a_file_git_will_not_take_is_named_and_the_rest_copied() {
     let mut repo = TestRepo::init();
     repo.commit_file("a.txt", "1\n", "c1");
     repo.commit_file(".gitattributes", "*.bin filter=absent\n", "attributes");
-    repo.git(&["config", "filter.absent.required", "true"]);
-    repo.git(&[
-        "config",
-        "filter.absent.clean",
-        "absent-filter-that-is-not-here",
-    ]);
+    filter_absent(&mut repo);
     repo.write_file("a.txt", "2\n");
     repo.write_file("big.bin", "data\n");
     let dir = git_dir(&repo);
@@ -237,12 +266,7 @@ async fn a_file_git_will_not_take_is_found_among_many_in_a_few_gits() {
     let mut repo = TestRepo::init();
     let attributes = "src/09 filter=absent\nsrc/50 filter=absent\n";
     repo.commit_file(".gitattributes", attributes, "attributes");
-    repo.git(&["config", "filter.absent.required", "true"]);
-    repo.git(&[
-        "config",
-        "filter.absent.clean",
-        "absent-filter-that-is-not-here",
-    ]);
+    filter_absent(&mut repo);
     let names: Vec<String> = (0..64).map(|i| format!("src/{i:02}")).collect();
     for name in &names {
         repo.write_file(name, name);
@@ -265,18 +289,64 @@ async fn a_file_git_will_not_take_is_found_among_many_in_a_few_gits() {
     assert_eq!(part.not_copied, paths(&["src/09", "src/50"]));
 }
 
+/// A file git will not take is a failed row in the command log only where
+/// the write is turned down over it, for the report to send the reader to:
+/// a tracked one a `reset --hard` would throw away, in the run that has it
+/// alone. A discard goes through without the file and a reset without an
+/// untracked one; a reset that failed has its own failed row.
+#[tokio::test]
+async fn a_file_git_will_not_take_fails_in_the_log_only_where_it_turns_the_write_down() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "1\n", "c1");
+    repo.commit_file("big.bin", "data\n", "c2");
+    repo.commit_file(".gitattributes", "*.bin filter=absent\n", "attributes");
+    repo.write_file("a.txt", "2\n");
+    repo.write_file("big.bin", "more data\n");
+    repo.write_file("new.bin", "new data\n");
+    let dir = git_dir(&repo);
+    let (tracked, untracked) = (paths(&["a.txt", "big.bin"]), paths(&["new.bin"]));
+    let before_the_filter = begin(&reset_of(&repo, &dir, &tracked, &untracked))
+        .await
+        .expect("HEAD has a commit");
+    filter_absent(&mut repo);
+    let discard = discard_of(&repo, &dir, &tracked, &untracked);
+    let reset = reset_of(&repo, &dir, &tracked, &untracked);
+
+    for (of, failed) in [(&discard, &[][..]), (&reset, &["':(literal)big.bin'"])] {
+        let (executor, log, cancel) = logged();
+        let copied = discards::copy_work(&executor, of, &cancel)
+            .await
+            .expect("copy")
+            .expect("HEAD has a commit");
+        assert_eq!(copied.tracked_left_out().collect::<Vec<_>>(), ["big.bin"]);
+        assert_eq!(failed_over(&log), failed, "{:?}", of.operation);
+    }
+
+    let (executor, log, cancel) = logged();
+    discards::record_copy(
+        &executor,
+        &repo.path,
+        &dir,
+        &before_the_filter,
+        false,
+        &cancel,
+    )
+    .await
+    .expect("record the copy");
+    assert!(
+        log.ends_of(&["add --sparse"])
+            .contains(&CommandEnd::Answered(128))
+    );
+    assert_eq!(failed_over(&log), Vec::<String>::new());
+}
+
 /// Work none of which git will take still goes on the record: a copy of
 /// nothing, the paths named — the record says what went.
 #[tokio::test]
 async fn work_git_takes_none_of_is_still_on_the_record() {
     let mut repo = TestRepo::init();
     repo.commit_file(".gitattributes", "*.bin filter=absent\n", "attributes");
-    repo.git(&["config", "filter.absent.required", "true"]);
-    repo.git(&[
-        "config",
-        "filter.absent.clean",
-        "absent-filter-that-is-not-here",
-    ]);
+    filter_absent(&mut repo);
     repo.write_file("big.bin", "data\n");
     let dir = git_dir(&repo);
     let untracked = paths(&["big.bin"]);
