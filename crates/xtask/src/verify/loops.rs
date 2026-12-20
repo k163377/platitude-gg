@@ -40,7 +40,7 @@ pub(super) const NET: Net = Net {
 };
 
 /// What Qt says of each loop, whatever precedes or follows it.
-const MARKS: [&str; 5] = [
+pub(super) const MARKS: [&str; 5] = [
     "Binding loop detected",
     "possible QQuickItem::polish() loop",
     "Possible anchor loop detected",
@@ -54,7 +54,7 @@ fn in_line(line: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{MARKS, in_line};
+    use super::in_line;
 
     /// The words of a loop as the app says them — with a bindable property's
     /// nothing follows the name —, and an object's with no QML context.
@@ -100,18 +100,6 @@ mod tests {
         ] {
             let log = format!("QWARN  : qmltestrunner::LoopWords::test_all() file:///C:/w/{words}");
             assert_eq!(in_line(&log).as_deref(), Some(words));
-        }
-    }
-
-    /// The presses' scenes run in a child of the app's own tests, which
-    /// reads its lines itself: the loops it fails one on are these.
-    #[test]
-    fn a_presses_scene_fails_on_the_same_loops() {
-        let child = "crates/platitude-app/src/presses/child.rs";
-        let text = std::fs::read_to_string(crate::tree::workspace_root().join(child))
-            .unwrap_or_else(|e| panic!("{child}: {e}"));
-        for mark in MARKS {
-            assert!(text.contains(&format!("\"{mark}\"")), "{child}: {mark}");
         }
     }
 }

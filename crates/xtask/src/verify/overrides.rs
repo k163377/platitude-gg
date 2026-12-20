@@ -23,7 +23,7 @@ use super::nets::Net;
 /// for a signal and for a function alike, and `QQmlPropertyCache`'s for a
 /// final member and for a virtual one (`maybeLog`, v6.12.1). ASCII, so a
 /// Windows Qt's code page leaves them readable.
-const MARKS: [&str; 3] = [
+pub(super) const MARKS: [&str; 3] = [
     "invalid override of property change signal or superclass signal",
     "The override won't be used",
     "overrides a member of the base object",
@@ -49,7 +49,7 @@ fn in_line(line: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{MARKS, in_line};
+    use super::in_line;
 
     /// The lines a `Dialog` with `signal discarded()`, a `Popup` with
     /// `function opened()` and an `Item` with `property bool enabled` say as
@@ -70,17 +70,5 @@ mod tests {
             assert_eq!(in_line(line).as_deref(), Some(line));
         }
         assert_eq!(in_line("qrc:/a/X.qml:3: Duplicate signal"), None);
-    }
-
-    /// The presses' scenes run in a child of the app's own tests, which
-    /// reads its lines itself: it fails one on these too.
-    #[test]
-    fn a_presses_scene_fails_on_the_same_words() {
-        let child = "crates/platitude-app/src/presses/child.rs";
-        let text = std::fs::read_to_string(crate::tree::workspace_root().join(child))
-            .unwrap_or_else(|e| panic!("{child}: {e}"));
-        for mark in MARKS {
-            assert!(text.contains(&format!("\"{mark}\"")), "{child}: {mark}");
-        }
     }
 }

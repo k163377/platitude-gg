@@ -17,12 +17,14 @@ pub(crate) struct Net {
     pub(crate) meaning: &'static str,
 }
 
-const NETS: [&Net; 5] = [
+const NETS: [&Net; 7] = [
     &super::gaps::NET,
     &super::loops::NET,
     &super::misreads::NET,
     &super::overrides::NET,
     &super::thrown::NET,
+    &super::unassigned::NET,
+    &super::unheard::NET,
 ];
 
 /// What `line` says from its file's name on, if one of `marks` is in it.
@@ -122,11 +124,39 @@ mod tests {
         assert_eq!(placed(app, &["no such words"]), None);
     }
 
+    /// The presses' scenes run in a child of the app's own tests, which
+    /// reads its lines itself: it fails one on all Qt warns of here. A
+    /// throw it reads by a rule of its own.
+    #[test]
+    fn a_presses_scene_fails_on_what_qt_warns_of() {
+        use crate::verify::{loops, overrides, unassigned, unheard};
+
+        let child = "crates/platitude-app/src/presses/child.rs";
+        let text = std::fs::read_to_string(crate::tree::workspace_root().join(child))
+            .unwrap_or_else(|e| panic!("{child}: {e}"));
+        let missing: Vec<&str> = loops::MARKS
+            .into_iter()
+            .chain(overrides::MARKS)
+            .chain(unassigned::MARKS)
+            .chain(unheard::MARKS)
+            .filter(|mark| !text.contains(&format!("\"{mark}\"")))
+            .collect();
+        assert!(missing.is_empty(), "{child} does not read {missing:?}");
+    }
+
     /// What a red says is the reader's only way back to the net that read
     /// it: each names its own module.
     #[test]
     fn every_red_names_its_net() {
-        const MODULES: [&str; NETS.len()] = ["gaps", "loops", "misreads", "overrides", "thrown"];
+        const MODULES: [&str; NETS.len()] = [
+            "gaps",
+            "loops",
+            "misreads",
+            "overrides",
+            "thrown",
+            "unassigned",
+            "unheard",
+        ];
         for (net, module) in NETS.iter().zip(MODULES) {
             assert!(
                 net.meaning.contains(&format!("verify::{module}")),

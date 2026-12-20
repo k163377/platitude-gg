@@ -30,6 +30,8 @@ mod stages;
 #[cfg(test)]
 mod tests;
 mod thrown;
+mod unassigned;
+mod unheard;
 mod verbs;
 mod wedge;
 

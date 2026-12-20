@@ -40,9 +40,11 @@ const SILENCE: Duration = Duration::from_secs(300);
 const WHOLE: Duration = Duration::from_secs(1800);
 /// What Qt warns of and carries on over — what `cargo xtask qmltest` and
 /// `verify-ui` fail a run on, whatever its cases came to: a layout that does
-/// not come to rest (`xtask`'s `verify::loops`) and a name a type declares
-/// over its base type's (`verify::overrides`).
-const WARNED: [&str; 8] = [
+/// not come to rest (`xtask`'s `verify::loops`), a name a type declares
+/// over its base type's (`verify::overrides`), a binding whose value its
+/// property could not take (`verify::unassigned`) and a handler for a signal
+/// its target lacks (`verify::unheard`).
+const WARNED: [&str; 10] = [
     "Binding loop detected",
     "possible QQuickItem::polish() loop",
     "Possible anchor loop detected",
@@ -51,6 +53,8 @@ const WARNED: [&str; 8] = [
     "invalid override of property change signal or superclass signal",
     "The override won't be used",
     "overrides a member of the base object",
+    "Unable to assign ",
+    "no signal of the target matches the name",
 ];
 /// The case a scene says where a step of its own threw, as it quits.
 const THREW: &str = "error";

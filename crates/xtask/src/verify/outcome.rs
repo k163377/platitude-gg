@@ -403,6 +403,11 @@ mod tests {
             "2026-12-19T01:02:03.456789Z  WARN platitude_gg::encode::wire: a record handed back \
              from QML did not read record=\"platitude_core::menu::facts::TreeReading\"",
             "qrc:/qt/qml/platitude/ui/CodeChip.qml:12: TypeError: x",
+            "qrc:/qt/qml/platitude/ui/BandStateGroup.qml:539:13: Unable to assign [undefined] to \
+             QString",
+            "qrc:/qt/qml/platitude/ui/DetailsPane.qml:148:5: QML Connections: Detected function \
+             \"onChanged\" in Connections element. This is probably intended to be a signal \
+             handler but no signal of the target matches the name.",
         ];
         passed.retain(|line| judged(line).passed());
         assert!(passed.is_empty(), "{passed:#?}");

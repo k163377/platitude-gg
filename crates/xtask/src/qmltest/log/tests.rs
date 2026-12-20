@@ -64,8 +64,8 @@ fn a_log_says_each_file_in_the_order_it_names_them() {
 }
 
 /// A loop QML said under a case is that case's red though every case
-/// passed (`verify::loops`); a warning that is neither a loop nor a fault a
-/// line alone says (`verify::nets`) is not.
+/// passed (`verify::loops`); a warning no net reads (`verify::nets`) is
+/// not.
 #[test]
 fn a_loop_said_under_a_case_is_its_files_red() {
     let root = crate::tree::workspace_root();
@@ -84,7 +84,7 @@ fn a_loop_said_under_a_case_is_its_files_red() {
     );
     let quiet = log.replace(
         looped,
-        "QWARN  : qmltestrunner::NavFacts::test_x() qrc:/x.qml:1: Unable to assign [undefined] to int",
+        "QWARN  : qmltestrunner::NavFacts::test_x() This plugin does not support propagateSizeHints()",
     );
     assert_eq!(
         outcomes(&root, std::slice::from_ref(&test), &quiet),

@@ -30,7 +30,7 @@ fn a_loop_in_the_log_or_on_stderr_turns_a_green_runner_red() {
         status,
         log.to_string(),
         &[
-            "file:///w/X.qml:3:5: Unable to assign [undefined] to int".to_string(),
+            "This plugin does not support propagateSizeHints()".to_string(),
             looped,
         ],
         "l.txt",
