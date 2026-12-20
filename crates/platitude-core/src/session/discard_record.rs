@@ -163,17 +163,16 @@ pub(super) async fn copy_of_choices(
     } else {
         CopyOperation::Discard
     };
-    copy(
-        exec,
-        repo,
-        &tracked,
-        &untracked,
+    let of = CopyOf {
+        workdir: &repo.workdir,
+        git_dir: &repo.git_dir,
+        tracked: &tracked,
+        untracked: &untracked,
         operation,
         touches_index,
-        None,
-        cancel,
-    )
-    .await
+        moved: None,
+    };
+    discards::copy_work(exec, &of, cancel).await
 }
 
 /// Copies the part of one file's unstaged diff a discard throws away — the
@@ -193,8 +192,16 @@ pub(super) async fn copy_of_partial(
     } else {
         CopyOperation::Hunk
     };
-    let tracked = [path.clone()];
-    copy(exec, repo, &tracked, &[], operation, false, None, cancel).await
+    let of = CopyOf {
+        workdir: &repo.workdir,
+        git_dir: &repo.git_dir,
+        tracked: std::slice::from_ref(path),
+        untracked: &[],
+        operation,
+        touches_index: false,
+        moved: None,
+    };
+    discards::copy_work(exec, &of, cancel).await
 }
 
 /// Copies what `reset --hard <rev>` throws away with the commits: every
@@ -238,18 +245,16 @@ pub(super) async fn copy_for_reset(
         return Ok(None);
     };
     let reference = current.branch_head.as_deref().unwrap_or("HEAD");
-    let moved = Some((reference, old, new));
-    copy(
-        exec,
-        repo,
-        &tracked,
-        &untracked,
-        CopyOperation::ResetHard,
-        true,
-        moved,
-        cancel,
-    )
-    .await
+    let of = CopyOf {
+        workdir: &repo.workdir,
+        git_dir: &repo.git_dir,
+        tracked: &tracked,
+        untracked: &untracked,
+        operation: CopyOperation::ResetHard,
+        touches_index: true,
+        moved: Some((reference, old, new)),
+    };
+    discards::copy_work(exec, &of, cancel).await
 }
 
 /// What `reset --hard <rev>` deletes without a word to write what `rev`
@@ -306,32 +311,6 @@ async fn in_the_way(
         }
     }
     Ok(found.into_iter().collect())
-}
-
-#[expect(clippy::too_many_arguments)]
-async fn copy(
-    exec: &GitExecutor,
-    repo: &RepoInfo,
-    tracked: &[String],
-    untracked: &[String],
-    operation: CopyOperation,
-    touches_index: bool,
-    moved: Option<(&str, Oid, Oid)>,
-    cancel: &CancellationToken,
-) -> Result<Option<Copied>, GitError> {
-    if tracked.is_empty() && untracked.is_empty() {
-        return Ok(None);
-    }
-    let of = CopyOf {
-        workdir: &repo.workdir,
-        git_dir: &repo.git_dir,
-        tracked,
-        untracked,
-        operation,
-        touches_index,
-        moved,
-    };
-    discards::copy_work(exec, &of, cancel).await
 }
 
 /// A remote's branch as the lease names it: `expect`, the commit the screen
