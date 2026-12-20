@@ -809,6 +809,24 @@ pub async fn quiet(sink: &CaptureSink, session: &Arc<RepoSession>) -> usize {
     sink.events.lock().unwrap().len()
 }
 
+/// Picks the end of the last command `which` took by its start, of the
+/// events it is shown one after another: for a hook that stands where a
+/// command ends ([`CaptureSink::hook_once`]), and to find that end among the
+/// events recorded.
+pub fn end_of(
+    which: impl Fn(&SessionEvent) -> bool + Send + 'static,
+) -> impl Fn(&SessionEvent) -> bool + Send + 'static {
+    let begun = Mutex::new(None);
+    move |event| match event {
+        SessionEvent::CommandStarted { id, .. } if which(event) => {
+            *begun.lock().unwrap() = Some(*id);
+            false
+        }
+        SessionEvent::CommandFinished { id, .. } => *begun.lock().unwrap() == Some(*id),
+        _ => false,
+    }
+}
+
 /// The git of a status read, this tree's or another worktree's.
 pub fn is_status_spawn(event: &SessionEvent) -> bool {
     matches!(event, SessionEvent::CommandStarted { display, .. } if display.starts_with("git status"))

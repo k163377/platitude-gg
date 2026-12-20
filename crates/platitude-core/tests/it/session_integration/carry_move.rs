@@ -2,7 +2,7 @@
 //! stash keeps hold of when it cannot. git's own refusal of a plain move
 //! while an operation stands is in [`periodic`].
 
-use crate::support::session::{CaptureSink, opened, write_answer, write_result};
+use crate::support::session::{CaptureSink, end_of, opened, write_answer, write_result};
 use crate::support::{TestRepo, in_each_store, oid};
 use platitude_core::OperationKind;
 use platitude_core::integrate::StopSeen;
@@ -266,16 +266,9 @@ async fn switched_to_other(
     answer
 }
 
-/// Whether `event` is the carry's own `stash push` coming to an end.
-fn pushed(started: &std::sync::Mutex<Option<u64>>, event: &SessionEvent) -> bool {
-    match event {
-        SessionEvent::CommandStarted { id, display, .. } if display.contains("stash push") => {
-            *started.lock().unwrap() = Some(*id);
-            false
-        }
-        SessionEvent::CommandFinished { id, .. } => *started.lock().unwrap() == Some(*id),
-        _ => false,
-    }
+/// The carry's own `stash push`.
+fn is_carrys_push(event: &SessionEvent) -> bool {
+    matches!(event, SessionEvent::CommandStarted { display, .. } if display.contains("stash push"))
 }
 
 /// Another program stores a stash entry of its own — made on another
@@ -299,17 +292,13 @@ async fn an_entry_stored_beside_the_carrys_own_stays_and_the_carrys_own_comes_ba
     crate::support::exec::beside(&elsewhere, &["checkout", "--", "both.txt"]);
     let stored = theirs.clone();
 
-    let started = std::sync::Mutex::new(None);
     let (error, report) = switched_to_other(&repo, move |sink| {
-        sink.hook_once(
-            move |e| pushed(&started, e),
-            move || {
-                crate::support::exec::beside(
-                    &elsewhere,
-                    &["stash", "store", "-m", "elsewhere", &stored],
-                );
-            },
-        );
+        sink.hook_once(end_of(is_carrys_push), move || {
+            crate::support::exec::beside(
+                &elsewhere,
+                &["stash", "store", "-m", "elsewhere", &stored],
+            );
+        });
     })
     .await;
 
@@ -370,14 +359,10 @@ async fn an_entry_like_the_carrys_own_stored_beside_it_stays_and_the_carrys_own_
     let stored = twin.clone();
     let dir = repo.path.clone();
 
-    let started = std::sync::Mutex::new(None);
     let (error, report) = switched_to_other(&repo, move |sink| {
-        sink.hook_once(
-            move |e| pushed(&started, e),
-            move || {
-                crate::support::exec::beside(&dir, &["stash", "store", "-m", "elsewhere", &stored]);
-            },
-        );
+        sink.hook_once(end_of(is_carrys_push), move || {
+            crate::support::exec::beside(&dir, &["stash", "store", "-m", "elsewhere", &stored]);
+        });
     })
     .await;
 

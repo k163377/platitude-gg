@@ -11,7 +11,8 @@ use crate::support::TestRepo;
 use crate::support::exec::beside;
 use crate::support::rename_held::{Renaming, let_go_past, renaming_beside, renaming_head_beside};
 use crate::support::session::{
-    CaptureSink, TestSession, is_refs_spawn, is_status_spawn, opened, pass_of, poll_landed, quiet,
+    CaptureSink, TestSession, end_of, is_refs_spawn, is_status_spawn, opened, pass_of, poll_landed,
+    quiet,
 };
 use crate::support::wait::bounded;
 use platitude_core::refs::HeadState;
@@ -186,18 +187,7 @@ async fn a_rename_moving_on_between_two_listings_is_listed_to_its_end() {
 
 /// Runs `step` as the next refs listing `sink` hears of ends.
 fn behind_the_next_listing(sink: &CaptureSink, step: impl FnOnce() + Send + 'static) {
-    let listing = std::sync::Mutex::new(None);
-    sink.hook_once(
-        move |event| match event {
-            SessionEvent::CommandStarted { id, .. } if is_refs_spawn(event) => {
-                *listing.lock().unwrap() = Some(*id);
-                false
-            }
-            SessionEvent::CommandFinished { id, .. } => *listing.lock().unwrap() == Some(*id),
-            _ => false,
-        },
-        step,
-    );
+    sink.hook_once(end_of(is_refs_spawn), step);
 }
 
 /// HEAD really on a branch with no commits — its own taken from under it,
