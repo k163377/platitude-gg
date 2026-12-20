@@ -1,10 +1,10 @@
 //! The records a tab hands QML and takes back: what a remote was asked
-//! about, a write's report, the commit editor's unsent words, and the rows
-//! a delete has taken off the screen.
+//! about, a write's report, the commit editor's unsent words, the rows a
+//! delete has taken off the screen, and a press on part of a diff.
 
 use platitude_core::remote::RemoteBranch;
 
-use crate::encode::{Fields, Record, field};
+use crate::encode::{Fields, PartAt, Record, Routing, field};
 
 /// The name a remote was asked about (`checkRemoteBranch`), and the branch
 /// here whose history the answer weighed it against.
@@ -146,9 +146,46 @@ impl Record for crate::ops::Rows {
     }
 }
 
+/// `bucket` / `path` / `origPath` / `hunk` / `line` (the pane's signed
+/// pair, `PartAt::of`) / `fingerprint` (hex, as `DiffModel.fingerprint`
+/// holds it) / `whole`. A record that does not read is no press: a
+/// conflicted file's, a row outside any hunk, a diff with no fingerprint
+/// yet.
+impl Record for crate::ops::Spot {
+    fn to_map(&self) -> qtbridge::qtbridge_type_lib::QVariantMap {
+        let (hunk, line) = self.at.signed();
+        Fields::new()
+            .put("bucket", self.bucket.word())
+            .put("path", &self.path)
+            .put("origPath", &self.orig_path)
+            .put("hunk", &hunk)
+            .put("line", &line)
+            .put("fingerprint", format!("{:x}", self.fingerprint).as_str())
+            .put("whole", &self.whole)
+            .done()
+    }
+
+    fn from_map(map: &qtbridge::qtbridge_type_lib::QVariantMap) -> Option<Self> {
+        let bucket = Routing::of_word(&field::<String>(map, "bucket")?)
+            .filter(|bucket| *bucket != Routing::Conflicts)?;
+        let fingerprint = u64::from_str_radix(&field::<String>(map, "fingerprint")?, 16).ok()?;
+        Some(Self {
+            bucket,
+            path: field(map, "path")?,
+            orig_path: field(map, "origPath")?,
+            at: PartAt::of(field(map, "hunk")?, field(map, "line")?)?,
+            fingerprint,
+            whole: field(map, "whole")?,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use qtbridge::qtbridge_type_lib::{QString, QVariant};
+
     use super::*;
+    use crate::ops::Spot;
 
     /// Every record a tab hands QML comes back as it went, under the
     /// fields' own names.
@@ -183,5 +220,43 @@ mod tests {
             ..crate::ops::Rows::default()
         };
         assert_eq!(crate::ops::Rows::from_map(&rows.to_map()), Some(rows));
+    }
+
+    /// The pane's record of a press reads back as itself, and one that names
+    /// no part of a worktree diff is no press: a conflicted file's, a
+    /// committed diff's, a row outside any hunk, a diff with no fingerprint.
+    #[test]
+    fn a_press_record_reads_once_and_names_a_part_or_nothing() {
+        let press = Spot {
+            bucket: Routing::Unstaged,
+            path: "a.txt".into(),
+            orig_path: String::new(),
+            at: PartAt {
+                hunk: 1,
+                line: None,
+            },
+            fingerprint: 0xaaaa,
+            whole: true,
+        };
+        assert_eq!(Spot::from_map(&press.to_map()), Some(press.clone()));
+        let line = Spot {
+            at: PartAt {
+                hunk: 2,
+                line: Some(5),
+            },
+            ..press.clone()
+        };
+        assert_eq!(Spot::from_map(&line.to_map()), Some(line));
+        let with = |key: &'static str, value: &str| {
+            let mut map = press.to_map();
+            map.insert(QString::from(key), QVariant::from(&QString::from(value)));
+            Spot::from_map(&map)
+        };
+        assert_eq!(with("bucket", "conflicts"), None, "a conflicted file's");
+        assert_eq!(with("bucket", "commit"), None, "a committed diff's");
+        assert_eq!(with("fingerprint", ""), None, "no bytes read yet");
+        let mut outside = press.to_map();
+        outside.insert(QString::from("hunk"), QVariant::from(&-1_i32));
+        assert_eq!(Spot::from_map(&outside), None, "a row outside any hunk");
     }
 }

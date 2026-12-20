@@ -385,33 +385,3 @@ fn a_part_behind_a_refused_one_leaves_the_drawing_with_it() {
         "its row is drawn by its own press until it is answered"
     );
 }
-
-/// The pane's record of a press reads back as itself, and one that names
-/// no part of a worktree diff is no press: a conflicted file's, a
-/// committed diff's, a row outside any hunk, a diff with no fingerprint.
-#[test]
-fn a_press_record_reads_once_and_names_a_part_or_nothing() {
-    use crate::encode::Record;
-    use qtbridge::qtbridge_type_lib::{QString, QVariant};
-    let press = part(PartVerb::Stage, true).spot;
-    assert_eq!(Spot::from_map(&press.to_map()), Some(press.clone()));
-    let line = Spot {
-        at: PartAt {
-            hunk: 2,
-            line: Some(5),
-        },
-        ..press.clone()
-    };
-    assert_eq!(Spot::from_map(&line.to_map()), Some(line));
-    let with = |key: &'static str, value: &str| {
-        let mut map = press.to_map();
-        map.insert(QString::from(key), QVariant::from(&QString::from(value)));
-        Spot::from_map(&map)
-    };
-    assert_eq!(with("bucket", "conflicts"), None, "a conflicted file's");
-    assert_eq!(with("bucket", "commit"), None, "a committed diff's");
-    assert_eq!(with("fingerprint", ""), None, "no bytes read yet");
-    let mut outside = press.to_map();
-    outside.insert(QString::from("hunk"), QVariant::from(&-1_i32));
-    assert_eq!(Spot::from_map(&outside), None, "a row outside any hunk");
-}

@@ -10,9 +10,8 @@ use platitude_core::stage::DiscardSide;
 use platitude_core::status::StatusItem;
 
 use platitude_core::details::DiffTarget;
-use qtbridge::qtbridge_type_lib::QVariantMap;
 
-use crate::encode::{Fields, PartAt, Record, Routing, field};
+use crate::encode::{PartAt, Routing};
 
 pub use platitude_core::parts::Moves;
 
@@ -46,7 +45,7 @@ impl PartVerb {
 }
 
 /// Where a press on part of a worktree file's diff stands — the one record
-/// of it, from the pane (`RepoPage.partPress`, read once here) to the
+/// of it, from the pane (`RepoPage.partPress`, read once) to the
 /// drawing it moves: the bucket the diff is of, the file (`orig_path` a
 /// staged rename's source, empty for none), the hunk and its line (`at`,
 /// in the drawing the press was made on: the read with the parts pressed on
@@ -72,40 +71,6 @@ impl Spot {
     #[must_use]
     pub fn target(&self) -> DiffTarget {
         self.bucket.diff_target(&self.path, &self.orig_path)
-    }
-}
-
-/// `bucket` / `path` / `origPath` / `hunk` / `line` (the pane's signed
-/// pair, `PartAt::of`) / `fingerprint` (hex, as `DiffModel.fingerprint`
-/// holds it) / `whole`. A record that does not read is no press: a
-/// conflicted file's, a row outside any hunk, a diff with no fingerprint
-/// yet.
-impl Record for Spot {
-    fn to_map(&self) -> QVariantMap {
-        let (hunk, line) = self.at.signed();
-        Fields::new()
-            .put("bucket", self.bucket.word())
-            .put("path", &self.path)
-            .put("origPath", &self.orig_path)
-            .put("hunk", &hunk)
-            .put("line", &line)
-            .put("fingerprint", format!("{:x}", self.fingerprint).as_str())
-            .put("whole", &self.whole)
-            .done()
-    }
-
-    fn from_map(map: &QVariantMap) -> Option<Self> {
-        let bucket = Routing::of_word(&field::<String>(map, "bucket")?)
-            .filter(|bucket| *bucket != Routing::Conflicts)?;
-        let fingerprint = u64::from_str_radix(&field::<String>(map, "fingerprint")?, 16).ok()?;
-        Some(Self {
-            bucket,
-            path: field(map, "path")?,
-            orig_path: field(map, "origPath")?,
-            at: PartAt::of(field(map, "hunk")?, field(map, "line")?)?,
-            fingerprint,
-            whole: field(map, "whole")?,
-        })
     }
 }
 
