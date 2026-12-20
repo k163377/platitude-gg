@@ -156,35 +156,8 @@ impl HistoryWrite {
                 }),
             ),
             Self::Reword { oid, message, head } => reword(session, oid, message, head),
-            Self::CherryPick { oid, head } => replaying(
-                OperationKind::CherryPick,
-                task(move |exec, repo, cancel| async move {
-                    head_stands(
-                        &exec,
-                        &repo,
-                        &head,
-                        Holds::Branch,
-                        Asked::CherryPick,
-                        &cancel,
-                    )
-                    .await?;
-                    let revs = [oid.to_hex()];
-                    let landing =
-                        integrate::cherry_pick(&exec, &repo.workdir, &revs, &cancel).await?;
-                    session.note_landing(landing);
-                    Ok(())
-                }),
-            ),
-            Self::Revert { oid, head } => replaying(
-                OperationKind::Revert,
-                task(move |exec, repo, cancel| async move {
-                    head_stands(&exec, &repo, &head, Holds::Branch, Asked::Revert, &cancel).await?;
-                    let revs = [oid.to_hex()];
-                    let landing = integrate::revert(&exec, &repo.workdir, &revs, &cancel).await?;
-                    session.note_landing(landing);
-                    Ok(())
-                }),
-            ),
+            Self::CherryPick { oid, head } => cherry_pick(session, oid, head),
+            Self::Revert { oid, head } => revert(session, oid, head),
             Self::Resolve { continuation, seen } => resolve(session, continuation, seen),
             Self::TakeSide { paths, side } => Planned::new(
                 OperationKind::Resolve,
@@ -331,6 +304,33 @@ fn rebase(
             }
             session.owe_page(PageRead::RebasedRow { onto });
             rest
+        }),
+    )
+}
+
+fn cherry_pick(session: Arc<RepoSession>, oid: Oid, seen: HeadSeen) -> Planned {
+    replaying(
+        OperationKind::CherryPick,
+        task(move |exec, repo, cancel| async move {
+            let asked = Asked::CherryPick;
+            head_stands(&exec, &repo, &seen, Holds::Branch, asked, &cancel).await?;
+            let revs = [oid.to_hex()];
+            let landing = integrate::cherry_pick(&exec, &repo.workdir, &revs, &cancel).await?;
+            session.note_landing(landing);
+            Ok(())
+        }),
+    )
+}
+
+fn revert(session: Arc<RepoSession>, oid: Oid, seen: HeadSeen) -> Planned {
+    replaying(
+        OperationKind::Revert,
+        task(move |exec, repo, cancel| async move {
+            head_stands(&exec, &repo, &seen, Holds::Branch, Asked::Revert, &cancel).await?;
+            let revs = [oid.to_hex()];
+            let landing = integrate::revert(&exec, &repo.workdir, &revs, &cancel).await?;
+            session.note_landing(landing);
+            Ok(())
         }),
     )
 }
