@@ -418,12 +418,19 @@ fn reword(
                 || "HEAD".to_string(),
                 |branch| format!("refs/heads/{branch}"),
             );
-            let now =
-                head_stands(&exec, &repo, &seen, Holds::Branch, Asked::Reword, &cancel).await?;
-            let held = stop_stands(&exec, &repo, &stop, StopPress::Reword, &cancel);
-            if now.oid == Some(oid) {
-                // One landed between that read of HEAD and git's own is put
-                // back and reworded under, as one landed before it is.
+            let head = || head_stands(&exec, &repo, &seen, Holds::Branch, Asked::Reword, &cancel);
+            let stop = stop_stands(&exec, &repo, &stop, StopPress::Reword, &cancel);
+            // This look only picks the amend over the replay: what git acts
+            // on is weighed behind the amend's own read, and by the replay
+            // (`replay_edit`).
+            if head().await?.oid == Some(oid) {
+                let held = async {
+                    head().await?;
+                    stop.await
+                };
+                // One landed on the branch between that look and git's own
+                // read is put back and reworded under, as one landed before
+                // it is.
                 let amended =
                     commit::amend_checked(&exec, &repo, &oid, &on, &message, held, &cancel).await?;
                 if amended == commit::Amended::Meant {
@@ -433,7 +440,7 @@ fn reword(
                     return Ok(());
                 }
             } else {
-                held.await?;
+                stop.await?;
             }
             let edit = sequencer::Edit::Reword(message);
             replay_edit(&session, &exec, &repo, oid, edit, &seen, &cancel).await

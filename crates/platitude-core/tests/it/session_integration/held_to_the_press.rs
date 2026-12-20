@@ -416,8 +416,8 @@ fn plan_saying_again(below: Oid, tip: Oid, head: HeadSeen) -> HistoryWrite {
 
 /// Every write that reads for itself before git, on a [`side_and_a_loose_commit`]
 /// with `topic` on the `loose` commit and one commit more on `main`, `two`, so
-/// that `one` is below its tip. The plan's are first: it is made of the commits
-/// there are, and the ones after it land more.
+/// that `one` is below its tip. The ones about `two` as the tip are first: the
+/// ones after them land more.
 fn writes_that_read(root: Oid, one: Oid, two: Oid, loose: Oid) -> Vec<Reading> {
     use platitude_core::branch::ResetMode;
     use platitude_core::integrate::{MergeOptions, Pressed, RebaseOptions};
@@ -459,13 +459,15 @@ fn writes_that_read(root: Oid, one: Oid, two: Oid, loose: Oid) -> Vec<Reading> {
     let amend = |head| commit_of("reworded", true, head).into();
     let squash = move |head| HistoryWrite::Squash { oid: one, head }.into();
     let drop = move |head| HistoryWrite::Drop { oid: one, head }.into();
-    let reword = move |head| {
-        Write::from(HistoryWrite::Reword {
-            oid: one,
-            message: "said again\n".into(),
-            head,
-            stop: StopSeen::default(),
-        })
+    let reword = |oid| {
+        move |head| {
+            Write::from(HistoryWrite::Reword {
+                oid,
+                message: "said again\n".into(),
+                head,
+                stop: StopSeen::default(),
+            })
+        }
     };
     let lands = |word, press, step| Reading {
         word,
@@ -484,6 +486,8 @@ fn writes_that_read(root: Oid, one: Oid, two: Oid, loose: Oid) -> Vec<Reading> {
     vec![
         leaves("rebase", Box::new(plan), "HEAD^{commit}"),
         leaves("rebase", Box::new(plan), "stash push"),
+        // Of the tip, which is amended: no replay's reads come before it.
+        leaves("reword", Box::new(reword(two)), "diff-tree"),
         lands("reset", Box::new(reset(ResetMode::Hard)), "write-tree"),
         lands("reset", Box::new(reset(ResetMode::Soft)), "HEAD^{commit}"),
         lands("amend", Box::new(amend), "HEAD^{commit}"),
@@ -498,7 +502,7 @@ fn writes_that_read(root: Oid, one: Oid, two: Oid, loose: Oid) -> Vec<Reading> {
         leaves("squash", Box::new(squash), "HEAD^{commit}"),
         leaves("squash", Box::new(squash), "stash push"),
         leaves("drop", Box::new(drop), "~1^{commit}"),
-        leaves("reword", Box::new(reword), "~1^{commit}"),
+        leaves("reword", Box::new(reword(one)), "~1^{commit}"),
     ]
 }
 
