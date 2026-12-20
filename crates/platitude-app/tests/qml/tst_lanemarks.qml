@@ -1,6 +1,8 @@
 import QtQuick
 import QtTest
 import platitude.ui
+import "buffer.js" as Buffer
+import "inked.js" as Inked
 import "painted.js" as Painted
 
 // Where the marks of a row's node stand (`GraphLaneCell`): a face, the uncommitted row's ring, the ring of a row the
@@ -37,33 +39,38 @@ Item {
         return Painted.itemUnder(cell, child => child.inked !== undefined)
     }
 
-    /// The box of the canvas's pixels `wanted(r, g, b, a)` picks — its edges, its middle and its size — or null where
-    /// it picks none.
+    /// The pixels the window draws to one of the canvas's (`QT_SCALE_FACTOR`): what the buffer is read by.
+    function density() {
+        return root.Window.window.devicePixelRatio
+    }
+
+    /// The box round the pixels `wanted(r, g, b, a)` picks, in the canvas's coordinates — its near edges, its middle
+    /// and its size — or null where it picks none.
     function boxOf(ink, wanted) {
-        const w = ink.width
-        const h = ink.height
-        const d = ink.getContext("2d").getImageData(0, 0, w, h).data
-        let left = w
-        let top = h
-        let right = -1
-        let bottom = -1
-        for (let y = 0; y < h; y++) {
-            for (let x = 0; x < w; x++) {
-                const i = 4 * (y * w + x)
+        const scale = root.density()
+        const all = Buffer.pixelsIn(ink, scale, { "left": 0, "top": 0, "right": ink.width, "bottom": ink.height })
+        const d = all.data
+        let left = all.w
+        let top = all.h
+        let right = 0
+        let bottom = 0
+        for (let y = 0; y < all.h; y++) {
+            for (let x = 0; x < all.w; x++) {
+                const i = 4 * (y * all.w + x)
                 if (!wanted(d[i], d[i + 1], d[i + 2], d[i + 3]))
                     continue
                 left = Math.min(left, x)
-                right = Math.max(right, x)
+                right = Math.max(right, x + 1)
                 top = Math.min(top, y)
-                bottom = Math.max(bottom, y)
+                bottom = Math.max(bottom, y + 1)
             }
         }
-        if (right < 0)
+        if (right === 0)
             return null
         return {
-            "left": left, "top": top, "right": right, "bottom": bottom,
-            "midX": (left + right + 1) / 2, "midY": (top + bottom + 1) / 2,
-            "w": right - left + 1, "h": bottom - top + 1
+            "left": left / scale, "top": top / scale,
+            "midX": (left + right) / 2 / scale, "midY": (top + bottom) / 2 / scale,
+            "w": (right - left) / scale, "h": (bottom - top) / scale
         }
     }
 
@@ -89,12 +96,14 @@ Item {
 
     /// Whether every pixel within `reach` of `centre` is opaque.
     function opaqueAcross(ink, centre, reach) {
-        const side = 2 * reach
-        const d = ink.getContext("2d").getImageData(centre.x - reach, centre.y - reach, side, side).data
-        for (let y = 0; y < side; y++) {
-            for (let x = 0; x < side; x++) {
-                const within = Math.hypot(x + 0.5 - reach, y + 0.5 - reach) <= reach
-                if (within && d[4 * (y * side + x) + 3] !== 255)
+        const scale = root.density()
+        const all = Buffer.pixelsIn(ink, scale, { "left": centre.x - reach, "right": centre.x + reach,
+                                                  "top": centre.y - reach, "bottom": centre.y + reach })
+        for (let y = 0; y < all.h; y++) {
+            for (let x = 0; x < all.w; x++) {
+                const within = Math.hypot((all.left + x + 0.5) / scale - centre.x,
+                                          (all.top + y + 0.5) / scale - centre.y) <= reach
+                if (within && all.data[4 * (y * all.w + x) + 3] !== 255)
                     return false
             }
         }
@@ -215,7 +224,7 @@ Item {
         function test_the_uncommitted_ring_stands_on_its_node() {
             const ink = inkWith({ "isWip": true })
             standsOn(root.boxOf(ink, root.inked), root.node, 2 * (root.r - 1) + Metrics.laneStroke, "the ring")
-            compare(ink.getContext("2d").getImageData(root.node.x, root.node.y, 1, 1).data[3], 0, "an empty node")
+            compare(Buffer.alphaAt(ink, root.density(), root.node.x, root.node.y), 0, "an empty node")
         }
 
         function test_a_row_the_log_would_bring_back_is_ringed_on_its_node_data() {
@@ -236,15 +245,17 @@ Item {
                      "the face inside the ring")
         }
 
-        /// A shared commit: the author's face steps up-left by a border — to the pixel, against the same face alone —
-        /// and the first co-author's stands at the node's lower right, cut by the row's own bottom edge.
+        /// A shared commit: the author's face steps up-left by a border — to the pixel, against the same face alone,
+        /// and to the buffer's own pixel at a scale, which a border is no whole number of — and the first co-author's
+        /// stands at the node's lower right, cut by the row's own bottom edge.
         function test_a_shared_commit_steps_its_author_and_seats_its_mate() {
             const alone = root.boxOf(inkWith(), root.whole(Theme.graphLane[1]))
             const ink = inkWith({ "coAuthors": root.mate })
             const author = root.boxOf(ink, root.whole(Theme.graphLane[1]))
             verify(alone !== null && author !== null, "both faces painted")
-            compare(author.left, alone.left - Theme.borderWidth, "the author's face, a border left")
-            compare(author.top, alone.top - Theme.borderWidth, "and a border up")
+            const near = Inked.stray(root.density(), 0)
+            fuzzyCompare(author.left, alone.left - Theme.borderWidth, near, "the author's face, a border left")
+            fuzzyCompare(author.top, alone.top - Theme.borderWidth, near, "and a border up")
             const side = root.squareOf(Theme.iconSm / 2)
             const mate = root.boxOf(ink, root.whole(Theme.graphLane[2]))
             verify(mate !== null, "the co-author's face painted")
@@ -260,14 +271,12 @@ Item {
         function test_the_badge_s_moat_rings_the_badge() {
             const ink = inkWith({ "coAuthors": root.mate })
             const far = Math.hypot(root.author.x - root.badge.x, root.author.y - root.badge.y)
-            const w = ink.width
-            const d = ink.getContext("2d").getImageData(0, 0, w, ink.height).data
             let first = -1
             let last = -1
             for (let s = 2; s <= far; s += 0.25) {
-                const x = Math.floor(root.badge.x + s * (root.author.x - root.badge.x) / far)
-                const y = Math.floor(root.badge.y + s * (root.author.y - root.badge.y) / far)
-                if (d[4 * (y * w + x) + 3] === 255)
+                const x = root.badge.x + s * (root.author.x - root.badge.x) / far
+                const y = root.badge.y + s * (root.author.y - root.badge.y) / far
+                if (Buffer.alphaAt(ink, root.density(), x, y) === 255)
                     continue
                 if (first < 0)
                     first = s
@@ -283,22 +292,23 @@ Item {
 
         /// A dimmed face is darker, not see-through: its disc is punched out of the lanes before it goes on. On a
         /// shared commit that disc stands with the author's face, a border up-left of the node: down the node's own
-        /// lane, from the first row wholly inside it to the face's middle, the row reads pixel for pixel as it does
-        /// with no lane drawn. A punch left on the node lets the lane through the face's top row.
+        /// lane, from where the disc reaches across the whole of it to the face's middle, the row reads pixel for pixel
+        /// as it does with no lane drawn. A punch left on the node lets the lane through the face's top row.
         function test_a_dimmed_shared_face_is_punched_where_it_stands() {
             const over = inkWith({ "coAuthors": root.mate, "dimmed": true, "geometry": root.ownLane })
             const bare = inkWith({ "coAuthors": root.mate, "dimmed": true })
-            const top = Math.ceil(root.author.y - (root.r + Theme.borderWidth / 2))
-            const rows = root.author.y - top
-            // The two pixel columns the lane covers (a `laneStroke` line on a whole-pixel centre).
-            const left = root.node.x - Metrics.laneStroke / 2
-            const a = over.getContext("2d").getImageData(left, top, Metrics.laneStroke, rows).data
-            const b = bare.getContext("2d").getImageData(left, top, Metrics.laneStroke, rows).data
-            verify(a.length > 0, "the lane's columns are on the canvas")
-            for (let i = 0; i < a.length; i++) {
+            const disc = root.r + Theme.borderWidth / 2
+            const right = root.node.x + Metrics.laneStroke / 2
+            const lane = { "left": root.node.x - Metrics.laneStroke / 2, "right": right,
+                           "top": root.author.y - Math.sqrt(disc * disc - Math.pow(right - root.author.x, 2)),
+                           "bottom": root.author.y }
+            const a = Buffer.pixelsIn(over, root.density(), lane)
+            const b = Buffer.pixelsIn(bare, root.density(), lane)
+            verify(a.data.length > 0, "the lane's pixels are on the canvas")
+            for (let i = 0; i < a.data.length; i++) {
                 const at = Math.floor(i / 4)
-                compare(a[i], b[i], "channel " + (i % 4) + " at x " + (left + at % Metrics.laneStroke) + ", y "
-                        + (top + Math.floor(at / Metrics.laneStroke)))
+                compare(a.data[i], b.data[i], "channel " + (i % 4) + " at the buffer's " + (a.left + at % a.w) + ", "
+                        + (a.top + Math.floor(at / a.w)))
             }
         }
     }

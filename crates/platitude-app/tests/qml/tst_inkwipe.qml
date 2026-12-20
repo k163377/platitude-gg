@@ -38,17 +38,20 @@ Item {
 
         function test_a_paint_leaves_nothing_of_the_one_before() {
             tryVerify(() => mark.inked, undefined, "the filled paint")
-            const rows = Math.ceil(mark.height)
-            const before = mark.getContext("2d").getImageData(0, 0, mark.width, rows).data
-            compare(before[4 * mark.width * (rows - 1) + 3], 255, "the filled paint reaches the picture's last row")
+            // The whole picture, in the window's pixels, as Qt makes it.
+            const s = root.Window.window.devicePixelRatio
+            const across = Math.round(Math.round(mark.width) * s)
+            const rows = Math.round(Math.round(mark.height) * s)
+            const before = mark.getContext("2d").getImageData(0, 0, across, rows).data
+            compare(before[4 * across * (rows - 1) + 3], 255, "the filled paint reaches the picture's last row")
             const painted = paints.count
             mark.blank = true
             mark.requestPaint()
             tryVerify(() => paints.count > painted, undefined, "the blank paint")
-            const after = mark.getContext("2d").getImageData(0, 0, mark.width, rows).data
+            const after = mark.getContext("2d").getImageData(0, 0, across, rows).data
             for (let y = 0; y < rows; y++) {
-                for (let x = 0; x < mark.width; x++)
-                    compare(after[4 * (y * mark.width + x) + 3], 0, "clear at " + x + "," + y)
+                for (let x = 0; x < across; x++)
+                    compare(after[4 * (y * across + x) + 3], 0, "clear at " + x + "," + y)
             }
         }
     }

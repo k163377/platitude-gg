@@ -7,10 +7,12 @@ import platitude.ui
 // half a device pixel, a margin well clear of the rounding's float noise). Read off the software renderer, which cuts
 // where the clipper stands. And the parts whose ink runs from row to row clip with nothing that cuts at their rows'
 // edges: the tail footer under the graph's last row and a line of the diff (the lane cell is `tst_laneedge`'s).
+// Twice the parts' reach each way: at a scale a grabbed picture holds the window's top-left share alone
+// (rules-refs/app-ui.md「`grabImage(item)` は窓の絵を item の `x` / `y` で切るだけ」).
 Item {
     id: root
-    width: 240
-    height: 60
+    width: 480
+    height: 120
 
     /// Every clipping item at or under `item`.
     function clippersOf(item, out) {
@@ -142,12 +144,15 @@ Item {
 
         function test_what_runs_past_a_side_is_cut_there() {
             const shot = grabImage(root)
-            const mid = side.y + side.height / 2
-            compare(String(shot.pixel(side.x - 1, mid)), String(Qt.rgba(0, 0, 0, 1)), "cut at the left edge")
-            compare(String(shot.pixel(side.x, mid)), String(Qt.rgba(1, 1, 1, 1)), "inside at the left edge")
-            compare(String(shot.pixel(side.x + side.width - 1, mid)), String(Qt.rgba(1, 1, 1, 1)),
-                    "inside at the right edge")
-            compare(String(shot.pixel(side.x + side.width, mid)), String(Qt.rgba(0, 0, 0, 1)), "cut at the right edge")
+            const s = root.Window.window.devicePixelRatio
+            const at = x => String(shot.pixel(x, Math.floor((side.y + side.height / 2) * s)))
+            const left = side.x * s
+            const right = (side.x + side.width) * s
+            verify(left % 1 === 0 && right % 1 === 0, "both edges on a whole pixel of the window")
+            compare(at(left - 1), String(Qt.rgba(0, 0, 0, 1)), "cut at the left edge")
+            compare(at(left), String(Qt.rgba(1, 1, 1, 1)), "inside at the left edge")
+            compare(at(right - 1), String(Qt.rgba(1, 1, 1, 1)), "inside at the right edge")
+            compare(at(right), String(Qt.rgba(0, 0, 0, 1)), "cut at the right edge")
         }
     }
 }

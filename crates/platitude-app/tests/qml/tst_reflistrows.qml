@@ -15,10 +15,12 @@ import "chips.js" as Chips
 // far wider — each row is measured in the room it is shown in, the width first (`RefListPopup.layOutRows`), and
 // stands as tall as it was counted. A row's floor is its widest character (`RefChip.wordFloorOf`), an emoji's
 // included: no line of its words is wider than the room they are laid in.
+// Twice the parts' reach each way: at a scale a grabbed picture holds the window's top-left share alone
+// (rules-refs/app-ui.md「`grabImage(item)` は窓の絵を item の `x` / `y` で切るだけ」).
 Control {
     id: root
-    width: 700
-    height: 420
+    width: 1400
+    height: 840
     font.family: Theme.uiFamily
     font.pixelSize: Theme.fontMd
 

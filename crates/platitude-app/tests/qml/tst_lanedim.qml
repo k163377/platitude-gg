@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import platitude.ui
+import "buffer.js" as Buffer
 
 // What a row the search passed over dims (`GraphRowDelegate.dimmed`), read off the canvas: its lanes and node go down
 // to `dimFade` (the node without the lanes under it showing through), a matched row's are at full strength — on every
@@ -13,8 +14,8 @@ Item {
 
     /// Lane 1 runs straight through the row; the node sits on lane 0, clear of it.
     readonly property var through: [{ "kind": "through", "lane": 1, "color": 0, "dashed": false }]
-    /// A pixel the lane covers whole (a `laneStroke` line on a whole-pixel centre), well above the node.
-    readonly property int laneX: Metrics.laneInset + Metrics.laneW + Metrics.laneW / 2 - 1
+    /// A place on the lane, well above the node: its centre, whose pixel a `laneStroke` line covers whole at any scale.
+    readonly property int laneX: Metrics.laneInset + Metrics.laneW + Metrics.laneW / 2
     readonly property int laneY: 2
     /// The node's centre: inside the face, whatever the pattern draws there.
     readonly property int nodeX: Metrics.laneInset + Metrics.laneW / 2
@@ -22,8 +23,6 @@ Item {
     /// The node's own lane, into it from above and out of it below — a line straight through the face.
     readonly property var ownLane: [{ "kind": "into", "lane": 0, "color": 0, "dashed": false },
                                     { "kind": "out", "lane": 0, "color": 0, "dashed": false }]
-    /// A column that line covers whole.
-    readonly property int ownLaneX: root.nodeX - 1
 
     Component {
         id: fixture
@@ -64,9 +63,9 @@ Item {
         return null
     }
 
-    /// The alpha the canvas itself holds at one pixel — its own buffer, not the window's composite of it.
+    /// The alpha the canvas itself holds at one place — its own buffer, not the window's composite of it.
     function alphaAt(ink, x, y) {
-        return ink.getContext("2d").getImageData(x, y, 1, 1).data[3]
+        return Buffer.alphaAt(ink, root.Window.window.devicePixelRatio, x, y)
     }
 
     TestCase {
@@ -109,17 +108,20 @@ Item {
         }
 
         /// A dimmed face is darker, not see-through: over its own lane it reads pixel for pixel as over nothing (read
-        /// down the lane's column, inside the outline).
+        /// down the pixels the lane covers whole, inside the outline).
         function test_a_dimmed_face_does_not_show_its_lane_through() {
             const over = cellWithSpy({ "geometry": root.ownLane })
             const bare = cellWithSpy({ "geometry": [] })
-            const r = Metrics.nodeIcon / 2
-            const top = root.nodeY - r + 3
-            const rows = 2 * r - 6
-            const a = over.ink.getContext("2d").getImageData(root.ownLaneX, top, 1, rows).data
-            const b = bare.ink.getContext("2d").getImageData(root.ownLaneX, top, 1, rows).data
-            for (let i = 0; i < a.length; i++)
-                compare(a[i], b[i], "channel " + (i % 4) + " at y " + (top + Math.floor(i / 4)))
+            const reach = Metrics.nodeIcon / 2 - 3
+            const box = { "left": root.nodeX - Metrics.laneStroke / 2, "right": root.nodeX + Metrics.laneStroke / 2,
+                          "top": root.nodeY - reach, "bottom": root.nodeY + reach }
+            const scale = root.Window.window.devicePixelRatio
+            const a = Buffer.pixelsIn(over.ink, scale, box)
+            const b = Buffer.pixelsIn(bare.ink, scale, box)
+            verify(a.data.length > 0, "the lane's pixels are on the canvas")
+            for (let i = 0; i < a.data.length; i++)
+                compare(a.data[i], b.data[i], "channel " + (i % 4) + " on the buffer's row "
+                        + (a.top + Math.floor(i / 4 / a.w)))
         }
     }
 }

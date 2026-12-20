@@ -10,9 +10,11 @@ import platitude.ui
 // line. A line written right to left ends at its left, under an English subject too, whose direction the field gives
 // every paragraph; one of both ways of writing ends where the field's lines do; and the spaces such a line breaks at
 // stand the field's answers off its letters.
+// Twice the parts' reach each way: at a scale a grabbed picture holds the window's top-left share alone
+// (rules-refs/app-ui.md「`grabImage(item)` は窓の絵を item の `x` / `y` で切るだけ」).
 Control {
     id: root
-    width: 900
+    width: 1600
     height: 400
     font.family: Theme.uiFamily
     font.pixelSize: Theme.fontMd
@@ -36,9 +38,11 @@ Control {
         color: "white"
         ground: "black"
     }
+    // On a whole pixel of the window at any quarter of a scale, as the capped one at 0: the two are compared column by
+    // column.
     CardText {
         id: whole
-        x: 450
+        x: 460
         width: capped.width
         color: "white"
         text: capped.text

@@ -8,10 +8,12 @@ import "chips.js" as Chips
 // (`RefChip.mateGoes`): to the place it names, never to the row the chip stands in, whose own
 // handler answers at the press (`RefListPopup`) — Qt's delivery order, so measured with a real pointer.
 // Also the gesture's two ways of being told about a click made elsewhere (`ReclickGesture.land` / `hush`).
+// Twice the parts' reach each way: at a scale a grabbed picture holds the window's top-left share alone
+// (rules-refs/app-ui.md「`grabImage(item)` は窓の絵を item の `x` / `y` で切るだけ」).
 Item {
     id: root
-    width: 460
-    height: 340
+    width: 920
+    height: 680
 
     property var followed: []
     /// How often the band the chip stands in heard a press of its own.

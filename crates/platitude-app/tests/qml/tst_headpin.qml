@@ -36,6 +36,16 @@ Item {
         return null
     }
 
+    /// The pixels the window draws to one of the scene's (`QT_SCALE_FACTOR`).
+    function density() {
+        return root.Window.window.devicePixelRatio
+    }
+    /// The list's place that leaves the cut at the bottom edge, before it lands, `share` of a device pixel past a whole
+    /// one at any quarter of a scale: with the list at 12 it is a whole number of fours down the window.
+    function listAt(share) {
+        return 12 + share / root.density()
+    }
+
     readonly property QtObject model: QtObject {
         id: model
         signal statsChanged()
@@ -64,7 +74,7 @@ Item {
         // fractional height is.
         Item {
             id: view
-            y: 13.5
+            y: 12.5
             width: root.width
             height: 301
             property real originY: 0
@@ -120,8 +130,16 @@ Item {
 
         function init() {
             pane.y = 0
-            view.y = 13.5
+            view.y = root.listAt(0.5)
             paints.target = null
+            paints.clear()
+        }
+
+        /// A paint of the going-out asked for and drawn: what it holds is the box as it stands, and no paint is owed.
+        function paintOf(ink) {
+            paints.target = ink
+            ink.requestPaint()
+            tryVerify(() => paints.count > 0, undefined, "a paint of the box as it stands")
             paints.clear()
         }
 
@@ -140,8 +158,7 @@ Item {
             pane.y = data.paneY
             compare(pin.rowAbove, data.above, "the edge the stand-in takes")
             verify(pin.visible, "the stand-in stands")
-            const ratio = pin.Window.window.devicePixelRatio
-            const cutInWindow = pin.mapToItem(null, 0, pin.nodeOutY).y * ratio
+            const cutInWindow = pin.mapToItem(null, 0, pin.nodeOutY).y * root.density()
             fuzzyCompare(cutInWindow, Math.round(cutInWindow), 1e-6, "the cut, in the window's device pixels")
             const cuts = root.clips()
             compare(cuts.length, 2, "the row's cell and the going-out, each cut")
@@ -161,12 +178,11 @@ Item {
             const ink = root.goingOut()
             const box = ink.parent
             verify(box.height % 1 !== 0, "a box off a whole pixel, " + box.height)
-            // What a paint draws is read here, not what asks for one: a paint of the box as it stands.
-            paints.target = ink
-            ink.requestPaint()
-            tryVerify(() => paints.count > 0, undefined, "a paint of the box as it stands")
-            const last = Math.ceil(box.height - ink.y) - 1
-            const d = ink.getContext("2d").getImageData(0, last, ink.width, 1).data
+            // What a paint draws is read here, not what asks for one.
+            paintOf(ink)
+            // The buffer is read by the window's pixels.
+            const last = Math.ceil((box.height - ink.y) * root.density()) - 1
+            const d = ink.getContext("2d").getImageData(0, last, Math.ceil(ink.width * root.density()), 1).data
             let most = 0
             for (let i = 3; i < d.length; i += 4)
                 most = Math.max(most, d[i])
@@ -179,11 +195,10 @@ Item {
             view.contentY = 0
             const ink = root.goingOut()
             const box = ink.parent
-            tryVerify(() => ink.inked, undefined, "the going-out's first paint")
-            paints.target = ink
+            paintOf(ink)
             const boxHeight = box.height
             const inkHeight = ink.height
-            view.y = 13.75
+            view.y = root.listAt(0.75)
             verify(box.height !== boxHeight, "the cut moved")
             compare(ink.height, inkHeight, "the canvas's height as it was")
             tryVerify(() => paints.count > 0, undefined, "a paint for the moved cut")

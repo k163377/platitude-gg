@@ -413,6 +413,11 @@ Item {
         function rowAt(index) {
             return pane.entryList.itemAtIndex(index)
         }
+        /// How far down its list a row stands, its landing on the window's pixels left out: at a scale the list's top
+        /// can stand on a share of one, and the rows are drawn up to half a pixel off it (`AppListView.contentMove`).
+        function rowTop(index) {
+            return rowAt(index).mapToItem(pane.entryList, Qt.point(0, 0)).y - pane.entryList.contentMove.y
+        }
         function restOnRow(index) {
             tryVerify(() => rowAt(index) !== null, undefined, "row " + index + " is built")
             const row = rowAt(index)
@@ -698,9 +703,8 @@ Item {
             tryVerify(() => pane.pinSeated, undefined, "the row went with the filter")
             pinAt("seat", "fresh reset")
             compare(pane.pickStandIn.y, 0)
-            tryVerify(() => rowAt(0) !== null
-                            && rowAt(0).mapToItem(pane.entryList, Qt.point(0, 0)).y === Theme.rowHeight,
-                      undefined, "the first row the filter left is under the seat")
+            tryVerify(() => rowAt(0) !== null && Math.abs(rowTop(0) - Theme.rowHeight) < 0.01, undefined,
+                      "the first row the filter left is under the seat")
 
             pane.filterText = "zzz"
             tryVerify(() => headings().every(head => head.count === 0), undefined, "the filter left nothing")
@@ -723,11 +727,10 @@ Item {
             pane.filterText = "main-"
             tryVerify(() => pane.entryList.count === 30, undefined, "the filter left the rest")
             pane.entryList.forceLayout()
-            compare(rowAt(0).mapToItem(pane.entryList, Qt.point(0, 0)).y, 0, "the first row stands at the list's head")
+            fuzzyCompare(rowTop(0), 0, 0.01, "the first row stands at the list's head")
             page.recoverPick = 4
             pinAt("seat", "fresh reset")
-            tryVerify(() => rowAt(0).mapToItem(pane.entryList, Qt.point(0, 0)).y === Theme.rowHeight, undefined,
-                      "the row is under the seat")
+            tryVerify(() => Math.abs(rowTop(0) - Theme.rowHeight) < 0.01, undefined, "the row is under the seat")
         }
 
         /// A fold that leaves the picked entry folded away seats its stand-in under its heading, where the hand opens
