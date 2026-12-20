@@ -193,12 +193,9 @@ impl Program {
         if let Some(range) = value {
             assigned.push(Assigned::Spelled(d, o, range));
         }
-        for d2 in 0..self.harness {
-            for o2 in 0..self.docs[d2].objects.len() {
+        if o == 0 {
+            for (d2, o2) in self.instances(d, p) {
                 let object = &self.docs[d2].objects[o2];
-                if o != 0 || object.ty != self.docs[d].name {
-                    continue;
-                }
                 if let Some((_, range)) = object.bindings.iter().find(|(b, _)| b == p).cloned() {
                     assigned.push(Assigned::Spelled(d2, o2, range));
                 }

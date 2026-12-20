@@ -180,7 +180,16 @@ Item {{
 /// The rules found over a program of the fixtures above, with `driver`'s
 /// common functions and `verbs` as the family.
 pub(super) fn found(driver_text: &str, verbs_text: &str) -> Vec<(String, usize, &'static str)> {
-    let harness = vec![
+    found_beside(driver_text, verbs_text, &[])
+}
+
+/// The same, with other files of the harness's beside them.
+fn found_beside(
+    driver_text: &str,
+    verbs_text: &str,
+    beside: &[(&str, &str)],
+) -> Vec<(String, usize, &'static str)> {
+    let mut harness = vec![
         (
             "src/auto/StageTimer.qml".to_string(),
             STAGE_TIMER.to_string(),
@@ -196,6 +205,9 @@ pub(super) fn found(driver_text: &str, verbs_text: &str) -> Vec<(String, usize, 
             verbs_text.to_string(),
         ),
     ];
+    for (name, text) in beside {
+        harness.push((format!("src/auto/{name}.qml"), (*text).to_string()));
+    }
     let product = vec![
         ("src/ui/Pane.qml".to_string(), PANE.to_string()),
         ("src/ui/Other.qml".to_string(), OTHER.to_string()),
@@ -287,6 +299,88 @@ fn an_input_outside_the_press_is_named_alike_in_every_form() {
         &verbs("", "            op.input(\"chosen\", () => pane.choose(2))"),
     );
     assert!(pressed.is_empty(), "{pressed:?}");
+}
+
+/// The names a family reads through the part it is built on are the names
+/// of the driver its instance is given: the family is judged as one that
+/// reads them itself, whatever it does with them.
+#[test]
+fn a_family_built_on_a_shared_part_is_judged_as_one_that_reads_the_names_itself() {
+    const PART: &str = "import QtQuick\nItem {\n    required property var driver\n    \
+                        readonly property var pane: driver.pane\n}\n";
+    // A second family, so that the part is the root of more than one file, each built by the driver.
+    const OTHER_VERBS: &str =
+        "import QtQuick\nAutoActPart {\n    readonly property var rows: driver.pane\n}\n";
+    let on_the_part = |verbs: &str| {
+        let built = verbs
+            .replacen("Item {", "AutoActPart {", 1)
+            .replace("    required property var driver\n", "")
+            .replace("    readonly property var pane: driver.pane\n", "");
+        assert!(!built.contains("required property"), "{built}");
+        built
+    };
+    for (common, beat, rule) in [
+        ("", "            pane.choose(2)", Some("input")),
+        (
+            "    function pick() {\n        driver.pane.choose(2)\n    }",
+            "            driver.pick()",
+            Some("input"),
+        ),
+        (
+            "    property int beats: 0",
+            "            driver.beats++",
+            Some("stage"),
+        ),
+        (
+            "    function rows() {\n        return driver.pane.rowOf(\"b\")\n    }",
+            "            Awaited.all(\"x\", { \"n\": driver.rows() > pane.things.countOf(\"a\") })",
+            None,
+        ),
+        (
+            "",
+            "            op.input(\"chosen\", () => pane.choose(2))",
+            None,
+        ),
+    ] {
+        let wanted: BTreeSet<&str> = rule.into_iter().collect();
+        let itself = verbs("", beat);
+        let own = found(&driver(common), &itself);
+        assert_eq!(rules(&own), wanted, "{beat}: {own:?}");
+        let through = found_beside(
+            &driver(&format!(
+                "{common}\n    AutoActBarVerbs {{ driver: driver }}"
+            )),
+            &on_the_part(&itself),
+            &[("AutoActPart", PART), ("AutoActBarVerbs", OTHER_VERBS)],
+        );
+        assert_eq!(rules(&through), wanted, "{beat}: {through:?}");
+    }
+}
+
+/// A property a family has from the part it is built on holds what the
+/// family's instance hands it: an array of the driver's is the driver's
+/// when the family pushes to it.
+#[test]
+fn a_value_handed_to_a_property_of_the_shared_part_keeps_whose_it_is() {
+    const PART: &str =
+        "import QtQuick\nItem {\n    required property var driver\n    property var kept\n}\n";
+    let handing = driver("    property var rows: []").replace(
+        "{ driver: driver }",
+        "{\n        driver: driver\n        kept: driver.rows\n    }",
+    );
+    let itself = verbs(
+        "    property var kept",
+        "            op.input(\"kept\", () => acts.kept.push(1))",
+    );
+    let through = itself
+        .replacen("Item {", "AutoActPart {", 1)
+        .replace("    required property var driver\n", "")
+        .replace("    property var kept\n", "");
+    let wanted: BTreeSet<&str> = ["stage"].into_iter().collect();
+    let own = found(&handing, &itself);
+    assert_eq!(rules(&own), wanted, "{own:?}");
+    let built = found_beside(&handing, &through, &[("AutoActPart", PART)]);
+    assert_eq!(rules(&built), wanted, "{built:?}");
 }
 
 /// A product call is judged by its receiver's type: a slot on `&self`

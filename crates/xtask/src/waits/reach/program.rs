@@ -464,19 +464,45 @@ impl Program {
         }
         // Bound by every instance of this file's type.
         let mut found: Option<(usize, usize)> = None;
-        for d2 in 0..self.harness {
+        for (d2, o2) in self.instances(d, name) {
+            let value = self.bound(d2, o2, name)?;
+            if found.is_some_and(|f| f != value) {
+                return None;
+            }
+            found = Some(value);
+        }
+        found
+    }
+
+    /// The objects that say what `name` of file `d`'s root is bound to: every
+    /// object of its type. Where that object is the root of a file, what
+    /// stands there is a type built on this one: it answers with its own
+    /// binding, and the objects of that type answer too — all of them where
+    /// the root leaves the name unbound, else those that bind it again.
+    pub(super) fn instances(&self, d: usize, name: &str) -> Vec<(usize, usize)> {
+        let binds = |d: usize, o: usize| {
+            let bindings = &self.docs[d].objects[o].bindings;
+            bindings.iter().any(|(b, _)| b == name)
+        };
+        let mut out = Vec::new();
+        for d2 in (0..self.harness).filter(|d2| *d2 != d) {
             for (o2, object) in self.docs[d2].objects.iter().enumerate() {
                 if object.ty != self.docs[d].name {
                     continue;
                 }
-                let value = self.bound(d2, o2, name)?;
-                if found.is_some_and(|f| f != value) {
-                    return None;
+                let root = o2 == 0;
+                let bound = binds(d2, o2);
+                if bound || !root {
+                    out.push((d2, o2));
                 }
-                found = Some(value);
+                if root {
+                    let mut built = self.instances(d2, name);
+                    built.retain(|(d3, o3)| !bound || binds(*d3, *o3));
+                    out.extend(built);
+                }
             }
         }
-        found
+        out
     }
 
     /// The object a value's tokens name, where they are one path.
