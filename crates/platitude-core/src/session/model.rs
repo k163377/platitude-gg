@@ -25,6 +25,27 @@ impl Default for LogOptions {
     }
 }
 
+impl LogOptions {
+    /// A window set to `limit`, the step following the size it opens with. A
+    /// whole history (`None`) leaves the step as it was: none is asked for.
+    pub(super) fn opened_at(self, limit: Option<u32>) -> Self {
+        Self {
+            limit,
+            step: limit.map_or(self.step, log_window_step),
+        }
+    }
+
+    /// The window one press of the tail wider, its step the same on every
+    /// press. `None` where it is the whole history already.
+    pub(super) fn grown(self) -> Option<Self> {
+        let limit = self.limit?.saturating_add(self.step);
+        Some(Self {
+            limit: Some(limit),
+            ..self
+        })
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum LabelKind {
     /// Detached-HEAD marker (synthetic `HEAD` chip).
@@ -552,4 +573,49 @@ pub struct CommitNode {
     /// ([`super::ShownDiscard`]). Its edges draw dashed. False everywhere
     /// else.
     pub provisional: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parts(options: LogOptions) -> (Option<u32>, u32) {
+        (options.limit, options.step)
+    }
+
+    /// One commit at the least: a step of nothing would leave the tail's
+    /// press answering with the same window.
+    #[test]
+    fn a_step_is_a_quarter_of_the_window_it_opens_with() {
+        let default = LogOptions::default();
+        assert_eq!(
+            parts(default),
+            (Some(DEFAULT_LOG_LIMIT), DEFAULT_LOG_LIMIT / 4)
+        );
+        for (opened, step) in [(0, 1), (3, 1), (4, 1), (400, 100), (u32::MAX, u32::MAX / 4)] {
+            assert_eq!(parts(default.opened_at(Some(opened))), (Some(opened), step));
+        }
+    }
+
+    /// A reader gets the same amount on the fifth press as on the first.
+    #[test]
+    fn a_press_widens_the_window_by_the_step_it_opened_with() {
+        let opened = LogOptions::default().opened_at(Some(400));
+        let once = opened.grown().expect("a cut window grows");
+        let twice = once.grown().expect("and grows again");
+        assert_eq!(parts(once), (Some(500), 100));
+        assert_eq!(parts(twice), (Some(600), 100));
+        let widest = opened.opened_at(Some(u32::MAX));
+        assert_eq!(
+            widest.grown().map(|options| options.limit),
+            Some(Some(u32::MAX))
+        );
+    }
+
+    /// No such press is offered, but one can still arrive from a graph that
+    /// finished loading mid-reach.
+    #[test]
+    fn a_whole_history_has_no_wider_window() {
+        assert!(LogOptions::default().opened_at(None).grown().is_none());
+    }
 }

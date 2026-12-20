@@ -334,8 +334,8 @@ async fn growing_the_window_walks_further_without_starting_over() {
     let full = sink.opened_graph(&session, 6).await;
     assert!(!full.truncated, "6 commits fit in the default window");
 
-    // A window of four, whose step is therefore one commit.
     session.set_log_limit(Some(4));
+    assert_eq!(session.log_window_step(), 1, "a quarter of the window");
     let cut = sink.pass_after("the limited window", full.generation).await;
     assert_eq!(cut.walked, 4);
     assert!(cut.truncated, "two commits are past the cut");
@@ -343,59 +343,13 @@ async fn growing_the_window_walks_further_without_starting_over() {
     let streams = sink.count(|e| matches!(e, SessionEvent::LogStarted { .. }));
     session.grow_log_window();
     let grown = sink.pass_after("the grown window", cut.generation).await;
-    assert_eq!(grown.walked, 5, "the step is a quarter of the window");
+    assert_eq!(grown.walked, 5, "one step further");
     assert_eq!(grown.total, 5);
     assert!(grown.truncated, "one commit is still past the cut");
     assert_eq!(
         sink.count(|e| matches!(e, SessionEvent::LogStarted { .. })),
         streams,
         "the wider walk was spliced in, not streamed over a cleared graph"
-    );
-
-    session.close_and_wait().await;
-}
-
-/// The step is measured from the window the graph *opened* with: a
-/// reader who has pressed four times gets the same amount on the
-/// fifth press as on the first.
-#[tokio::test(flavor = "multi_thread")]
-async fn the_step_stays_a_quarter_of_the_window_the_graph_opened_with() {
-    let mut repo = TestRepo::init();
-    repo.commit_file("f.txt", "1\n", "one");
-
-    let (sink, session) = open_unawaited(&repo);
-    sink.opened_graph(&session, 1).await;
-
-    assert_eq!(
-        session.log_window_step(),
-        platitude_core::session::DEFAULT_LOG_LIMIT / 4,
-        "the default window's own quarter"
-    );
-
-    // The door the initial-count setting comes through
-    // (`settings::Defaults::initial_commits`). 400 is under the settings
-    // screen's floor, which is applied on the way in: the step follows
-    // whatever arrives.
-    session.set_log_limit(Some(400));
-    assert_eq!(session.log_window_step(), 100);
-
-    session.grow_log_window();
-    assert_eq!(session.log_options().limit, Some(500), "one step wider");
-    assert_eq!(session.log_window_step(), 100, "and the step did not grow");
-
-    session.grow_log_window();
-    assert_eq!(session.log_options().limit, Some(600));
-    assert_eq!(session.log_window_step(), 100);
-
-    // A whole-history window has no next step. The press is not offered,
-    // but can still arrive from a graph that finished loading mid-reach, so
-    // it leaves the window where it is.
-    session.set_log_limit(None);
-    session.grow_log_window();
-    assert_eq!(
-        session.log_options().limit,
-        None,
-        "there is nothing past the end of the history to load"
     );
 
     session.close_and_wait().await;

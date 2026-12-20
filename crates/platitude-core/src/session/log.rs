@@ -26,8 +26,8 @@ impl RepoSession {
     }
 
     /// Changes the graph window size (`None` = full history) and restarts.
-    /// Also resets the tail's step (`log_window_step`), which growing the
-    /// window leaves alone — the one place the step is decided. A direct
+    /// Also sets the tail's step ([`LogOptions::opened_at`]), which growing
+    /// the window leaves alone — the one place the step is decided. A direct
     /// pass: the graph empties and the view goes back to the top, which is
     /// why the tail's press takes `grow_log_window` instead. Called while
     /// the tab is still opening it runs no pass (no workdir yet, so
@@ -38,10 +38,7 @@ impl RepoSession {
             if options.limit == limit {
                 return;
             }
-            options.limit = limit;
-            if let Some(initial) = limit {
-                options.step = log_window_step(initial);
-            }
+            *options = options.opened_at(limit);
         }
         self.restart_log();
     }
@@ -61,11 +58,10 @@ impl RepoSession {
         };
         let (options, was) = {
             let mut options = self.lock_log_options();
-            let Some(limit) = options.limit else {
+            let Some(wider) = options.grown() else {
                 return;
             };
-            options.limit = Some(limit.saturating_add(options.step));
-            (*options, limit)
+            (wider, std::mem::replace(&mut *options, wider).limit)
         };
         let grown = options.limit;
 
@@ -93,7 +89,7 @@ impl RepoSession {
                 if options.limit != grown {
                     return;
                 }
-                options.limit = Some(was);
+                options.limit = was;
                 drop(options);
                 s.restart_log();
             }
