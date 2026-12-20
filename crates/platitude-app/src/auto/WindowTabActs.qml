@@ -21,12 +21,6 @@ Item {
     required property Item mainUi
     required property Item gate
 
-    /// Whether `page` is reading the worktree at `path`, asked of the session's own answer (`RepoTab.repoPath`).
-    /// Folded as the product folds a path (`GitFacts.samePath`): `git worktree list` and `rev-parse --show-toplevel`
-    /// can spell one folder in different letter case and separators on Windows.
-    function standsIn(page, path) {
-        return GitFacts.samePath(path, page.pageTab.repoPath)
-    }
     /// The branch the worktree at `path` has out, as `page`'s WORKTREES section lists it; empty for none.
     function branchOf(page, path) {
         const facts = page.pageSidebar.worktreesModel.worktreeFacts("" + path)
@@ -319,7 +313,7 @@ Item {
                     return { "tabs": pageRepeater.count === op.witnessed("beforeCount"),
                              "open": front !== null && front.pageTab.state === "open",
                              "page": front !== null && PageSettled.settled(front),
-                             "stood": front !== null && acts.standsIn(front, wanted),
+                             "stood": front !== null && WorktreeStand.standsIn(front, wanted),
                              "rows": front !== null
                                      && front.pageGraph.rowOfKey(GitFacts.worktreeKey(wanted)) < 0 }
                 },
@@ -327,7 +321,7 @@ Item {
                     const front = window.curPage
                     return "carried_open tabs=" + pageRepeater.count
                            + " grew=" + (pageRepeater.count !== op.witnessed("beforeCount"))
-                           + " stood=" + acts.standsIn(front, op.witnessed("wanted"))
+                           + " stood=" + WorktreeStand.standsIn(front, op.witnessed("wanted"))
                            + " drew=" + acts.standDrew(op, front)
                            + " kept=" + acts.standKept(op, front)
                            + " wanted=" + op.witnessed("wanted")
@@ -372,14 +366,13 @@ Item {
                 if (trees.shown() <= row)
                     return
                 const full = trees.fullAt(row)
-                if (full === "" || acts.standsIn(page, full))
+                if (full === "" || WorktreeStand.standsIn(page, full))
                     return
-                // The pane's own door — the one the row's double-click calls (`SidebarRowGestures.activateRow`).
                 op.input("asked", () => {
                     op.witness("wanted", full)
                     op.witness("beforeCount", pageRepeater.count)
                     op.witness("stand", acts.standOf(page))
-                    page.pageSidebar.activateRow("worktree", trees.nameAt(row), full, trees.headOfWorktree(full))
+                    return WorktreeStand.standIn(page, full)
                 })
                 return
             }
@@ -390,14 +383,14 @@ Item {
                     return { "tabs": pageRepeater.count === op.witnessed("beforeCount"),
                              "open": front !== null && front.pageTab.state === "open",
                              "page": front !== null && PageSettled.settled(front),
-                             "stood": front !== null && acts.standsIn(front, op.witnessed("wanted")),
+                             "stood": front !== null && WorktreeStand.standsIn(front, op.witnessed("wanted")),
                              "branched": front !== null && acts.branchOf(front, op.witnessed("wanted")) !== "" }
                 },
                 "report": () => {
                     const front = window.curPage
                     return "worktree_stand tabs=" + pageRepeater.count
                            + " grew=" + (pageRepeater.count !== op.witnessed("beforeCount"))
-                           + " stood=" + acts.standsIn(front, op.witnessed("wanted"))
+                           + " stood=" + WorktreeStand.standsIn(front, op.witnessed("wanted"))
                            + " drew=" + acts.standDrew(op, front)
                            + " kept=" + acts.standKept(op, front)
                            + " log=" + acts.standLogKept(op, front)
@@ -444,7 +437,7 @@ Item {
             if (page === null || page.pageTab.state !== "open")
                 return
             const refused = op.reported !== "" && !op.opens
-            if (refused && acts.standsIn(page, op.witnessed("from"))) {
+            if (refused && WorktreeStand.standsIn(page, op.witnessed("from"))) {
                 op.complete({
                     "name": "worktree_refused_ready",
                     "when": () => {
@@ -464,7 +457,7 @@ Item {
                 "name": "worktree_made_landed",
                 "when": () => {
                     const page = window.curPage
-                    return { "stood": page !== null && !acts.standsIn(page, op.witnessed("from")),
+                    return { "stood": page !== null && !WorktreeStand.standsIn(page, op.witnessed("from")),
                              "page": page !== null && PageSettled.settled(page),
                              "branch": page !== null && page.pageWorktree.branch !== "",
                              "notice": op.reported === "" || (page !== null && page.noticeCard.settled) }
@@ -476,7 +469,7 @@ Item {
                     const said = op.reported === "" ? ""
                         : " said=" + page.noticeCard.label + " place=" + page.noticeCard.detailPlace
                           + " says=" + page.noticeCard.detail
-                    return "worktree_made stood=" + !acts.standsIn(page, op.witnessed("from"))
+                    return "worktree_made stood=" + !WorktreeStand.standsIn(page, op.witnessed("from"))
                            + " worktree=" + GitFacts.pathLeaf(where)
                            + " branch=" + page.pageWorktree.branch
                            + " tabs=" + pageRepeater.count
@@ -508,23 +501,6 @@ Item {
         running: Harness.autoAct === "worktree-draft"
         /// Words no repository can produce.
         readonly property string typed: "chore: words written in one worktree"
-        /// Whether the tab has answered for where it now stands (`RepoTab.standing`).
-        function settled(page, worktree) {
-            return page !== null && page.pageTab.state === "open" && !page.pageTab.standing
-                   && page.pageWorktree.loaded && acts.standsIn(page, worktree)
-        }
-        /// The WORKTREES row naming `worktree`, activated the way a double-click does. Answers whether it was there.
-        function standIn(page, worktree) {
-            const trees = page.pageSidebar.worktreesModel
-            for (let row = 0; row < trees.shown(); row++) {
-                const full = trees.fullAt(row)
-                if (GitFacts.samePath(full, worktree)) {
-                    page.pageSidebar.activateRow("worktree", trees.nameAt(row), full, trees.headOfWorktree(full))
-                    return true
-                }
-            }
-            return false
-        }
         onTriggered: {
             const op = worktreeDraftTimer
             const page = window.curPage
@@ -538,7 +514,7 @@ Item {
                 if (trees.shown() < 2)
                     return
                 const full = trees.fullAt(1)
-                if (full === "" || acts.standsIn(page, full))
+                if (full === "" || WorktreeStand.standsIn(page, full))
                     return
                 // The row's answer is the press's: a row not listed yet stands nothing, and is asked again. The
                 // worktree the words were written in, and the one stood in between, kept once it went in.
@@ -546,7 +522,7 @@ Item {
                     const home = page.pageTab.repoPath
                     page.pageWip.setMessage(op.typed, "")
                     const stand = acts.standOf(page)
-                    if (!op.standIn(page, full))
+                    if (!WorktreeStand.standIn(page, full))
                         return false
                     op.witness("home", home)
                     op.witness("away", full)
@@ -556,13 +532,13 @@ Item {
             }
             if (op.at("left")) {
                 if (!Awaited.all("worktree_draft_away", {
-                    "stood": op.settled(page, op.witnessed("away")),
+                    "stood": WorktreeStand.arrived(page, op.witnessed("away")),
                     "page": page !== null && PageSettled.settled(page) }))
                     return
                 // The box in the worktree arrived at — read before the way back.
                 op.input("returned", () => {
                     const awayEmpty = page.pageWip.subjectText === "" && page.pageWip.bodyText === ""
-                    if (!op.standIn(page, op.witnessed("home")))
+                    if (!WorktreeStand.standIn(page, op.witnessed("home")))
                         return false
                     op.witness("awayEmpty", awayEmpty)
                 })
@@ -572,7 +548,7 @@ Item {
                 "name": "worktree_draft_home",
                 "when": () => {
                     const page = window.curPage
-                    return { "stood": op.settled(page, op.witnessed("home")),
+                    return { "stood": WorktreeStand.arrived(page, op.witnessed("home")),
                              "page": page !== null && PageSettled.settled(page) }
                 },
                 "report": () => {
@@ -610,14 +586,7 @@ Item {
                     "loaded": page !== null && page.pageWorktree.loaded,
                     "walked": page !== null && page.pageGraph.finishCount > 0 }))
                     return
-                const trees = page.pageSidebar.worktreesModel
-                if (trees.shown() < 2)
-                    return
-                let away = ""
-                for (let row = 0; row < trees.shown() && away === ""; row++) {
-                    if (!acts.standsIn(page, trees.fullAt(row)))
-                        away = trees.fullAt(row)
-                }
+                const away = WorktreeStand.elsewhere(page)
                 if (away === "")
                     return
                 op.input("pushed", () => {
@@ -632,11 +601,11 @@ Item {
             if (op.at("pushed")) {
                 if (!Awaited.all("push_left_out", { "pushing": page.pageTab.pushing }))
                     return
-                op.input("left", () => worktreeDraftTimer.standIn(page, op.witnessed("away")))
+                op.input("left", () => WorktreeStand.standIn(page, op.witnessed("away")))
                 return
             }
             if (op.at("left")) {
-                if (!Awaited.all("push_left_away", { "stood": worktreeDraftTimer.settled(page, op.witnessed("away")),
+                if (!Awaited.all("push_left_away", { "stood": WorktreeStand.arrived(page, op.witnessed("away")),
                                                      "shut": page !== null && !page.noticeCard.open }))
                     return
                 op.input("refused", () => {
@@ -648,13 +617,13 @@ Item {
                 "name": "push_left_refused",
                 "when": () => {
                     const page = window.curPage
-                    return { "stood": worktreeDraftTimer.settled(page, op.witnessed("away")),
+                    return { "stood": WorktreeStand.arrived(page, op.witnessed("away")),
                              "told": page !== null && page.noticeCard.open,
                              "page": page !== null && PageSettled.settled(page) }
                 },
                 "report": () => {
                     const page = window.curPage
-                    return "push_left stood=" + worktreeDraftTimer.settled(page, op.witnessed("away"))
+                    return "push_left stood=" + WorktreeStand.arrived(page, op.witnessed("away"))
                            + " notice=" + page.noticeCard.open
                            + " said=" + page.noticeCard.label
                            + " says=" + page.noticeCard.detail
@@ -699,8 +668,8 @@ Item {
                         if (trees.nameAt(row) !== op.folder)
                             continue
                         from = trees.fullAt(row)
-                        if (!acts.standsIn(page, from))
-                            worktreeDraftTimer.standIn(page, from)
+                        if (!WorktreeStand.standsIn(page, from))
+                            WorktreeStand.standIn(page, from)
                         found = true
                     }
                     if (found)
@@ -712,7 +681,7 @@ Item {
             if (op.at("stood_in")) {
                 const from = op.witnessed("from")
                 if (!Awaited.all("worktree_follow_stood", {
-                    "stood": worktreeDraftTimer.settled(page, from),
+                    "stood": WorktreeStand.arrived(page, from),
                     "page": PageSettled.settled(page) }))
                     return
                 const place = trees.renamedWorktreeFor(from, op.renamed)
@@ -735,12 +704,12 @@ Item {
                 "name": "worktree_follow_landed",
                 "when": () => {
                     const page = window.curPage
-                    return { "stood": worktreeDraftTimer.settled(page, op.witnessed("to")),
+                    return { "stood": WorktreeStand.arrived(page, op.witnessed("to")),
                              "page": page !== null && PageSettled.settled(page) }
                 },
                 "report": () => {
                     const page = window.curPage
-                    return "worktree_follow stood=" + acts.standsIn(page, op.witnessed("to"))
+                    return "worktree_follow stood=" + WorktreeStand.standsIn(page, op.witnessed("to"))
                            + " tabs=" + pageRepeater.count
                            + " grew=" + (pageRepeater.count !== op.witnessed("beforeCount"))
                            + " kept=" + acts.standKept(op, page)
@@ -775,11 +744,11 @@ Item {
                 if (trees.shown() <= row)
                     return
                 const full = trees.fullAt(row)
-                if (full === "" || acts.standsIn(page, full))
+                if (full === "" || WorktreeStand.standsIn(page, full))
                     return
                 op.input("stood_in", () => {
                     op.witness("wanted", full)
-                    page.pageSidebar.activateRow("worktree", trees.nameAt(row), full, trees.headOfWorktree(full))
+                    return WorktreeStand.standIn(page, full)
                 })
                 return
             }
@@ -787,7 +756,7 @@ Item {
                 // The tab item as well as the page: it arrives with the next layout, and a hand on nothing waits
                 // forever.
                 if (!Awaited.all("worktree_tip_stood", {
-                    "stood": page !== null && acts.standsIn(page, op.witnessed("wanted")),
+                    "stood": page !== null && WorktreeStand.standsIn(page, op.witnessed("wanted")),
                     "tabs": tabProbe.tabItemCount() > 0,
                     "page": page !== null && PageSettled.settled(page) }))
                     return
@@ -845,7 +814,7 @@ Item {
             return "worktree_kept tabs=" + pageRepeater.count
                    + " kept=" + (trees[seat] !== undefined && trees[seat] !== "")
                    + " front=" + (tabsModel.currentIndex === seat)
-                   + " stood=" + acts.standsIn(page, worktreeKeptTimer.witnessed("wanted"))
+                   + " stood=" + WorktreeStand.standsIn(page, worktreeKeptTimer.witnessed("wanted"))
                    // `kept=` is off the model, which names the worktree even after the strip gave the run up for
                    // room; 0 here is that (`TabShare`'s order, step 2).
                    + " wide=" + tabProbe.tabTreeWidths()
@@ -860,7 +829,7 @@ Item {
                 return { "away": tabsModel.currentIndex !== seat,
                          "page": page !== null && PageSettled.settled(page) }
             return { "front": tabsModel.currentIndex === seat,
-                     "stood": page !== null && acts.standsIn(page, worktreeKeptTimer.witnessed("wanted")),
+                     "stood": page !== null && WorktreeStand.standsIn(page, worktreeKeptTimer.witnessed("wanted")),
                      "page": page !== null && PageSettled.settled(page) }
         }
         onTriggered: {
@@ -878,17 +847,17 @@ Item {
                 if (trees.shown() <= row)
                     return
                 const full = trees.fullAt(row)
-                if (full === "" || acts.standsIn(page, full))
+                if (full === "" || WorktreeStand.standsIn(page, full))
                     return
                 op.input("stood_in", () => {
                     op.witness("wanted", full)
                     op.witness("seat", tabsModel.currentIndex)
-                    page.pageSidebar.activateRow("worktree", trees.nameAt(row), full, trees.headOfWorktree(full))
+                    return WorktreeStand.standIn(page, full)
                 })
                 return
             }
             if (op.at("stood_in")) {
-                if (!Awaited.all("worktree_kept_stood", { "stood": acts.standsIn(page, op.witnessed("wanted")),
+                if (!Awaited.all("worktree_kept_stood", { "stood": WorktreeStand.standsIn(page, op.witnessed("wanted")),
                                                           "page": PageSettled.settled(page) }))
                     return
                 op.input("left", () => tabsModel.setCurrentIndex(op.witnessed("seat") === 0 ? 1 : 0))
@@ -975,14 +944,31 @@ Item {
     // its tab), so nothing but the words and the id may be held across one. The picture reads best over a dirty tree
     // (`--preset basic --preset rebase-conflict`): the tab comes back onto the worktree's row, and the reread brings
     // the `REBASING` band back with it.
+    //
+    // `diff` (`--preset stashes --preset basic`: the tab in front is the last preset's, and holds the file read) leaves
+    // the list folded by a diff open over the first tab rather than by a hand (`left=`, the fold as the tab was left):
+    // that fold is the page's own and goes with it (`RepoPage.keptCollapsed`).
     WindowStage {
         id: tabCarryTimer
         name: "tab_carry"
         /// Mark the first tab and leave it, then read the second and come back, then read the first again.
-        order: ["away", "back"]
+        order: tabCarryTimer.byDiff ? ["diffed", "away", "back"] : ["away", "back"]
         running: Harness.autoAct === "tab-carry"
+        readonly property bool byDiff: Harness.autoActArg === "diff"
         /// Words no repository can produce.
         readonly property string typed: "chore: words that outlived a tab switch"
+        /// A layout nobody starts in, so "it followed" cannot be read off a page that was already like this. The tab
+        /// the mark was left on is kept.
+        function leave() {
+            const page = window.curPage
+            if (!tabCarryTimer.byDiff)
+                page.foldByHand(true)
+            page.commandsOpen = true
+            page.pageWip.setMessage(tabCarryTimer.typed, "")
+            tabCarryTimer.witness("left", page.sidebarCollapsed)
+            tabCarryTimer.witness("firstTab", page.tab_id)
+            tabsModel.setCurrentIndex(tabsModel.currentIndex === 0 ? 1 : 0)
+        }
         function whole(page) {
             return page !== null && page.pageTab.state === "open"
                    && page.pageWorktree.loaded && page.pageGraph.finishCount > 0
@@ -997,15 +983,19 @@ Item {
                 // Two tabs — read at the first landing alone, as the verb then moves the strip.
                 if (!Awaited.all("tab_carry_tabs", { "tabs": pageRepeater.count >= 2 }))
                     return
-                // A layout nobody starts in, so "it followed" cannot be read off a page that was already like this.
-                // The tab the mark was left on is kept.
-                op.input("away", () => {
-                    page.foldByHand(true)
-                    page.commandsOpen = true
-                    page.pageWip.setMessage(op.typed, "")
-                    op.witness("firstTab", page.tab_id)
-                    tabsModel.setCurrentIndex(tabsModel.currentIndex === 0 ? 1 : 0)
-                })
+                if (op.byDiff)
+                    op.input("diffed", () => window.curPage.openDiff("unstaged", "docs/guide.md", ""))
+                else
+                    op.input("away", () => op.leave())
+                return
+            }
+            // The diff's rows landed too (`DiffPane.diffSettled`): the tab is left from a file being read.
+            if (op.at("diffed")) {
+                if (!Awaited.all("tab_carry_diffed", { "diff": page.diffShown,
+                                                       "rows": page.pageDiff.diffSettled()
+                                                               && page.pageDiff.view.count > 0 }))
+                    return
+                op.input("away", () => op.leave())
                 return
             }
             if (op.at("away")) {
@@ -1029,6 +1019,7 @@ Item {
                 "report": () => {
                     const page = window.curPage
                     return "tab_carry tabs=" + pageRepeater.count
+                           + " left=" + op.witnessed("left")
                            + " sessions=" + Harness.openSessionCount()
                            + " folded=" + op.witnessed("folded")
                            + " log=" + op.witnessed("log")

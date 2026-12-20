@@ -337,10 +337,15 @@ pub(super) const TABLE: &[Verb] = &[
     // release itself — the tab left behind holds no repository. `folded=` /
     // `log=` are the layout left on the last tab, found on the next;
     // `empty=` / `back=` / `wip=` are `worktree-draft`'s, with the page thrown
-    // away and read again in between.
+    // away and read again in between. Left under a diff's own fold (`left=`),
+    // the list stands open on the next tab: only a reader's fold is carried
+    // (`RepoPage.keptCollapsed`).
     Verb {
         name: "tab-carry",
-        when: &[],
+        when: &[(
+            Arg::Is("diff"),
+            "left=true sessions=1 folded=false log=true empty=true back=true wip=true",
+        )],
         plain: "sessions=1 folded=true log=true empty=true back=true wip=true",
     },
     // The `✕` stands on the one tab under the hand and on no other, the

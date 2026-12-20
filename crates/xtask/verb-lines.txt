@@ -1058,6 +1058,7 @@ switch-stopped feature/clash:1 --preset cherry-pick-conflict	CappedLines ChangeI
 switch-stopped main --preset rebase-conflict	CappedLines ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpExitCard OpExitRow OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 switch-stopped-go feature/clash:1 --preset cherry-pick-conflict	CappedLines ChangeIcon FileRowDelegate GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 tab-carry --preset basic --preset stashes	CommandsPane CommandsTextSelect GraphRowChips GraphRowDelegate OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
+tab-carry diff --preset stashes --preset basic	ChangeIcon CommandsPane CommandsTextSelect GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody NavStateMark OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 tab-drag 3:1	ChangeIcon GraphRowChips GraphRowDelegate NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate WipTallyRow
 tab-edge 0	NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate
 tab-hold 0	NameCell NavItemDelegate NavRowBody OpsPicker RefRowMenu RemoteRowMenu TabItemDelegate

@@ -67,8 +67,9 @@ FocusScope {
     readonly property string selectedOid: page.readKey !== undefined && page.readKey.kind === "commit"
                                           ? page.readKey.oid : ""
 
-    /// The reader's fold (and the diff's and the plan's, given back below; the reader's own unfolded by the discard
-    /// log, `recoverOwesFold`). Remembered as `keptCollapsed`; what stands on screen is `listFolded`.
+    /// The reader's fold, or the diff's or the plan's, given back below; the reader's own unfolded by the discard
+    /// log is owed (`recoverOwesFold`). The reader's is what is remembered (`keptCollapsed`); what stands on screen is
+    /// `listFolded`.
     property bool sidebarCollapsed: false
     /// The list on its rail: folded by the reader, or for the room — open by the reader in a window with no room for
     /// it (`PageLayout.listCrowded`), unless the reader asked it open there (`listHeldOpen`).
@@ -3174,9 +3175,10 @@ FocusScope {
     /// seat there is the reader bringing the list back, held open until the window has room (`listHeldOpen`,
     /// デザイン規約 §窓の床).
     property bool recoverOwesFold: false
-    /// The fold as it stands, with the reader's the log owes given back: what the layout remembers and hands the next
-    /// tab (`PageLayout.reportLayout`) — the log goes with the page.
-    readonly property bool keptCollapsed: page.sidebarCollapsed || page.recoverOwesFold
+    /// The reader's own fold, standing or owed back by the log: what the layout remembers and hands the next tab
+    /// (`PageLayout.reportLayout`). A diff's or a plan's is this page's alone and goes with it, as the log does
+    /// (デザイン規約 §窓の床). Headless: `tab-carry diff`.
+    readonly property bool keptCollapsed: page.foldedByHand || page.recoverOwesFold
     /// The moment the log last opened, which its folds are read against (`RecoverEntries.bucketOf`): an entry stays in
     /// its fold until the log is closed and opened again.
     property real recoverSince: page.recoverNow
