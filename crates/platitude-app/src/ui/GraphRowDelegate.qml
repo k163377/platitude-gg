@@ -760,8 +760,7 @@ Item {
         // chips' own parts and from the pane's handler.
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         // **The row keeps the drag it is handed** (`tst_pressorder`): otherwise the list grabs at the drag distance and
-        // cancels the press, so a click with a tremor chooses nothing and slides the history. A desktop list is read,
-        // not flicked: the wheel and the bar move it (デザイン規約 §QML 実装ルール).
+        // cancels the press, so a click with a tremor chooses nothing and slides the history.
         preventStealing: true
         // **The left button is answered here**, at the press. The right one waits for its release, which is where
         // every platform opens a context menu.

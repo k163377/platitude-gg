@@ -166,6 +166,8 @@ Item {
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton
         cursorShape: tail.canLoadMore ? Qt.PointingHandCursor : Qt.ArrowCursor
+        // A shaken click loads, as it picks a row above (rules-refs/app-ui.md「行は渡されたドラッグを手放さない」).
+        preventStealing: true
         onClicked: tail.loadMore()
     }
 }

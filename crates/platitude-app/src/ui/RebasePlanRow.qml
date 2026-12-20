@@ -139,6 +139,8 @@ Item {
             }
             MouseArea {
                 anchors.fill: parent
+                // As the row's own area: a shaken press here opens the menu and moves no list.
+                preventStealing: true
                 onClicked: planRow.list.verbMenuRequested(planRow.index)
             }
         }

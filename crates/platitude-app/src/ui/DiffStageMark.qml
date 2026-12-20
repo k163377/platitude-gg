@@ -57,6 +57,8 @@ Rectangle {
         id: markHover
         anchors.fill: parent
         hoverEnabled: true
+        // In a row of the diff's list (rules-refs/app-ui.md「行は渡されたドラッグを手放さない」).
+        preventStealing: true
         onClicked: mark.press()
     }
 }

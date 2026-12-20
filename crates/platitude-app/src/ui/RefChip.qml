@@ -522,6 +522,8 @@ Rectangle {
         sourceComponent: MouseArea {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
+            // The card it stands in may scroll (rules-refs/app-ui.md「行は渡されたドラッグを手放さない」).
+            preventStealing: true
             Accessible.role: Accessible.Button
             Accessible.name: mateText.text
             Accessible.onPressAction: chip.followMate()
