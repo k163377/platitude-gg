@@ -41,9 +41,12 @@ const WHOLE: Duration = Duration::from_secs(1800);
 /// What Qt says of a layout that does not come to rest — the loops
 /// `cargo xtask qmltest` and `verify-ui` fail a run on, whatever its cases
 /// came to (`xtask`'s `verify::loops`).
-const LOOPS: [&str; 2] = [
+const LOOPS: [&str; 5] = [
     "Binding loop detected",
     "possible QQuickItem::polish() loop",
+    "Possible anchor loop detected",
+    "Detected recursive rearrange",
+    "Safe area binding loop detected",
 ];
 /// The case a scene says where a step of its own threw, as it quits.
 const THREW: &str = "error";
