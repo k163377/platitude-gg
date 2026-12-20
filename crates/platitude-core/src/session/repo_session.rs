@@ -29,9 +29,9 @@ pub struct RepoSession {
     /// The queue's handle: everything run through it is something the
     /// user asked for, and is always recorded.
     pub(super) exec_user: GitExecutor,
-    /// The fetches nobody asked for (the interval's and the opening's).
-    /// Off the log unless git says no, so the panel a failure raises
-    /// holds the command that raised it
+    /// The fetches nobody asked for (the interval's, the opening's and the
+    /// one behind a refused push). Off the log unless git says no, so the
+    /// panel a failure raises holds the command that raised it
     /// (デザイン規約 §git が言ったことを読む場所).
     pub(super) exec_unasked_fetch: GitExecutor,
     pub(super) commands: Arc<CommandFeed>,

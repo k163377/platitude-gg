@@ -13,15 +13,16 @@
 //! footprint the session accepted it with (`TabMsg::WriteFootprint`); one
 //! whose footprint never came is everything, as is the tab standing down
 //! (`RepoTab::held_footprint`) — the safe side.
-//! The interval's and the opening's fetch reach the ring alone
-//! (`TabMsg::AutoFetch`) and are never out here: out, they would hold the
-//! push, the fetch and every row reading a remote branch on each interval,
-//! for as long as the network takes. What such a press acts on is weighed
-//! again as it runs — a remote branch's delete is leased to the commit the
-//! row showed (`RemoteWrite::DeleteRemoteBranch`), and a plain push the
-//! fetch has put behind is git's to turn down. An overwrite leased to git's
-//! own tracking ref (`PushForce::WithTrackingLease`) is not: the fetch
-//! moves what it leases to.
+//! A fetch nobody asked for — the interval's, the opening's, the one
+//! behind a refused push — reaches the ring alone (`TabMsg::AutoFetch`)
+//! and is never out here: out, it would hold the push and every row
+//! reading a remote branch on each interval, for as long as the network
+//! takes. What such a press acts on is weighed again as it runs — a remote
+//! branch's delete is leased to the commit the row showed
+//! (`RemoteWrite::DeleteRemoteBranch`), and a plain push the fetch has put
+//! behind is git's to turn down. An overwrite leased to git's own tracking
+//! ref (`PushForce::WithTrackingLease`) is not: the fetch moves what it
+//! leases to.
 //!
 //! A write is out from its ask to its settle, in the order it was asked
 //! in: a menu holds back every write out ([`Outs::all`]) — those out as it
