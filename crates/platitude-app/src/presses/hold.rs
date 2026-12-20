@@ -75,6 +75,20 @@ fn through(case: &str) -> String {
     through_at(case, case)
 }
 
+/// A plain control answered `times` presses, as it says one — a button its
+/// own click, the others the answer their owner runs —, and `count` presses
+/// stand since.
+fn answered_plain(case: &str, times: usize, count: u32) -> String {
+    let (acted, clicked) = if case.starts_with("button-") {
+        (String::new(), times)
+    } else {
+        (vec![case; times].join(","), 0)
+    };
+    format!(
+        "finished[] landed[0] acted[{acted}] told[0] clicked[{clicked}] count[{count}] down[false]"
+    )
+}
+
 /// Nothing answered: `count` presses stand in a gesture still under way.
 fn standing(count: u32) -> String {
     format!("finished[] landed[0] acted[] told[0] clicked[0] count[{count}] down[false]")
@@ -265,7 +279,8 @@ fn a_held_key_presses_once() {
 
 /// A plain control answers a held key as before: a button as Qt Quick's own
 /// buttons do — a click at each release, a repeat's included —, an exit
-/// row once, at the key's first press. Another key presses nothing.
+/// row once, at the key's first press, a question's pill once, as the key
+/// comes back up. Another key presses nothing.
 #[test]
 fn a_held_key_on_a_plain_control_or_another_key_is_left_as_it_was() {
     let plain = |clicked| {
@@ -273,10 +288,13 @@ fn a_held_key_on_a_plain_control_or_another_key_is_left_as_it_was() {
     };
     assert_eq!(unseen("button-plain-space-held"), plain(1));
     assert_eq!(unseen("button-plain-space-held-up"), plain(3));
-    assert_eq!(
-        unseen("exit-plain-space-held"),
-        "finished[] landed[0] acted[exit-plain-space-held] told[0] clicked[0] count[0] down[false]"
-    );
+    for case in [
+        "exit-plain-space-held",
+        "ask-plain-space-held",
+        "ask-plain-space-held-up",
+    ] {
+        assert_eq!(unseen(case), answered_plain(case, 1, 0), "{case}");
+    }
     assert_eq!(unseen("button-a-held"), standing(0));
 }
 
@@ -541,20 +559,34 @@ fn a_key_down_as_the_focus_leaves_is_let_go_whoever_counts() {
     }
 }
 
-/// A key held down on a plain button is let go at its own release, or as
-/// the focus leaves, whatever else was pressed and let go meanwhile: no
-/// press is left down, so the button counted after it counts its next
+/// A key held down on a plain button or pill is let go at its own release,
+/// or as the focus leaves, whatever else was pressed and let go meanwhile:
+/// no press is left down, so the control counted after it counts its next
 /// press rather than take it for a plain click.
 #[test]
-fn a_key_held_on_a_plain_button_leaves_no_press_down() {
-    for (way, clicked) in [("other", 1), ("tab", 0), ("mouse", 1)] {
-        let case = format!("button-plain-key-{way}");
+fn a_key_held_on_a_plain_control_leaves_no_press_down() {
+    for (way, answers) in [
+        ("button-plain-key-other", 1),
+        ("button-plain-key-tab", 0),
+        ("button-plain-key-mouse", 1),
+        ("ask-plain-key-other", 1),
+        ("ask-plain-key-tab", 0),
+    ] {
+        assert_eq!(trace(&format!("{way}/held")), "held[false]", "{way}");
+        assert_eq!(unseen(way), answered_plain(way, answers, 1), "{way}");
+    }
+}
+
+/// A key let go on a plain control that it went down before the focus came
+/// to is no press of the control's: it answers the press of its own after
+/// it, once.
+#[test]
+fn a_key_that_went_down_elsewhere_is_no_press_of_a_plain_control() {
+    for part in ["button", "exit", "ask"] {
+        let case = format!("{part}-stray-key");
+        assert_eq!(trace(&format!("{case}/focus")), "keys[false true]");
         assert_eq!(trace(&format!("{case}/held")), "held[false]", "{case}");
-        assert_eq!(
-            unseen(&case),
-            format!("finished[] landed[0] acted[] told[0] clicked[{clicked}] count[1] down[false]"),
-            "{case}"
-        );
+        assert_eq!(unseen(&case), answered_plain(&case, 1, 0), "{case}");
     }
 }
 

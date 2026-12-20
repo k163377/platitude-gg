@@ -813,18 +813,26 @@ Rectangle {
                         onExited: holdDrive.hoverEnded()
                         onCanceled: holdDrive.letUp()
                     }
-                    // Space or Enter: counted where the question asks for presses (`HoldDriver.pressKey`), otherwise
-                    // answered as the key comes back up.
+                    // Space or Enter: counted where the question asks for presses (`HoldDriver.pressKey`), otherwise a
+                    // press as the mouse's is one, answered as the key comes back up.
                     Keys.onPressed: event => {
                         if (holdDrive.pressKey(event) || !holdDrive.ownsKey(event))
                             return
+                        holdDrive.begin()
                         event.accepted = true
                     }
+                    // The pill is handed the focus with the question, whatever key is down then — the one that read
+                    // the report over it (`NoticeFace` answers at the press), the last one of the answer before it —,
+                    // and is dealt its release: no answer to a question that was not there to be read
+                    // (`HoldDriver.keyHeld`). Nor is a press the question changed under, as the mouse's
+                    // (`HoldDriver.stale`).
                     Keys.onReleased: event => {
+                        const plain = holdDrive.keyHeld() && !holdDrive.stale
                         if (holdDrive.releaseKey(event) || !holdDrive.ownsKey(event))
                             return
-                        bar.confirmed()
                         event.accepted = true
+                        if (plain)
+                            bar.confirmed()
                     }
                 }
                 // The way out that can be seen (Escape and a click elsewhere walk away too), a step under what it

@@ -9,8 +9,8 @@ import platitude.ui
 // through, and its full fill after the last press, keep the middle: a report waits for them (`AskBar.answering`). A
 // question waiting behind a report has nothing of it on screen and takes no key — its form is not built, so the box
 // cannot take the keyboard from the report's `OK` — and one a report came over comes back with what was typed, the
-// keyboard back in its box. Alone in its window: the openings are focus, and another test moving the focus would clear
-// them.
+// keyboard back in its box. A key still down as a question comes is none of its answers. Alone in its window: the
+// openings are focus, and another test moving the focus would clear them.
 Item {
     id: root
     width: 400
@@ -324,6 +324,55 @@ Item {
                 keyClick(Qt.Key_Space)
             compare(tc.answers, 2, "every press counts, the first one too")
             tryVerify(() => bar.shut)
+        }
+
+        // A plain question answers a key that went down on its pill alone. One let go there that went down before the
+        // pill had the keyboard is none of its presses: the key that read the report over the question…
+        function test_the_key_that_read_a_report_does_not_answer_the_question_behind_it() {
+            standReport()
+            bar.open = true
+            keyPress(Qt.Key_Return)
+            verify(!notice.open, "read")
+            tryVerify(() => bar.settled && bar.pill !== null && bar.pill.activeFocus)
+            keyRelease(Qt.Key_Return)
+            compare(tc.answers, 0, "the key the report took answers nothing as it is let go")
+            verify(bar.shown)
+            keyClick(Qt.Key_Return)
+            compare(tc.answers, 1, "and the next one, the question's own, does")
+        }
+
+        // …the key that gave the last question's answer, this one raised on its floor…
+        function test_the_key_that_gave_the_last_answer_does_not_answer_the_next_question() {
+            bar.hold = true
+            bar.open = true
+            tc.asksAgainOnAnswer = true
+            tc.holdAgain = false
+            tryVerify(() => bar.settled && bar.pill !== null && bar.pill.activeFocus)
+            for (let i = 1; i < bar.holdPresses; i++)
+                keyClick(Qt.Key_Space)
+            keyPress(Qt.Key_Space)
+            compare(tc.answers, 1)
+            compare(bar.holdPresses, 0, "the next question is a plain one")
+            tryVerify(() => bar.settled && bar.pill.activeFocus)
+            tc.asksAgainOnAnswer = false
+            keyRelease(Qt.Key_Space)
+            compare(tc.answers, 1, "the last answer's key let go answers nothing")
+            verify(bar.shown)
+            keyClick(Qt.Key_Space)
+            compare(tc.answers, 2)
+        }
+
+        // …and a key of its own the focus left meanwhile: the press went with the focus, as a button's does.
+        function test_a_key_down_as_the_focus_leaves_the_pill_answers_nothing_when_it_is_back() {
+            bar.open = true
+            tryVerify(() => bar.settled && bar.pill !== null && bar.pill.activeFocus)
+            keyPress(Qt.Key_Space)
+            elsewhere.forceActiveFocus()
+            bar.pill.forceActiveFocus()
+            keyRelease(Qt.Key_Space)
+            compare(tc.answers, 0)
+            keyClick(Qt.Key_Space)
+            compare(tc.answers, 1)
         }
 
         // …and a report that waited for the answer comes as that answer is over — the key let go —, the question raised

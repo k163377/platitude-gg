@@ -701,6 +701,19 @@ Item {
             verify(!askBar.alertShown, "gone up with its question")
         }
 
+        /// The pill's key as its mouse: a plain press whose answer became a count under it is dropped, and says so.
+        function test_an_ask_bar_key_down_as_the_answer_turns_to_a_count_answers_nothing() {
+            askBar.hold = false
+            askBar.open = true
+            tryVerify(() => askBar.settled && askBar.pill !== null && askBar.pill.activeFocus)
+            keyPress(Qt.Key_Space)
+            askBar.hold = true
+            verify(askBar.alertShown, "the press is dropped, and told")
+            keyRelease(Qt.Key_Space)
+            verify(askBar.open, "and its release answers nothing")
+            compare(askBar.holdDrive.count, 0, "nor is it one of the count's")
+        }
+
         /// An exit row says it the same way; a plain press after it — the stop now costs nothing — is the try the drop
         /// asked for, and ends the telling.
         function test_an_exit_row_drop_is_told_on_the_row() {

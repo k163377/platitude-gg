@@ -37,10 +37,11 @@ Window {
     /// - `["down", ms, key]` / `["up", ms, key]`: a key held down, let go; `["repeat", ms, key]`: the held key
     ///   repeating; `["repeatUp", ms, key]`: the release some platforms send ahead of each repeat
     /// - `["aim", label]`: the control aimed elsewhere; `["presses", n]`: its count changed
-    /// - `["blur"]`: the focus taken elsewhere; `["leave", ms]`: the pointer carried off the control; `["off", ms]`:
-    ///   the mouse pressed on the control, carried off it held and let go there; `["slide", ms]`: the same of a finger;
-    ///   `["back", ms]`: the case's hand pressed on the control, carried off it held, back on and let go there;
-    ///   `["elsewhere", ms, by]`: a press off every control, where the pointer leaves for
+    /// - `["blur"]`: the focus taken elsewhere; `["focus"]`: given to the control
+    /// - `["leave", ms]`: the pointer carried off the control; `["off", ms]`: the mouse pressed on the control, carried
+    ///   off it held and let go there; `["slide", ms]`: the same of a finger; `["back", ms]`: the case's hand
+    ///   pressed on the control, carried off it held, back on and let go there; `["elsewhere", ms, by]`: a press off
+    ///   every control, where the pointer leaves for
     /// - `["fdown", ms]`: a finger put down on the control; `["fmove", ms, spot]`: carried to `spot` of its way
     ///   (`way`); `["fup", ms, spot]`: lifted there; `["sample"]`: the count found now, among the presses' (`seen`)
     /// - `["mdown", ms]`, `["mmove", ms, spot]`, `["mup", ms, spot]`: the same of the mouse, held down
@@ -56,7 +57,8 @@ Window {
     /// are whole pixels, which a hand's spot lands on (`<name>/edge`).
     readonly property var cases: root.timedCases.concat(root.deviceCases, root.repeatCases, root.targetCases,
                                                         root.pathCases, root.keyCases, root.edgeCases,
-                                                        root.overlapCases, root.plainKeyCases, root.stillCases)
+                                                        root.overlapCases, root.plainKeyCases, root.strayKeyCases,
+                                                        root.stillCases)
 
     /// One device's presses against the reset.
     readonly property var timedCases: [
@@ -204,6 +206,8 @@ Window {
             { name: "button-plain-space-held", part: "button", presses: 0, steps: held("space") },
             { name: "button-plain-space-held-up", part: "button", presses: 0, steps: heldUp("space") },
             { name: "exit-plain-space-held", part: "exit", presses: 0, steps: held("space") },
+            { name: "ask-plain-space-held", part: "ask", presses: 0, steps: held("space") },
+            { name: "ask-plain-space-held-up", part: "ask", presses: 0, steps: heldUp("space") },
             { name: "button-a-held", part: "button", presses: 2, steps: heldUp("a").concat([["down", 700, "a"],
                                                                                            ["up", 710, "a"]]) }
         ])
@@ -352,20 +356,29 @@ Window {
         return made
     }
 
-    /// A key held down on a plain button, let go where no signal of the button's own says so alone: another key pressed
-    /// and let go meanwhile (`other`), the focus moved off by the keys (`tab`), the mouse pressed first and let go
-    /// first (`mouse`) — then the button counted, and clicked once.
+    /// A key held down on a plain button or a plain question's pill, let go where no signal of the button's own says so
+    /// alone: another key pressed and let go meanwhile (`other`), the focus moved off by the keys (`tab`), the mouse
+    /// pressed first and let go first (`mouse`, the button's alone: a pill answers the mouse too, and its question goes
+    /// with that answer) — then the control counted, and clicked once.
     readonly property var plainKeyCases: {
         const ways = {
             "other": [["down", 0, "space"], ["down", 50, "a"], ["up", 60, "a"], ["up", 100, "space"]],
             "tab": [["down", 0, "space"], ["down", 50, "tab"], ["up", 60, "tab"], ["up", 100, "space"]],
             "mouse": [["mdown", 0], ["down", 50, "space"], ["mup", 60, "middle"], ["up", 100, "space"]]
         }
-        return Object.keys(ways).map(way => ({
-            name: "button-plain-key-" + way, part: "button", presses: 0, focused: true,
+        const made = (part, way) => ({
+            name: part + "-plain-key-" + way, part: part, presses: 0, focused: true,
             steps: ways[way].concat([["held"], ["presses", 2], ["at", 200, "mouse"]])
-        }))
+        })
+        return Object.keys(ways).map(way => made("button", way)).concat(["other", "tab"].map(way => made("ask", way)))
     }
+
+    /// A key that went down with the focus elsewhere, let go on a plain control the focus was given to meanwhile, then
+    /// a press of the control's own.
+    readonly property var strayKeyCases: ["button", "exit", "ask"].map(part => ({
+        name: part + "-stray-key", part: part, presses: 0, focused: true,
+        steps: [["blur"], ["down", 0, "space"], ["focus"], ["up", 100, "space"], ["held"], ["at", 200, "space"]]
+    }))
 
     /// A control standing still, a finger nudged a pixel on it and back before it lifts (`nudge`), and one laid out
     /// anew a whole height further down under the finger, which is then nudged and brought back where it went down
@@ -554,6 +567,8 @@ Window {
                 root.part.presses = step[1]
             else if (kind === "blur")
                 elsewhere.forceActiveFocus()
+            else if (kind === "focus")
+                root.part.focusItem.forceActiveFocus()
             else if (kind === "leave")
                 hand.moveTo(root.away.x, root.away.y, root.start + step[1])
             else if (kind === "slide")
@@ -954,7 +969,7 @@ Window {
                 label: "Undo it and go?"
                 code: "rebase --abort"
                 danger: true
-                hold: true
+                hold: part.presses > 0
                 plainHold: part.presses === Metrics.holdPressesPlain
                 premise: part.target
                 open: true

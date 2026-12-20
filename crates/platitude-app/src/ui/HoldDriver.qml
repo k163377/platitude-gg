@@ -453,6 +453,13 @@ QtObject {
         event.accepted = true
         return true
     }
+    /// Whether a key that went down on the control is down still — asked as a key comes up, before [`releaseKey`] ends
+    /// its press. A release with none down is of a key that went down somewhere else, the focus having come here with
+    /// it held: no press of this control's. Qt's buttons ask the same of their own `pressed`; a control that answers a
+    /// plain key itself asks here, having told its press by [`begin`] as it tells its mouse's (`AskBar`'s pill).
+    function keyHeld() {
+        return drive.downs.some(down => down.key)
+    }
     /// The release: the key's press ends ([`letGo`]), and — judged against [`armedPresses`] as it stood with the key
     /// down — a key taken at the press is answered here whatever changed since, or the control underneath reads it as a
     /// plain click. A plain control answers its own, and the press ends here all the same: Qt's buttons say nothing of
