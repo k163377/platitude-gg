@@ -348,9 +348,7 @@ fn side_sources(workdir: &Path, target: &DiffTarget) -> (SideSource, SideSource)
 /// 128 — a failure, since a vanished repository exits 128 too.
 /// `rev-parse --verify -q` says no with exit 1, an answer
 /// (rules/core.md「終了コードで答える問い合わせは」; measured on 2.55 for
-/// all three). Not `cat-file --batch-check`, which says "missing" with exit
-/// 0 but reads its specs from stdin: the process layer hands input only to
-/// writes, and closes a read's stdin at once (`process::child`).
+/// all three).
 ///
 /// A read that never ran and a spec that resolved to nothing are the same
 /// answer here: no content to show.
