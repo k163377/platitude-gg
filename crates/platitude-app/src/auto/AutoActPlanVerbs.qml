@@ -499,8 +499,9 @@ Item {
     }
     // Whose face the save stacks over the committer's on a plan's `reword` row (`DetailsPane.saveKeptFace`): the author
     // of the commit that row rewrites, where that is someone else. `--preset authorship`, whose HEAD is another's: that
-    // author is read before the plan opens, since the tab holds it whatever row is reworded (`RepoTab.headAuthorAvatar`)
-    // and a face taken from there would be HEAD's. `row:2` is the reader's own commit, `row:1` a third person's.
+    // author is read before the plan opens, since the tab holds it whatever row is reworded
+    // (`RepoTab.headAuthorAvatar`) and a face taken from there would be HEAD's. `row:2` is the reader's own commit,
+    // `row:1` a third person's.
     PageStage {
         id: planFaceTimer
         name: "plan_face"

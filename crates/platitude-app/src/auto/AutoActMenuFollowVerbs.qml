@@ -7,10 +7,11 @@ import platitude.ui
 /// A menu raised with nothing running, and the repository changed under it from outside — git run in the run's
 /// repository as a terminal would (`Harness.runGit`), or a file written as an editor saves it (`Harness.writeFile`).
 /// The window hears it only by reading the tree again. The menu stays up and follows the tree as it is
-/// (`MenuLines.moved`; デザイン規約 §メニュー「今の内容」): the names its rows say, the notes,
-/// and the rows that no longer apply greyed where they stand — and closes where what it was raised on is gone. Over `--preset replay`, on `base`, the branch that is not
-/// the one checked out; the forms that reach over there over `--preset others-behind`, on `feature/mine` (ahead of
-/// `origin/feature/mine`) and that reading's own row; a file row's menu over `--preset dirty`.
+/// (`MenuLines.moved`; デザイン規約 §メニュー「今の内容」): the names its rows say, the notes, and the rows that no
+/// longer apply greyed where they stand — and closes where what it was raised on is gone. Over `--preset replay`, on
+/// `base`, the branch that is not the one checked out; the forms that reach over there over `--preset others-behind`,
+/// on `feature/mine` (ahead of `origin/feature/mine`) and that reading's own row; a file row's menu over
+/// `--preset dirty`.
 // `Item` because `QtObject` has no default property to hold the sampler below.
 Item {
     id: acts
@@ -127,8 +128,8 @@ Item {
         }
         /// The branch that form hides and moves.
         readonly property string hiddenName: "feature/topic-a"
-        /// The form that stages the files its menu was raised on, and those files: each with a change only unstaged, the
-        /// second staged before it too.
+        /// The form that stages the files its menu was raised on, and those files: each with a change only unstaged,
+        /// the second staged before it too.
         readonly property bool stages: followTimer.form === "staged"
         readonly property var staged: ["b.txt", "c.txt"]
         /// The form whose change is the window's own write.
