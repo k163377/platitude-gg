@@ -230,9 +230,9 @@ pub(crate) fn spent_at(permit: &Path) -> bool {
     load(permit).is_some_and(|permit| permit.standing == Standing::Spent)
 }
 
-/// The line of landings, as the message recorded at `to` ends the place an
-/// earlier session id of its conversation had: that id's permit, at `from`,
-/// answers no landing from here on.
+/// The line of landings, as the message recorded at `to` ends what an
+/// earlier session id of its conversation left — its place, its hold: that
+/// id's permit, at `from`, answers no landing from here on.
 pub(crate) fn move_on(from: &Path, to: &Path) {
     let (asked_at, excerpt) = load(to).map_or_else(
         || (now(), String::new()),
