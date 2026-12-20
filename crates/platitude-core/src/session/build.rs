@@ -163,9 +163,10 @@ pub(super) async fn rewrite_carrying(
 pub(super) struct Landed {
     pub(super) landing: integrate::Landing,
     /// What failed behind the landing: the hook git ran over a move it had
-    /// made ([`landed_over`]), or the carried work not all back, what is
-    /// missing still in its stash entry ([`pop_back_split_first`]). Where
-    /// both did, the failure said is the work's.
+    /// made ([`branch::CheckoutOutcome::HookFailed`]), or the carried work
+    /// not all back, what is missing still in its stash entry
+    /// ([`pop_back_split_first`]). Where both did, the failure said is the
+    /// work's.
     pub(super) rest: Result<(), GitError>,
 }
 
@@ -206,18 +207,15 @@ impl Carried<'_> {
     ) -> Result<Attempt, GitError> {
         match self {
             Carried::Move(target) => {
-                match branch::checkout(executor, &repo.workdir, target, cancel).await {
-                    Ok(branch::CheckoutOutcome::Moved) => {
+                match branch::checkout(executor, &repo.workdir, target, cancel).await? {
+                    branch::CheckoutOutcome::Moved => {
                         Ok(Attempt::Landed(integrate::Landing::Done.into()))
                     }
-                    Ok(branch::CheckoutOutcome::Blocked(refusal)) => Ok(Attempt::Blocked(refusal)),
-                    Err(failed) if landed_over(executor, repo, target, &failed, cancel).await => {
-                        Ok(Attempt::Landed(Landed {
-                            landing: integrate::Landing::Done,
-                            rest: Err(failed),
-                        }))
-                    }
-                    Err(failed) => Err(failed),
+                    branch::CheckoutOutcome::HookFailed(failed) => Ok(Attempt::Landed(Landed {
+                        landing: integrate::Landing::Done,
+                        rest: Err(failed),
+                    })),
+                    branch::CheckoutOutcome::Blocked(refusal) => Ok(Attempt::Blocked(refusal)),
                 }
             }
             Carried::Rewrite(rewrite) => match rewrite.run(executor, repo, cancel).await? {
@@ -401,41 +399,6 @@ pub(super) async fn move_carrying(
     cancel: &CancellationToken,
 ) -> Result<Landed, GitError> {
     carrying(executor, repo, &Carried::Move(target), cancel).await
-}
-
-/// Whether the `switch` to `target` that answered `failed` moved HEAD all
-/// the same. git runs the `post-checkout` hook once HEAD, the index and the
-/// files stand where they were to go, and ends in 1 over the hook's no,
-/// whatever the hook ended in (builtin/checkout.c `switch_branches`, the
-/// minimum to 2.55).
-///
-/// Any other code is a refusal: git dies in 128 over a lock, a standing
-/// operation, a name taken. A 1 can be one too — unmerged paths leave HEAD
-/// where it was (measured on 2.55: `you need to resolve your current index
-/// first`) —, so it is read off where HEAD stands: on the branch, and where
-/// the branch is moved from under it, on the commit it goes to. A plain
-/// switch to the branch HEAD is on already stands there either way.
-async fn landed_over(
-    executor: &GitExecutor,
-    repo: &RepoInfo,
-    target: &CheckoutTarget,
-    failed: &GitError,
-    cancel: &CancellationToken,
-) -> bool {
-    if !matches!(failed, GitError::Failed { code: 1, .. }) {
-        return false;
-    }
-    let (local, moved_to) = match target {
-        CheckoutTarget::Branch { name: local } | CheckoutTarget::Create { local, .. } => {
-            (local, None)
-        }
-        CheckoutTarget::ForceCreate { local, start } => (local, Some(*start)),
-    };
-    refs::head_state(executor, &repo.workdir, cancel)
-        .await
-        .is_ok_and(|head| {
-            head.branch.as_ref() == Some(local) && (moved_to.is_none() || head.oid == moved_to)
-        })
 }
 
 /// Moves `local` — a branch HEAD does not stand on — from `tip` onto

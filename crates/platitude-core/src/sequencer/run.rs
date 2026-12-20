@@ -396,7 +396,8 @@ async fn moved_from_under(
 ///
 /// A `switch` git turns down (an untracked file where the branch has one)
 /// is the answer, HEAD left detached on the replay and the branch
-/// untouched.
+/// untouched. One whose `post-checkout` hook said no has put HEAD back, and
+/// the answer stays the replay's own.
 async fn end_on_the_branch(
     executor: &GitExecutor,
     repo: &RepoInfo,
@@ -415,9 +416,10 @@ async fn end_on_the_branch(
     let target = crate::branch::CheckoutTarget::Branch {
         name: name.to_string(),
     };
+    use crate::branch::CheckoutOutcome::{Blocked, HookFailed, Moved};
     match crate::branch::checkout(executor, &repo.workdir, &target, cancel).await? {
-        crate::branch::CheckoutOutcome::Moved => Ok(()),
-        crate::branch::CheckoutOutcome::Blocked(refusal) => Err(refusal),
+        Moved | HookFailed(_) => Ok(()),
+        Blocked(refusal) => Err(refusal),
     }
 }
 

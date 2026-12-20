@@ -414,59 +414,71 @@ async fn a_commit_landed_after_the_plan_is_kept_and_the_replay_refused() {
 /// git's last step fail: the branch is no longer where the replay began.
 /// The rebase is ended there without moving the branch, HEAD back on it:
 /// the landed commit stays and nothing is rewritten, where `--abort` would
-/// put the branch back on the tip the replay began from.
+/// put the branch back on the tip the replay began from. Said whatever the
+/// hook makes of the move back, which git runs it over too.
 #[tokio::test]
 async fn a_commit_landed_during_the_replay_is_kept_and_the_replay_refused() {
-    let (mut repo, ids) = four_commits();
-    let (exec, cancel) = env();
-    let repo_info = info(&repo).await;
+    for way_back in [0, 1] {
+        let case = format!("the hook ends in {way_back} on the way back");
+        let (mut repo, ids) = four_commits();
+        let (exec, cancel) = env();
+        let repo_info = info(&repo).await;
 
-    let mut steps = sequencer::plan_for(&exec, &repo.path, &ids[1], &cancel)
-        .await
-        .expect("plan");
-    steps[0].action = TodoAction::Drop;
-    let tree = repo.git(&["rev-parse", "HEAD^{tree}"]);
-    let landed = repo.git(&["commit-tree", "-p", &ids[3], "-m", "landed", &tree]);
-    repo.write_hook(
-        "post-checkout",
-        &format!(
-            "if [ -e .git/landed ]; then exit 0; fi\n\
+        let mut steps = sequencer::plan_for(&exec, &repo.path, &ids[1], &cancel)
+            .await
+            .expect("plan");
+        steps[0].action = TodoAction::Drop;
+        let tree = repo.git(&["rev-parse", "HEAD^{tree}"]);
+        let landed = repo.git(&["commit-tree", "-p", &ids[3], "-m", "landed", &tree]);
+        repo.write_hook(
+            "post-checkout",
+            &format!(
+                "if [ -e .git/landed ]; then exit {way_back}; fi\n\
              touch .git/landed\n\
              git update-ref refs/heads/main {landed}\n"
-        ),
-    );
-    let err = sequencer::rebase_interactive(
-        &exec,
-        &repo_info,
-        &ids[1],
-        &steps,
-        &Default::default(),
-        &helper(),
-        &cancel,
-    )
-    .await
-    .expect_err("the replay is refused");
-    assert_eq!(
-        err.report().map(|report| report.kind),
-        Some(platitude_core::report::ReportKind::RewriteTipMoved)
-    );
-    assert!(
-        err.command()
-            .is_some_and(|command| command.contains("rebase")),
-        "the rebase that ran is the one that failed: {err:?}"
-    );
-    assert!(repo.path.join(".git/landed").exists(), "the hook landed it");
-    assert!(!repo.path.join(".git/rebase-merge").exists());
-    assert_eq!(repo.git(&["symbolic-ref", "HEAD"]), "refs/heads/main");
-    assert_eq!(repo.git(&["rev-parse", "HEAD"]), landed);
-    assert_eq!(
-        repo.git(&["log", "--format=%s"]),
-        "landed\nfourth\nthird\nsecond\nroot",
-        "nothing dropped"
-    );
-    assert_eq!(
-        repo.git(&["status", "--porcelain"]),
-        "",
-        "the tree and the index are the branch's"
-    );
+            ),
+        );
+        let err = sequencer::rebase_interactive(
+            &exec,
+            &repo_info,
+            &ids[1],
+            &steps,
+            &Default::default(),
+            &helper(),
+            &cancel,
+        )
+        .await
+        .expect_err("the replay is refused");
+        assert_eq!(
+            err.report().map(|report| report.kind),
+            Some(platitude_core::report::ReportKind::RewriteTipMoved),
+            "{case}: {err:?}"
+        );
+        assert!(
+            err.command()
+                .is_some_and(|command| command.contains("rebase")),
+            "{case}: the rebase that ran is the one that failed: {err:?}"
+        );
+        assert!(
+            repo.path.join(".git/landed").exists(),
+            "{case}: the hook landed it"
+        );
+        assert!(!repo.path.join(".git/rebase-merge").exists(), "{case}");
+        assert_eq!(
+            repo.git(&["symbolic-ref", "HEAD"]),
+            "refs/heads/main",
+            "{case}"
+        );
+        assert_eq!(repo.git(&["rev-parse", "HEAD"]), landed, "{case}");
+        assert_eq!(
+            repo.git(&["log", "--format=%s"]),
+            "landed\nfourth\nthird\nsecond\nroot",
+            "{case}: nothing dropped"
+        );
+        assert_eq!(
+            repo.git(&["status", "--porcelain"]),
+            "",
+            "{case}: the tree and the index are the branch's"
+        );
+    }
 }

@@ -58,6 +58,9 @@ pub enum CheckoutOutcome {
     /// HEAD moved, carrying whatever uncommitted work did not stand in
     /// the way.
     Moved,
+    /// HEAD moved as for [`Self::Moved`], and the `post-checkout` hook git
+    /// ran behind it said no, which is what the `switch` failed with.
+    HookFailed(GitError),
     /// git refused because uncommitted work stands in the way, touching
     /// nothing. Carries the refusal: the caller retries through a stash
     /// (`TreeWrite::Checkout`), and a second refusal is reported in git's
@@ -97,7 +100,7 @@ pub async fn checkout(
     cancel: &CancellationToken,
 ) -> Result<CheckoutOutcome, GitError> {
     // Exit 1 is "not while that work is there" (the caller retries through
-    // a stash); 128 stays a failure.
+    // a stash), or the hook's no; 128 stays a failure.
     let cmd = GitCommand::new()
         .cwd(workdir)
         .answers_by_code(1)
@@ -114,15 +117,50 @@ pub async fn checkout(
             .args(["--no-track", "--force-create", local.as_str()])
             .arg(start.to_hex()),
     };
-    match executor.run(cmd, cancel).await {
-        Ok(_) => Ok(CheckoutOutcome::Moved),
-        Err(refusal) => match &refusal {
-            GitError::Failed { stderr, .. } if work_is_in_the_way(stderr) => {
-                Ok(CheckoutOutcome::Blocked(refusal))
-            }
-            _ => Err(refusal),
-        },
+    let failed = match executor.run(cmd, cancel).await {
+        Ok(_) => return Ok(CheckoutOutcome::Moved),
+        Err(failed) => failed,
+    };
+    match &failed {
+        GitError::Failed { stderr, .. } if work_is_in_the_way(stderr) => {
+            Ok(CheckoutOutcome::Blocked(failed))
+        }
+        GitError::Failed { code: 1, .. } if landed(executor, workdir, target, cancel).await => {
+            Ok(CheckoutOutcome::HookFailed(failed))
+        }
+        _ => Err(failed),
     }
+}
+
+/// Whether the `switch` to `target` that answered 1 moved HEAD all the
+/// same. git runs the `post-checkout` hook once HEAD, the index and the
+/// files stand where they were to go, and ends in 1 over the hook's no,
+/// whatever the hook ended in (builtin/checkout.c `switch_branches`, the
+/// minimum to 2.55).
+///
+/// Any other code is a refusal: git dies in 128 over a lock, a standing
+/// operation, a name taken. A 1 can be one too — unmerged paths leave HEAD
+/// where it was (measured on 2.55: `you need to resolve your current index
+/// first`) —, so it is read off where HEAD stands: on the branch, and where
+/// the branch is moved from under it, on the commit it goes to. A plain
+/// switch to the branch HEAD is on already stands there either way.
+async fn landed(
+    executor: &GitExecutor,
+    workdir: &Path,
+    target: &CheckoutTarget,
+    cancel: &CancellationToken,
+) -> bool {
+    let (local, moved_to) = match target {
+        CheckoutTarget::Branch { name: local } | CheckoutTarget::Create { local, .. } => {
+            (local, None)
+        }
+        CheckoutTarget::ForceCreate { local, start } => (local, Some(*start)),
+    };
+    crate::refs::head_state(executor, workdir, cancel)
+        .await
+        .is_ok_and(|head| {
+            head.branch.as_ref() == Some(local) && (moved_to.is_none() || head.oid == moved_to)
+        })
 }
 
 /// What a branch move held to a tip found ([`move_if_at`]).
