@@ -112,9 +112,9 @@ AppListView {
     // The menu key; Windows' Shift+F10 comes through the window (`Main.keyMenuAsked`).
     Keys.onMenuPressed: event => event.accepted = navList.menuFromKeys()
 
-    /// Bring this section's row into view when its box or its facts open: a row can be typed into while scrolled
-    /// off (a second click's wait is long enough to scroll away in), and a name changing off screen is one nobody agreed
-    /// to. Headless: `nav-rename-far`.
+    /// Bring this section's row into view when its box or its facts open: a row can be typed into while scrolled off (a
+    /// second click's wait is long enough to scroll away in), and a name changing off screen is one nobody agreed to.
+    /// Headless: `nav-rename-far`.
     Connections {
         target: navList.gestures
         function onOpenKeyChanged() {

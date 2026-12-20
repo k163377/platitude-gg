@@ -197,11 +197,14 @@ Item {
                 if (!chipColumn.namingRefused)
                     chipColumn.namingSubmitted(nameField.text.trim())
             }
-            // Qt puts the list's focus on the delegate it makes current (`QQuickItemViewPrivate::updateCurrent`). A
-            // press that moves the current row takes the box down ahead of it; what moves it under a standing box — a
-            // landing the tree causes (`RepoPage.activateRow`'s `followsTree`), the rows a pass put above — is nobody's
-            // press, and the typing goes on here. `focus`, not `forceActiveFocus()`: a keyboard in another pane stays
-            // there. Headless: `box-reread graph`.
+            // Qt puts the list's focus on the delegate it makes current (`QQuickItemViewPrivate::updateCurrent`), and
+            // the current row moves under a standing box. Where nobody pressed — a landing the tree causes
+            // (`RepoPage.activateRow`'s `followsTree`), the rows a pass put above —, the caret is still in the field
+            // and the typing goes on. A press that moves it — a click, whose `stopNaming` comes after the move, or a
+            // Ctrl click or a jump, which keep a half-typed box — has taken the caret out of the field first
+            // (`FocusRelease.letGo`), so this gives the seat the list's focus and no caret; one in a card over the rows
+            // is not heard there, and the typing goes on as well. `focus`, not `forceActiveFocus()`: a keyboard in
+            // another pane stays there. Headless: `box-reread graph`.
             Connections {
                 target: chipColumn.list
                 function onCurrentItemChanged() {
