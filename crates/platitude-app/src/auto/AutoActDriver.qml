@@ -458,7 +458,9 @@ Item {
     /// The end of a verb's dispatch, in the beat of `op` — the operation that dispatched it (`act`, or the one that
     /// waited out its rows): a verb that owns no completion completes here on the report it handed over
     /// (`reportAtCompletion`) — what it set going (the row it selected being read) is the page's, and the completion's
-    /// hold waits the page out before the report is read — or a write verb's barrier takes over.
+    /// hold waits the page out before the report is read — or a write verb's barrier takes over. A verb that left an
+    /// operation of the page's going owns its completion and is not on the list that says so
+    /// (`AutoActCompletion.defersCompletion`): completed here, its pictures would be of the page before it acted.
     // reach(beat)
     function dispatchFinished(op) {
         // Completed in the dispatch itself (`act.complete`).
@@ -466,6 +468,12 @@ Item {
             return
         if (driver.writeExpected) {
             writeBarrier.start()
+            return
+        }
+        const going = Awaited.besides(op)
+        if (going.length > 0) {
+            Awaited.breach(op, "completes at the dispatch with " + going.join(",")
+                               + " going, which `AutoActCompletion.defersCompletion` does not name")
             return
         }
         // Nothing of the verb's own to stand on at the completion but the page, which the route holds for.

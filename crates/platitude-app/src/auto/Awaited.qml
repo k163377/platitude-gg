@@ -514,6 +514,18 @@ QtObject {
             awaited.route.finishFrom(null)
     }
 
+    /// The other operations of `op`'s owner still in a generation, by label: what an act that completes the run has
+    /// set going and not seen the end of (`AutoActDriver.dispatchFinished`).
+    // reach(read)
+    function besides(op) {
+        const out = []
+        for (const label in awaited.ops) {
+            const record = awaited.ops[label]
+            if (record.live && record.op !== op && record.op.owner === op.owner)
+                out.push(label)
+        }
+        return out
+    }
     /// The operations still in a generation and where each stands, for the ceiling's line.
     function standing() {
         const out = []
