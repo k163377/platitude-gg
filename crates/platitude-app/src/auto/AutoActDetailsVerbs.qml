@@ -437,35 +437,23 @@ Item {
         function sweep(which) {
             const valueRow = detailsPane.valueRow
             const want = valueRow.shownValue(which)
-            let reach = 0
-            let tries = 0
-            let took = true
-            let got = ""
-            let on = ""
-            let caret = false
-            let miss = ""
-            // Every corner of the gap: a reach that only works level with the words passes in the middle.
-            const across = [0.15, 0.5, 0.9]
-            const down = [0.05, 0.5, 0.95]
-            for (let i = 0; i < across.length; i++) {
-                for (let j = 0; j < down.length; j++) {
-                    tries++
-                    if (!valueRow.sweepAt(which, across[i], down[j])) {
-                        took = false
-                        continue
-                    }
-                    got = valueRow.selectedValue(which)
-                    on = valueRow.sweptField()
-                    caret = valueRow.sweptCaret()
-                    if (want !== "" && got === want)
-                        reach++
-                    else if (miss === "")
-                        // The first start that missed, and what the sweep saw — else the line has only the last try.
-                        miss = "x" + across[i] + ",y" + down[j] + "," + valueRow.sweptTrace()
-                }
-            }
-            return { "reach": reach, "tries": tries, "took": took, "got": got, "on": on, "caret": caret,
-                     "miss": miss, "ours": valueRow.pressOnControl(which), "grabs": valueRow.valueGrabs(which) }
+            const starts = driver.sweepStarts([0.15, 0.5, 0.9], (x, y) => {
+                if (!valueRow.sweepAt(which, x, y))
+                    return { "took": false, "reached": false }
+                const got = valueRow.selectedValue(which)
+                const reached = want !== "" && got === want
+                return { "took": true, "reached": reached, "got": got, "on": valueRow.sweptField(),
+                         "caret": valueRow.sweptCaret(),
+                         "saw": reached ? "" : "x" + x + ",y" + y + "," + valueRow.sweptTrace() }
+            })
+            const taken = starts.filter(start => start.took)
+            const last = taken.length > 0 ? taken[taken.length - 1] : { "got": "", "on": "", "caret": false }
+            // The first start that missed, and what the sweep saw — else the line has only the last try.
+            const missed = taken.find(start => !start.reached)
+            return { "reach": starts.filter(start => start.reached).length, "tries": starts.length,
+                     "took": taken.length === starts.length, "got": last.got, "on": last.on, "caret": last.caret,
+                     "miss": missed === undefined ? "" : missed.saw,
+                     "ours": valueRow.pressOnControl(which), "grabs": valueRow.valueGrabs(which) }
         }
         onTriggered: {
             const op = detailsSweepTimer

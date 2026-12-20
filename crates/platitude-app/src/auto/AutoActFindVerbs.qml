@@ -682,12 +682,10 @@ Item {
                 } })
         }
     }
-    // _PGG_AUTO_ACT=commands-sweep: the same drag, started on the ground under the last row
-    // (`CommandsTextSelect`). Nine starts, each judged over a cleared selection: a reach that works from one
-    // spot hides at the middle, and one read at the end would report only the last try. `reach` / `tries`: how many of
-    // the starts reached a row, and of how many, counted at the sweep. Set up as `commands-select` without the stash;
-    // the drag runs from the ground up to the first row. Taking out `onRows`' two-step clamp (`TextPick`)
-    // drops it to `reach=0/9`.
+    // _PGG_AUTO_ACT=commands-sweep: the same drag, started on the ground under the last row (`CommandsTextSelect`),
+    // from nine starts (`AutoActDriver.sweepStarts`), each judged over a cleared selection. Set up as
+    // `commands-select` without the stash; the drag runs from the ground up to the first row. Taking out `onRows`'
+    // two-step clamp (`TextPick`) drops it to `reach=0/9`.
     PageStage {
         id: commandsSweepTimer
         name: "commands_sweep"
@@ -706,27 +704,19 @@ Item {
             if (!op.still("commands_sweep_geom", geom))
                 return
             op.input("swept", () => {
-                let reach = 0
-                let tries = 0
-                const across = [0.05, 0.5, 0.95]
-                const down = [0.05, 0.5, 0.95]
-                for (let i = 0; i < across.length; i++) {
-                    for (let j = 0; j < down.length; j++) {
-                        tries++
-                        page.pageCommands.clearSelect()
-                        if (acts.sweepCommandGround(Qt.point(across[i], down[j]))
-                            && page.pageCommands.selectionText() !== "")
-                            reach++
-                    }
-                }
-                op.witness("reach", reach)
-                op.witness("tries", tries)
+                op.witness("reached", driver.sweepStarts([0.05, 0.5, 0.95], (x, y) => {
+                    page.pageCommands.clearSelect()
+                    return acts.sweepCommandGround(Qt.point(x, y)) && page.pageCommands.selectionText() !== ""
+                }))
             })
             // `ground=false`: the log fills the panel, and `reach=0/9` then says nothing.
             op.complete({ "when": () => ({}),
-                          "report": () => "commands_sweep reach=" + op.witnessed("reach") + "/" + op.witnessed("tries")
-                                          + " ground=" + acts.commandsHasGround
-                                          + " rows=" + page.pageCommands.rowsHeld() })
+                          "report": () => {
+                              const reached = op.witnessed("reached")
+                              return "commands_sweep reach=" + reached.filter(Boolean).length + "/" + reached.length
+                                     + " ground=" + acts.commandsHasGround
+                                     + " rows=" + page.pageCommands.rowsHeld()
+                          } })
         }
     }
     // _PGG_AUTO_ACT=commands-word: double-clicks on the log's newest two rows (`commandWordTally`), set up as

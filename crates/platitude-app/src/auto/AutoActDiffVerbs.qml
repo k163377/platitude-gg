@@ -1228,22 +1228,15 @@ Item {
             if (!op.still("diff_sweep_geom", geom))
                 return
             op.input("swept", () => {
-                let reach = 0
-                let tries = 0
-                const across = [0.05, 0.5, 0.95]
-                const down = [0.05, 0.5, 0.95]
-                for (let i = 0; i < across.length; i++) {
-                    for (let j = 0; j < down.length; j++) {
-                        tries++
-                        diffPane.diffModel.clearSelect()
-                        if (hand.sweepFromGround(Qt.point(across[i], down[j])) && diffPane.diffModel.selHasNew)
-                            reach++
-                    }
-                }
+                const reached = driver.sweepStarts([0.05, 0.5, 0.95], (x, y) => {
+                    diffPane.diffModel.clearSelect()
+                    return hand.sweepFromGround(Qt.point(x, y)) && diffPane.diffModel.selHasNew
+                })
                 // The last sweep's wash stays for the shot; the heading press below is refused and takes nothing down.
                 const hunkRow = hand.firstHunkRow()
                 const ours = hunkRow < 0 || hand.pressOnHunk(hunkRow)
-                op.witness("found", { "reach": reach, "tries": tries, "hunkRow": hunkRow, "ours": ours })
+                op.witness("found", { "reach": reached.filter(Boolean).length, "tries": reached.length,
+                                      "hunkRow": hunkRow, "ours": ours })
             })
             // `ground=false` is a fixture with nowhere to sweep from. `ours=false` is the pass, as in `details_sweep`.
             op.complete({

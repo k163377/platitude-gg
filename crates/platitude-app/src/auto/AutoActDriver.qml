@@ -480,6 +480,20 @@ Item {
         op.complete({ "when": () => ({}), "report": () => driver.verbReport() })
     }
 
+    /// Sweeps a selection from nine starts, three across an empty stretch by three down it, each a share of its size,
+    /// and answers what each came to, in order. `sweep(x, y)` clears the board, sweeps from there and answers what it
+    /// reads: read once at the end, the board is the last start's alone, and one start in the middle hides an edge
+    /// that does not answer.
+    // reach(press; 1=press)
+    function sweepStarts(across, sweep) {
+        const swept = []
+        for (const x of across) {
+            for (const y of [0.05, 0.5, 0.95])
+                swept.push(sweep(x, y))
+        }
+        return swept
+    }
+
     /// **The one way a page verb makes a write**, on this page's tab, as the contract says it (`WriteContract.press`):
     /// `what` names the press for the lines a failure and a watchdog leave; `press` is the product's own input path,
     /// answering `true` where it took the input. Answers the same. A write another model sends (a plan's run, a
