@@ -64,9 +64,11 @@ Rectangle {
     /// Whether the rows are on show. The list reads this rather than `expanded`, so the fold a reader left survives a
     /// repository with none of that section.
     readonly property bool showsRows: header.expanded && !header.empty
+    /// There is a fold to turn: announced as a button while there is, as a heading while not.
+    readonly property bool folds: header.foldable && !header.empty
     /// Whether the band answers a press — the pointer's, a screen reader's and the smoke hook's alike (`tap`). The
     /// reader's comes to a band turned off too (`SidebarPane.frozen`).
-    readonly property bool takesClick: header.enabled && header.foldable && !header.empty
+    readonly property bool takesClick: header.enabled && header.folds
     /// Whether the section is off the graph (`NavItemDelegate.offGraph`).
     readonly property bool offGraph: header.eye === "hidden" && !header.empty
     /// How strong the heading's marks and words are drawn: off the graph a step down whole, the chevron too, until the
@@ -108,9 +110,9 @@ Rectangle {
     transform: headerMove
     // Both actions are taken here: left alone, Qt answers them by writing the item's own `expanded`
     // (`QAccessibleQuickItem::doAction`), over the fold its owner holds.
-    Accessible.role: header.foldable ? Accessible.Button : Accessible.Heading
+    Accessible.role: header.folds ? Accessible.Button : Accessible.Heading
     Accessible.name: header.caption
-    Accessible.expandable: header.foldable
+    Accessible.expandable: header.folds
     Accessible.expanded: header.showsRows
     Accessible.onPressAction: header.tap()
     Accessible.onToggleAction: header.tap()

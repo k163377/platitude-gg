@@ -278,6 +278,7 @@ Item {
             lineMark.staged = false
             lineMark.offWhy = ""
             root.remotes.total = 0
+            root.stashes.total = 3
             rail.addHeld = false
             rail.enabled = true
             parts.enabled = true
@@ -441,6 +442,15 @@ Item {
             compare(pressed(cells[1]), ["peek remote"])
         }
 
+        /// With nothing to open it is no button, and answers nothing.
+        function test_an_empty_sections_cell_is_read_and_not_pressed() {
+            const cell = rail.autoCells.itemAt(3)
+            says(cell, "STASHES")
+            root.stashes.total = 0
+            says(cell, "STASHES", Accessible.StaticText)
+            compare(pressed(cell), [])
+        }
+
         function test_a_sections_band_is_named_by_its_caption() {
             says(tagsBand, "TAGS")
             compare(pressed(tagsBand), ["tags"])
@@ -456,7 +466,8 @@ Item {
             compare(fold(), [true, false])
             tagsBand.expanded = true
             tagsBand.count = 0
-            compare(fold(), [true, false], "nothing on show under an empty band")
+            says(tagsBand, "TAGS", Accessible.Heading)
+            compare(fold(), [false, false], "nothing to unfold under an empty band")
             compare([pressed(tagsBand), toggled(tagsBand)], [[], []], "empty, it answers neither")
             tagsBand.count = 3
             tagsBand.foldable = false
