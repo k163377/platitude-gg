@@ -29,7 +29,7 @@ mod shot_check;
 mod stages;
 #[cfg(test)]
 mod tests;
-pub(crate) mod thrown;
+mod thrown;
 mod verbs;
 mod wedge;
 

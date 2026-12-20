@@ -9,9 +9,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-use super::whose::Whose;
 use crate::subprocess::log_text;
-use crate::verify::thrown;
 use crate::wait::{Budget, LOOK_AGAIN, Wait};
 
 /// Silence is a failure bound, never a success condition. Activity in a file's log renews it.
@@ -83,14 +81,11 @@ pub(super) fn given(cmd: &mut Command, setup: &Setup) {
 /// answering with it; its stderr goes beside it ([`stderr_of`]). The
 /// verdict is the exit code, the `FAIL!` lines — a logger that could not
 /// be written leaves a green exit with nothing behind it — and what
-/// [`judged`] reads past them: the loops either holds, the faults a line
-/// alone shows, and what QML threw, laid at the test that stands under it
-/// as `whose` tells. Whatever it comes to goes into `runs`.
+/// [`judged`] reads past them. Whatever it comes to goes into `runs`.
 pub(super) fn runner(
     setup: &Setup,
     input: &str,
     log: &str,
-    whose: &Whose,
     runs: &Mutex<Vec<Ran>>,
 ) -> Result<String, String> {
     let ended = |ran: Ran| {
@@ -173,7 +168,7 @@ pub(super) fn runner(
     ran.ended = status.to_string();
     ended(ran);
     let text = log_text(&setup.root.join(&at));
-    judged(input, whose, status, text, &err, &at, &err_at)
+    judged(input, status, text, &err, &at, &err_at)
 }
 
 /// The stderr kept beside `log` ([`runner`]).
@@ -208,12 +203,11 @@ fn tail_of(err: &[String]) -> String {
 /// What a runner that exited `status` comes to, its log `text` (at `at`)
 /// and its stderr `err` (at `err_at`) read: the log's own red when the
 /// exit or a `FAIL!` line says one, else the loops either holds
-/// (`verify::loops`), the faults a line alone shows (`verify::nets`) and
-/// what QML threw (`verify::thrown`) — which no case's verdict carries, and
-/// which a test that asked for one with `ignoreWarning` never sees logged.
+/// (`verify::loops`) and the faults a line alone shows (`verify::nets`) —
+/// which no case's verdict carries, and which a test that asked for one
+/// with `ignoreWarning` never sees logged.
 fn judged(
     input: &str,
-    whose: &Whose,
     status: std::process::ExitStatus,
     text: String,
     err: &[String],
@@ -238,15 +232,7 @@ fn judged(
         .map(|met| format!("  loop: {met}\n    first said: {}", met.first))
         .collect();
     let caught = crate::verify::nets::caught(text.lines().chain(err.iter().map(String::as_str)));
-    let thrown = thrown::met(whose.of(&text, err));
-    for met in thrown.iter().filter(|met| met.allowed.is_some()) {
-        println!("qmltest: threw in {input}: {met}");
-    }
-    let thrown: Vec<_> = thrown
-        .into_iter()
-        .filter(|met| met.allowed.is_none())
-        .collect();
-    if looped.is_empty() && caught.is_empty() && thrown.is_empty() {
+    if looped.is_empty() && caught.is_empty() {
         return Ok(text);
     }
     let mut why: Vec<String> = Vec::new();
@@ -258,13 +244,6 @@ fn judged(
         ));
     }
     why.extend(caught.iter().map(ToString::to_string));
-    if !thrown.is_empty() {
-        let named: Vec<String> = thrown
-            .iter()
-            .map(|met| format!("  threw: {met}\n    first said: {}", met.first))
-            .collect();
-        why.push(format!("{}\n  {}", named.join("\n"), thrown::MEANING));
-    }
     Err(format!("{} (log: {at}, stderr: {err_at})", why.join("\n")))
 }
 

@@ -16,7 +16,6 @@ use super::files::{TESTS, chosen, tests_in};
 use super::log::{Came, outcomes, short_of};
 use super::runner::{Ran, Setup, compiled_qml_place, runner, runner_on};
 use super::staging::{stage, work_rel};
-use super::whose::{Whose, file_name};
 use crate::subprocess::log_text;
 
 /// The most runners that stand side by side ([`at_once`]). The gate's
@@ -119,13 +118,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 /// cause is the record's to pursue
 /// (internal-docs/P3-確認事項.md §開発環境(QtTest の run)).
 fn all_together(setup: &Setup, tests: &[String], runs: &Mutex<Vec<Ran>>) -> Result<(), String> {
-    let said = match runner(
-        setup,
-        TESTS,
-        TOGETHER_LOG,
-        &Whose::cases(setup.root, tests),
-        runs,
-    ) {
+    let said = match runner(setup, TESTS, TOGETHER_LOG, runs) {
         // A run that stopped part-way leaves the rest unmentioned, which a
         // count of failures reads as a pass ([`super::log::unfinished_in`]).
         Ok(text) => match short_of(setup.root, tests, &text) {
@@ -226,13 +219,7 @@ fn run_each(
 }
 
 fn run_one(setup: &Setup, test: &str, runs: &Mutex<Vec<Ran>>) -> Result<(), String> {
-    let text = runner(
-        setup,
-        test,
-        &log_of(test),
-        &Whose::One(file_name(test)),
-        runs,
-    )?;
+    let text = runner(setup, test, &log_of(test), runs)?;
     // A file whose case never became true runs nothing and exits green.
     short_of(setup.root, std::slice::from_ref(&test.to_string()), &text)?;
     let totals = text

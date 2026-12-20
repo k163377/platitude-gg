@@ -4,9 +4,9 @@
 //! `qmltestrunner`'s log and stderr (`crate::qmltest`), and is a red
 //! whatever else the run or the case came to.
 //!
-//! None of these stands anywhere. A fault some tests or parts are allowed
-//! has a judge of its own that knows by whom (`super::loops`,
-//! `super::thrown`).
+//! None of these stands anywhere; what a test brings about on purpose it
+//! asks for with `ignoreWarning`, which takes it out of the log. A fault
+//! some parts are allowed has a judge of its own (`super::loops`).
 
 /// What reads one kind of fault, and what is said of it.
 pub(crate) struct Net {
@@ -18,10 +18,11 @@ pub(crate) struct Net {
     pub(crate) meaning: &'static str,
 }
 
-const NETS: [&Net; 3] = [
+const NETS: [&Net; 4] = [
     &super::gaps::NET,
     &super::misreads::NET,
     &super::overrides::NET,
+    &super::thrown::NET,
 ];
 
 /// What one net caught, each thing once, in the order they first came.
@@ -99,7 +100,7 @@ mod tests {
     /// it: each names its own module.
     #[test]
     fn every_red_names_its_net() {
-        for (net, module) in NETS.iter().zip(["gaps", "misreads", "overrides"]) {
+        for (net, module) in NETS.iter().zip(["gaps", "misreads", "overrides", "thrown"]) {
             assert!(
                 net.meaning.contains(&format!("verify::{module}")),
                 "{}",

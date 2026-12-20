@@ -8,8 +8,6 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use super::files::case_names;
-use super::whose::file_name;
-use crate::verify::thrown;
 
 /// The cases the log does not answer for, as the words a red run comes
 /// back with.
@@ -82,12 +80,10 @@ pub(super) fn outcomes(root: &Path, tests: &[String], text: &str) -> Vec<(String
             continue;
         };
         first[at].get_or_insert(n);
-        // A loop QML said under a case is that case's red ([`super::runner`]), and so are a fault a line alone
-        // shows and a throw.
+        // A loop QML said under a case is that case's red ([`super::runner`]), and so is a fault a line alone shows.
         if line.starts_with("FAIL!")
             || crate::verify::loops::refused(line).is_some()
             || crate::verify::nets::catch(line)
-            || thrown::refused(line, Some(&file_name(&tests[at]))).is_some()
         {
             failed[at].get_or_insert(line);
         }
