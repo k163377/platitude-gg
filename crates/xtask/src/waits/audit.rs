@@ -250,12 +250,6 @@ fn joined(dir: &str, path: &str) -> String {
 }
 
 fn report(findings: &[Finding], exceptions: &[Exception], read: &Read) -> Result<(), String> {
-    for finding in findings {
-        println!(
-            "waits: {}:{}: [{}] {}",
-            finding.file, finding.line, finding.rule, finding.excerpt
-        );
-    }
     // Named one by one, so that a reviewer sees the list grow.
     for exception in exceptions {
         println!(
@@ -263,6 +257,14 @@ fn report(findings: &[Finding], exceptions: &[Exception], read: &Read) -> Result
             exception.file,
             exception.line,
             exception.purpose.name()
+        );
+    }
+    // Behind them, next to the count a red ends on: a log is read from its
+    // end.
+    for finding in findings {
+        println!(
+            "waits: {}:{}: [{}] {}",
+            finding.file, finding.line, finding.rule, finding.excerpt
         );
     }
     let counted = Purpose::ALL
