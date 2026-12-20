@@ -166,8 +166,7 @@ AutoActPart {
         /// The row the box stands on, -1 while the model has none. Asked each time: a binding on a call would hold the
         /// empty model's answer (rules/app-ui.md「QML バインディングはプロパティにしか反応しない」).
         function rowOfBox() {
-            const model = tagNameBoxTimer.kind === "tag" ? tagsModel : branchesModel
-            return model.rowOfName(tagNameBoxTimer.was())
+            return sidebarPane.sectionModels[tagNameBoxTimer.kind].rowOfName(tagNameBoxTimer.was())
         }
         function open(row) {
             const list = navProbe.listOf(tagNameBoxTimer.kind)
@@ -416,9 +415,7 @@ AutoActPart {
         property string ref: ""
         /// The width the splitter settles at.
         property real want: 0
-        readonly property NavSectionModel section:
-            navNameBoxTimer.kind === "tag" ? tagsModel
-            : navNameBoxTimer.kind === "remote" ? remotesModel : branchesModel
+        readonly property NavSectionModel section: sidebarPane.sectionModels[navNameBoxTimer.kind]
         /// Walks the list past the row once the box stands: a box drawn outside the list has to go when its row does.
         property bool away: false
         function begin(mode, arg) {

@@ -138,9 +138,7 @@ AutoActPart {
         property bool others: false
         property bool fetched: false
         onTriggered: {
-            const section = refTimer.kind === "tag" ? tagsModel
-                          : refTimer.kind === "remote" ? remotesModel : branchesModel
-            const oid = section.oidOfName(refTimer.refName)
+            const oid = sidebarPane.sectionModels[refTimer.kind].oidOfName(refTimer.refName)
             if (!acts.menuLive("github_ref", refTimer.fetched) || !Awaited.all("github_ref", { "row": oid !== "" }))
                 return
             refTimer.input("opened", () => {

@@ -20,8 +20,8 @@ AutoActPart {
             const cut = arg.indexOf(":")
             const section = arg.substring(0, cut)
             const rowName = arg.substring(cut + 1)
-            const model = section === "tag" ? tagsModel : section === "remote" ? remotesModel : branchesModel
-            sidebarPane.activateRow(section, rowName, rowName, model.oidOfName(rowName))
+            sidebarPane.activateRow(section, rowName, rowName,
+                                    sidebarPane.sectionModels[section].oidOfName(rowName))
         } else if (act === "nav-fold" || act === "nav-peek"
                    || act === "nav-unfold" || act === "nav-peek-rename"
                    || act === "nav-peek-away" || act === "nav-peek-into"

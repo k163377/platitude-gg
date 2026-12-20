@@ -261,7 +261,7 @@ AutoActPart {
     function openIntegrateMenu(arg) {
         const kind = arg.endsWith(":tag") ? "tag" : arg.endsWith(":remote") ? "remote" : "branch"
         const name = kind === "branch" ? arg : arg.substring(0, arg.lastIndexOf(":"))
-        const oid = (kind === "tag" ? tagsModel : kind === "remote" ? remotesModel : branchesModel).oidOfName(name)
+        const oid = sidebarPane.sectionModels[kind].oidOfName(name)
         page.openRefMenu(kind, name, name, oid)
         const starts = [refRowMenu.branchHereItem, refRowMenu.mergeItem, refRebaseItem, refRowMenu.tagHereItem]
         driver.act.witness("integrate", "integrate_menu ref=" + name
