@@ -123,6 +123,9 @@ AppCard {
             visible: hoverCard.messageCut && hoverCard.asksForMore
             Layout.fillWidth: true
             implicitHeight: noteWords.implicitHeight + 2 * Theme.borderWidth
+            Accessible.role: Accessible.Button
+            Accessible.name: noteWords.text
+            Accessible.onPressAction: hoverCard.askMessage()
             Label {
                 id: noteWords
                 anchors.horizontalCenter: parent.horizontalCenter

@@ -105,6 +105,14 @@ Rectangle {
     implicitHeight: Theme.rowHeight
     color: Theme.bgElevated
     transform: headerMove
+    // Both actions are taken here: left alone, Qt answers them by writing the item's own `expanded`
+    // (`QAccessibleQuickItem::doAction`), over the fold its owner holds.
+    Accessible.role: header.foldable ? Accessible.Button : Accessible.Heading
+    Accessible.name: header.caption
+    Accessible.expandable: header.foldable
+    Accessible.expanded: header.showsRows
+    Accessible.onPressAction: header.tap()
+    Accessible.onToggleAction: header.tap()
     // A HoverHandler: it also fires over the band's tools, so the row highlight covers the header's full clickable
     // surface.
     HoverHandler {

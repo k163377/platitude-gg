@@ -105,6 +105,10 @@ Item {
     // Stacked, every line of the sentence stands under the first line's band.
     implicitHeight: !opRow.visible ? 0
                   : Theme.rowHeight + rowLabel.implicitHeight - (opRow.stacked ? 0 : opRow.lineHeight)
+    // The whole row, as a menu row says its own (`AppMenuItem`). No `onPressAction`: the presses may be counted, and the
+    // way past the pointer is the keys on the focused row (デザイン規約 §回数押し).
+    Accessible.role: Accessible.Button
+    Accessible.name: [opRow.code, opRow.text, opRow.note].filter(part => part !== "").join(" ")
     Accessible.description: opRow.holdPresses > 0 ? Words.pressToActivate(opRow.holdPresses) : ""
 
     /// Over the fill the words lift, the wait included: the row goes off while its own work runs.

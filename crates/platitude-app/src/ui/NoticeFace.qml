@@ -175,6 +175,7 @@ Rectangle {
                 enabled: face.answers
                 Accessible.role: Accessible.Button
                 Accessible.name: okWord.text
+                Accessible.onPressAction: if (okPill.enabled) face.read()
                 /// The focus came with a press, or was handed over on opening: no ring for either (`AskBar`).
                 property bool tookAPress: false
                 property bool tookTheOpening: false

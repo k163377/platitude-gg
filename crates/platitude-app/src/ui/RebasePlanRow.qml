@@ -122,6 +122,9 @@ Item {
         Item {
             Layout.preferredWidth: planRow.list !== null ? planRow.list.verbColW : 0
             Layout.fillHeight: true
+            Accessible.role: Accessible.Button
+            Accessible.name: planRow.action
+            Accessible.onPressAction: planRow.list.verbMenuRequested(planRow.index)
             CodeChip {
                 spells: "command"
                 word: planRow.action

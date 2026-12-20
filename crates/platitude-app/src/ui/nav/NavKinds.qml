@@ -4,8 +4,9 @@ import QtQuick
 import platitude.ui
 
 // The left menu's sections in the order they stack, each by its kind: its name, the mark it wears, the colour that mark
-// is drawn in wherever the section speaks — its heading (`NavHeader`), its cell on the folded rail (`NavRail`), its
-// eye (`NavEye`) —, and that colour a step down (デザイン規約 §暗く落とした段). A grey's step down is `borderStrong`.
+// is drawn in wherever the section speaks — its heading (`NavHeader`), its cell on the folded rail (`NavRail`, which
+// draws the mark alone and says the name to a screen reader), its eye (`NavEye`) —, and that colour a step down
+// (デザイン規約 §暗く落とした段). A grey's step down is `borderStrong`.
 QtObject {
     id: kinds
 

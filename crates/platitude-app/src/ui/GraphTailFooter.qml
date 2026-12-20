@@ -43,6 +43,9 @@ Item {
             ? Math.max(Theme.graphRowHeight, tailMessage.contentHeight + 2 * Theme.spaceXs)
             : 0
     visible: tail.graphModel.truncated
+    Accessible.role: Accessible.Button
+    Accessible.name: tailMessage.text
+    Accessible.onPressAction: tail.loadMore()
 
     /// The press, from this footer's own mouse or the lane strip (`GraphLanePan.tailPressed`); answers whether it was
     /// taken.

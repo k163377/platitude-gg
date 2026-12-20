@@ -522,6 +522,9 @@ Rectangle {
         sourceComponent: MouseArea {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
+            Accessible.role: Accessible.Button
+            Accessible.name: mateText.text
+            Accessible.onPressAction: chip.followMate()
             onClicked: chip.followMate()
         }
     }

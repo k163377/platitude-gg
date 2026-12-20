@@ -48,6 +48,16 @@ Item {
 
     width: Metrics.detailsAvatar
     height: Metrics.detailsAvatar
+    // A button only with an author to choose for (`editable`); without one the face is a picture, and no screen reader
+    // is told of it.
+    Accessible.role: Accessible.Button
+    Accessible.ignored: !avatarBox.editable
+    // The articles differ on purpose (デザイン規約 §アバターを与える). No road to an empty `%1`: with no address there is
+    // no button. That the window's box says the address is `avatar-tip`'s `named=` — the badge's picture frames an
+    // empty sentence the same.
+    Accessible.name: avatarBox.faceUrl !== "" ? qsTr("Change the avatar for %1").arg(avatarBox.email)
+                     : qsTr("Choose avatar for %1").arg(avatarBox.email)
+    Accessible.onPressAction: avatarBox.clicked()
     IdentIcon {
         anchors.fill: parent
         code: avatarBox.face
@@ -101,10 +111,6 @@ Item {
         target: avatarBox
         // One pointer opens one thing (規約 §hover のツールチップ): the face's tip stands down over the mark.
         asked: avatarBox.showBadge && !sigMark.pointed
-        // The articles differ on purpose (デザイン規約 §アバターを与える). No road to an empty `%1`: with no address
-        // there is no badge (`editable`). That the window's box says the address is `avatar-tip`'s `named=` — the
-        // badge's picture frames an empty sentence the same.
-        words: avatarBox.faceUrl !== "" ? qsTr("Change the avatar for %1").arg(avatarBox.email)
-               : qsTr("Choose avatar for %1").arg(avatarBox.email)
+        words: avatarBox.Accessible.name
     }
 }

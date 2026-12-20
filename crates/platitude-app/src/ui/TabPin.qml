@@ -108,6 +108,11 @@ Rectangle {
     // the rows' own; here a painted tab stands against transparent ones. What the strip does past that edge is
     // `pinDissolve`.
     color: tabPin.frontTab ? tabPin.frontTab.groundColor : Theme.bgSelected
+    Accessible.role: Accessible.PageTab
+    Accessible.name: tabPin.frontTab ? tabPin.frontTab.Accessible.name : ""
+    Accessible.selectable: true
+    Accessible.selected: true
+    Accessible.onPressAction: tabPin.activated()
     // The worktree's full path, as the tab says it (デザイン規約 §hover のツールチップ).
     readonly property TipAsk pathTip: TipAsk {
         target: tabPin

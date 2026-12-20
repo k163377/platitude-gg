@@ -269,6 +269,9 @@ AppCard {
                 implicitWidth: identityLabel.implicitWidth + 2 * Theme.spaceXs
                 Layout.preferredWidth: stateCard.badgeRun
                 Layout.alignment: Qt.AlignTop
+                Accessible.role: Accessible.Button
+                Accessible.name: identityLabel.text
+                Accessible.onPressAction: stateCard.identityRequested()
                 Rectangle {
                     anchors.fill: parent
                     radius: Theme.radiusSm

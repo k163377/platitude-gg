@@ -385,6 +385,9 @@ Item {
             naturalW: stateGroup.identityBadgeW
             cap: stateGroup.cap
             pressable: true
+            Accessible.role: Accessible.Button
+            Accessible.name: Words.badgeSetIdentity
+            Accessible.onPressAction: identityBadge.pressed()
             onPressed: stateGroup.identityEditRequested()
             CutName {
                 closed: true
@@ -471,6 +474,7 @@ Item {
         color: stateGroup.cellFolded && stateMouse.containsMouse ? Theme.bgHover : "transparent"
         Accessible.role: Accessible.Button
         Accessible.name: qsTr("What needs attention here")
+        Accessible.onPressAction: stateKeep.press({ "key": "state" })
         Rectangle {
             id: markFrame
             anchors.left: parent.left

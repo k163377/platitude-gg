@@ -24,16 +24,25 @@ Rectangle {
 
     /// The press: this line goes over to the other side now.
     signal pressed()
+    /// What the hand's press and a screen reader's both come through.
+    function press() {
+        if (!mark.off)
+            mark.pressed()
+    }
 
     visible: mark.shown
     width: Theme.iconMd
     height: Theme.iconMd
     radius: Theme.radiusSm
     color: markHover.containsMouse && !mark.off ? Theme.bgHover : "transparent"
+    // Held while it takes no press, when the tip says why instead.
+    Accessible.role: Accessible.Button
+    Accessible.name: mark.staged ? qsTr("Unstage this line") : qsTr("Stage this line")
+    Accessible.onPressAction: mark.press()
     readonly property TipAsk stageTip: TipAsk {
         target: mark
         asked: markHover.containsMouse
-        words: mark.off ? mark.offWhy : mark.staged ? qsTr("Unstage this line") : qsTr("Stage this line")
+        words: mark.off ? mark.offWhy : mark.Accessible.name
         // On its own line, never over the lines either side; leftward first, off the code it stages.
         rowSide: "left"
     }
@@ -48,9 +57,6 @@ Rectangle {
         id: markHover
         anchors.fill: parent
         hoverEnabled: true
-        onClicked: {
-            if (!mark.off)
-                mark.pressed()
-        }
+        onClicked: mark.press()
     }
 }

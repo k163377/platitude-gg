@@ -42,6 +42,12 @@ Rectangle {
     implicitWidth: toggle.captioned ? toggle.captionX + recoverName.implicitWidth + Theme.spaceXs : Theme.railWidth
     implicitHeight: toggle.captioned ? Theme.rowHeight : Theme.headerHeight
     color: Theme.bgElevated
+    // Named in every seat, as the git commands' (`CommandsToggle`).
+    Accessible.role: Accessible.Button
+    Accessible.name: Words.discardsTitle
+    Accessible.description: toggle.open ? qsTr("Hide what was thrown away")
+                                        : qsTr("Show what was thrown away, to bring it back")
+    Accessible.onPressAction: toggle.curPage.toggleRecover()
     // One wash for both, layered over the ground as `bgHover` is everywhere: lit and under the hand reads the same.
     Rectangle {
         anchors.fill: parent
@@ -91,8 +97,7 @@ Rectangle {
             target: recoverMouse
             // Only where the mark stands alone — a captioned seat already says it (規約 §hover のツールチップ).
             asked: recoverMouse.containsMouse && !toggle.captioned
-            words: toggle.open ? qsTr("Hide what was thrown away")
-                               : qsTr("Show what was thrown away, to bring it back")
+            words: toggle.Accessible.description
         }
     }
 }

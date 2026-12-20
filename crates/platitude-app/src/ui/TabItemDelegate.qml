@@ -111,6 +111,12 @@ Rectangle {
     // front wears it — the worktree's run (`treeRun`) stands on every tab. `bgHereTree` is as dark as the band, so in
     // a linked worktree "in front" rests on the underline and `fontWeightStrong`; the ground adds the hue alone.
     color: tabItem.current ? tabItem.groundColor : "transparent"
+    // Both runs the tab draws, whole. Which tab is in front — on screen the ground and the underline — is `selected`.
+    Accessible.role: Accessible.PageTab
+    Accessible.name: [tabItem.title, tabItem.worktree_name].filter(part => part !== "").join(" ")
+    Accessible.selectable: true
+    Accessible.selected: tabItem.current
+    Accessible.onPressAction: tabItem.tabPressed(Qt.LeftButton)
     /// What the tab in front is painted in, and the line along its bottom edge (デザイン規約 §ref の種別). Read by the
     /// fade over the mark and by the stand-in as well, so a strip that has scrolled says one thing (`TabPin`): a
     /// stand-in in another colour is the band drawing one tab twice, and a fade on another ground brings the name

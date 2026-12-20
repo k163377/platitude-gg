@@ -68,6 +68,16 @@ Rectangle {
     implicitHeight: toggle.captioned ? Theme.rowHeight : Theme.headerHeight
     // The ground of all three seats, so none of them needs a case.
     color: Theme.bgElevated
+    // Named in every seat, the folded rail's included, where only the mark stands. What a press does now is said apart,
+    // and the tip says the same.
+    Accessible.role: Accessible.Button
+    Accessible.name: Words.commandsTitle
+    Accessible.description: toggle.open
+                            ? qsTr("Hide the git commands this window ran")
+                            : toggle.wrong
+                              ? qsTr("The last command failed — read it here")
+                              : qsTr("Show the git commands this window ran")
+    Accessible.onPressAction: toggle.curPage.toggleCommands()
     // `bgHover` is translucent, so it is layered over that ground rather than replacing it. Lit and under the hand
     // read the same, as on the discard log's seat.
     Rectangle {
@@ -135,11 +145,7 @@ Rectangle {
             target: commandsMouse
             // Only where the mark stands alone — a captioned seat already says it (規約 §hover のツールチップ).
             asked: commandsMouse.containsMouse && !toggle.captioned
-            words: toggle.open
-                   ? qsTr("Hide the git commands this window ran")
-                   : toggle.wrong
-                     ? qsTr("The last command failed — read it here")
-                     : qsTr("Show the git commands this window ran")
+            words: toggle.Accessible.description
         }
     }
 }

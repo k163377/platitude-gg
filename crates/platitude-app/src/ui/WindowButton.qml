@@ -19,6 +19,9 @@ Rectangle {
     implicitWidth: Theme.railWidth
     height: parent ? parent.height : Theme.toolbarHeight
     color: !winBtnMouse.containsMouse ? "transparent" : winBtn.danger ? Theme.danger : Theme.bgHover
+    // Named where it is placed (`Accessible.name`: the mark is all its face shows).
+    Accessible.role: Accessible.Button
+    Accessible.onPressAction: winBtn.triggered()
     NavIcon {
         anchors.centerIn: parent
         width: Theme.iconMd

@@ -296,6 +296,11 @@ AppDialog {
                                                             : categoryWord.x + categoryWord.implicitWidth)
                                        + Theme.spaceSm
                         implicitHeight: Theme.rowHeight
+                        Accessible.role: Accessible.PageTab
+                        Accessible.name: categoryRow.modelData.word
+                        Accessible.selectable: true
+                        Accessible.selected: categoryRow.current
+                        Accessible.onPressAction: categoryRow.tap()
                         color: categoryRow.current
                                ? Theme.bgSelected
                                : categoryHover.hovered ? Theme.bgHover : "transparent"
