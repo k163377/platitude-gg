@@ -11,7 +11,7 @@ import platitude.ui
 ///
 /// `files:` wants an unstaged row (`files:b.txt --preset dirty`), `diff:` a diff with removed lines
 /// (`diff:notes.txt --preset manyhunks`). `scene.png` shows how the card hangs off the row. Windows' Shift+F10 and
-/// xcb's Menu key themselves are only fired in a real window (P3-確認事項).
+/// xcb's Menu key themselves are only fired in a real window (`KeyMenu`'s header; xcb's is still owed, P5-確認事項 §24).
 ///
 /// `amp-key <letter>:<surface>` raises the same menu, then puts in ↓ and the letter as keys of the window's — the
 /// letter after the `&` of a name the menu's rows say (.claude/rules-refs/app-ui.md「名前の `&` はキーにならない」): ↓

@@ -31,7 +31,7 @@ import QtQuick
 // one Esc closes it — Shift+F10 reaches the window as a placeless request, and the menu key raises no second menu. The
 // menu key with the hand over a field opens under the caret too; a right-click on a field opens under the pointer,
 // pushed inside at the window's right edge. A ↓ after a left menu row moves no graph selection. A real Linux (xcb)
-// window is not checked yet (P5-確認事項).
+// window is not checked yet (P5-確認事項 §24).
 QtObject {
     id: keyMenu
 
