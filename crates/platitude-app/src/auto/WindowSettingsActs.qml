@@ -329,10 +329,10 @@ Item {
     }
 
     // _PGG_AUTO_ACT=settings-refresh <floor>:<ceiling>:<reading>:<first>:<second>: the application category's `REFRESH`
-    // chapter worked through the pane's own doors (`SettingsAppPane.autoTypeRefresh`) — this repository's two boxes, the
-    // other worktrees' chooser (`auto` / `fixed` / `off`), then the boxes that reading shows (`first` and `second` are
-    // the two bounds, or `first` the one interval). An empty part is left as it is. The store's own answer is the line
-    // judged, with which boxes stand beside the chooser.
+    // chapter worked through the pane's own doors (`SettingsAppPane.autoTypeRefresh`) — this repository's two boxes,
+    // the other worktrees' chooser (`auto` / `fixed` / `off`), then the boxes that reading shows (`first` and `second`
+    // are the two bounds, or `first` the one interval). An empty part is left as it is. The store's own answer is the
+    // line judged, with which boxes stand beside the chooser.
     WindowStage {
         id: refreshTimer
         name: "settings_refresh"
@@ -363,8 +363,8 @@ Item {
     }
 
     // _PGG_AUTO_ACT=settings-refresh-leave <floor>:<ceiling>:<first>:<second>: the way out taken with the `REFRESH`
-    // chapter's four bound boxes holding these texts, never finished (`SettingsAppPane.autoLeaveBounds`) — an empty part
-    // is an emptied box, which only the way out writes. Both pairs are first set off their defaults through the
+    // chapter's four bound boxes holding these texts, never finished (`SettingsAppPane.autoLeaveBounds`) — an empty
+    // part is an emptied box, which only the way out writes. Both pairs are first set off their defaults through the
     // chapter's own door, so an emptied box has a default to go back to. The store's answer after the close is judged.
     WindowStage {
         id: refreshLeaveTimer
@@ -404,9 +404,9 @@ Item {
         }
     }
 
-    // _PGG_AUTO_ACT=settings-git-leave: another git picked (`--other-git`), then the way out taken. The screen closes at
-    // the first press and the tab behind it opens again on that git; the line says both, since a window behind a closed
-    // screen frames alike on any git.
+    // _PGG_AUTO_ACT=settings-git-leave: another git picked (`--other-git`), then the way out taken. The screen closes
+    // at the first press and the tab behind it opens again on that git; the line says both, since a window behind a
+    // closed screen frames alike on any git.
     WindowStage {
         id: gitLeaveTimer
         name: "git_leave"

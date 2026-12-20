@@ -6,8 +6,8 @@ import platitude.ui
 // The two bars of the page's middle (`NoticeBar`, `AskBar`) coming with the keyboard while a key is still down: a bar
 // opens by handing its pill the focus and by taking the window's Escape, so what is left of a press made before it
 // stood — the key's repeats, which QML's `TestCase` cannot send and which no window is dealt of an Escape
-// (`held_escape`), and its release — is dealt to it. A report over a question, wired as `RepoPage` wires the two, over a
-// page that answers the Escape nothing on it took. Each case says what came of the held key until it came up (`held`)
+// (`held_escape`), and its release — is dealt to it. A report over a question, wired as `RepoPage` wires the two, over
+// a page that answers the Escape nothing on it took. Each case says what came of the held key until it came up (`held`)
 // and of a press of the bar's own after it (`fresh`): a report read (`read`), a question answered or left (`answered`,
 // `left`), a held Escape's repeat gone past the bar to the page (`past`).
 Window {

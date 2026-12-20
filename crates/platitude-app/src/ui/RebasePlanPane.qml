@@ -10,15 +10,15 @@ import platitude.ui.face
 // repository, and `Discard` only puts the draft away (デザイン規約 §履歴を合流させる).
 //
 // The page holds down what could move the history meanwhile; what it cannot hold (another session, a terminal) is
-// answered by the model dropping the plan when the tip moves (`RebasePlanModel.noteStanding`) and by core re-pinning the
-// tip at run time.
+// answered by the model dropping the plan when the tip moves (`RebasePlanModel.noteStanding`) and by core re-pinning
+// the tip at run time.
 //
 // Modeless: it takes the graph's seat only, and the details pane on the right stays live. **It takes the seat at the
 // press** (user decision — ask before changing): a screen that does not move a pixel through the read reads as a
 // press that never arrived. Until the rows come it shows three things only — the band's `Rebasing…`, `Discard`, and
-// the centred busy ring (`Theme.busyRing`); the `onto` row comes with the rows, since a row with no face, words or id looks like a
-// broken commit. The clicked commit is the oldest one included and its parent is drawn as the last row: products
-// split on whether "from here" includes the clicked commit, so the base is put on screen to settle it.
+// the centred busy ring (`Theme.busyRing`); the `onto` row comes with the rows, since a row with no face, words or id
+// looks like a broken commit. The clicked commit is the oldest one included and its parent is drawn as the last row:
+// products split on whether "from here" includes the clicked commit, so the base is put on screen to settle it.
 //
 // Headless (all `--preset plan`, `AutoActPlanVerbs`): `rebase-plan` / `rebase-plan-run` / `rebase-edit-stop`; a
 // reorder, `plan-fold-carry`; the right pane's boxes handed over, `plan-reword-verb` / `plan-reword-out` /

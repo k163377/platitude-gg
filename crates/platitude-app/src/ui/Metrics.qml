@@ -142,8 +142,8 @@ QtObject {
     // the box nothing to hold. The graph's box rests at it and the query grows it; the diff strip's box takes it as its
     // floor and fills the strip up to four of it.
     readonly property int findBoxW: 160
-    // The share of its place a find box gives way to once the place is under four `findBoxW` (user decision). Of the box
-    // alone: the count and the `✕` beside it take their own widths whatever the place.
+    // The share of its place a find box gives way to once the place is under four `findBoxW` (user decision). Of the
+    // box alone: the count and the `✕` beside it take their own widths whatever the place.
     readonly property real findBoxShare: 0.25
     readonly property int hoverBodyRows: 4
     readonly property int detailsAvatar: 40

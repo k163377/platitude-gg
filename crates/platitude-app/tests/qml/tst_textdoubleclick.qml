@@ -1,12 +1,12 @@
 import QtQuick
 import QtTest
 
-// What Qt hands a text hand laid over the rows on a double-click (`DiffTextSelect.wordAt`, `CommandsTextSelect.wordAt`):
-// the order of its signals, what reaches it where it turned the second press down, and why the diff's right button has
-// an area of its own. The top half is stacked as `DiffPane` stacks it — a passive sheet on top (`pressDoor`), the
-// middle button's area (`MiddleAutoScroll`), the right button's area over the left's, and a button under them standing
-// for what the hand leaves its presses to (a gutter's `+`, a heading's words). The bottom half is one area taking both
-// buttons with a double-click connected.
+// What Qt hands a text hand laid over the rows on a double-click (`DiffTextSelect.wordAt`,
+// `CommandsTextSelect.wordAt`): the order of its signals, what reaches it where it turned the second press down, and
+// why the diff's right button has an area of its own. The top half is stacked as `DiffPane` stacks it — a passive sheet
+// on top (`pressDoor`), the middle button's area (`MiddleAutoScroll`), the right button's area over the left's, and a
+// button under them standing for what the hand leaves its presses to (a gutter's `+`, a heading's words). The bottom
+// half is one area taking both buttons with a double-click connected.
 Item {
     id: root
     width: 300

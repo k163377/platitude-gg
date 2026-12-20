@@ -27,8 +27,9 @@ Rectangle {
     /// Folded down to the rail. Held by the page: opening a diff or a rebase plan folds it (`RepoPage.foldForDiff` /
     /// `foldForPlan`).
     required property bool collapsed
-    /// The commit the history is on — the one the details pane reads — empty while it is on none (`RepoPage.selectedOid`).
-    /// The mark the last click left is full only on a row naming it (`NavItemDelegate.markHere`).
+    /// The commit the history is on — the one the details pane reads — empty while it is on none
+    /// (`RepoPage.selectedOid`). The mark the last click left is full only on a row naming it
+    /// (`NavItemDelegate.markHere`).
     property string hereOid: ""
     /// The plan's freeze: while a rebase is being composed the only way into a write is the run button, so the list and
     /// the rail wear the disabled step whole (規約 §無効; デザイン規約 §フル interactive rebase). The `>_` band at the
@@ -44,11 +45,11 @@ Rectangle {
     /// double-click), the name box, the REMOTES `+`, and the menus' write rows. The pane keeps its ink — everything
     /// else goes on working, so `textMuted` over the rows would lie (規約 §無効); what cannot be pressed greys itself.
     /// Held at `SidebarRowGestures.startEdit`, `NavHeader.addHeld` / `NavRail.addHeld` and `askAddRemote`,
-    /// `AppMenu.heldReason`, and for the switch at the door the graph's go through (`RepoPage.switchToRef`, which says it
-    /// did not switch); the graph's others read the same line (`RepoPage.rowDoubleClicked`,
-    /// `CommitRowMenu.heldReason`). Which operations replay is core's word
-    /// (`OperationKind::replays_history` → `RepoTab.replaying`), git's vocabulary kept there. Only a plan folds the
-    /// pane (`frozen`): a plain rebase holds the doors alone — a write over in a moment must not make the column jump.
+    /// `AppMenu.heldReason`, and for the switch at the door the graph's go through (`RepoPage.switchToRef`, which says
+    /// it did not switch); the graph's others read the same line (`RepoPage.rowDoubleClicked`,
+    /// `CommitRowMenu.heldReason`). Which operations replay is core's word (`OperationKind::replays_history` →
+    /// `RepoTab.replaying`), git's vocabulary kept there. Only a plan folds the pane (`frozen`): a plain rebase holds
+    /// the doors alone — a write over in a moment must not make the column jump.
     property bool doorsHeld: false
     /// The page whose command log the foot row opens (`CommandsToggle`); null while no tab is open. The row goes while
     /// the log is up, whose header band takes its place (`CommandsPane`).
@@ -421,8 +422,8 @@ Rectangle {
     /// `RepoPage.keepBuilt`).
     property bool keepBuilt: false
 
-    // Opens under a standing menu too — the hand is on the rail, and a menu raised elsewhere does not hold what it opens
-    // (user decision — ask before changing; `SectionPeekPopup`). Only the menu's standing up closes it
+    // Opens under a standing menu too — the hand is on the rail, and a menu raised elsewhere does not hold what it
+    // opens (user decision — ask before changing; `SectionPeekPopup`). Only the menu's standing up closes it
     // (`onMenuAreaChanged`). Headless: `menu-peek`, against `nav-peek`.
     function openPeek(kind, top) {
         peekSeat.active = true

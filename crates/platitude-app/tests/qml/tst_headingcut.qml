@@ -63,7 +63,8 @@ Item {
             const cut = cutName()
             verify(cut !== null && cut.cutting, "the cut line stands")
             compare(cut.text, root.said, "the markup's own characters")
-            verify(cut.headText !== "" && root.said.startsWith(cut.headText), "it keeps the line's start: " + cut.headText)
+            verify(cut.headText !== "" && root.said.startsWith(cut.headText),
+                   "it keeps the line's start: " + cut.headText)
             compare(cut.tailText, "")
             compare(cut.mapToItem(cell, 0, 0).x, line.leftPadding, "on the place the line starts at")
             verify(cut.mapToItem(cell, cut.inkWidth, 0).x <= cell.width, "its mark inside the cell")

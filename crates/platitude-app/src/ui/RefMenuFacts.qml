@@ -69,8 +69,8 @@ QtObject {
         const push = kind === "branch"
                      ? refMenuFacts.branchesModel.branchPushFacts(full, refMenuFacts.repoTab.defaultRemote, open, tree)
                      : undefined
-        // What a commit made here would be, off the tab's last read of the identity, and the row's commit beside HEAD's,
-        // off the commits read for the graph.
+        // What a commit made here would be, off the tab's last read of the identity, and the row's commit beside
+        // HEAD's, off the commits read for the graph.
         const here = refMenuFacts.repoTab.commitsHere(tree.branch)
         const commit = refMenuFacts.graphModel.commitStand(oidHex, tree.headOid, here)
         // A remote row's reader: the local branch whose upstream its reading is — the one its line names

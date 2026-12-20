@@ -631,8 +631,8 @@ FocusScope {
             page.spendWords(answer)
         page.commitAnswered(answer.landed)
     }
-    /// A commit sent before the tab's session changed under this page landed (`RepoTab.spentDraft`, undefined for none):
-    /// its words, put back with the worktree's draft (`restoreDraft`), go as they would have gone here.
+    /// A commit sent before the tab's session changed under this page landed (`RepoTab.spentDraft`, undefined for
+    /// none): its words, put back with the worktree's draft (`restoreDraft`), go as they would have gone here.
     function absorbSpentDraft() {
         const spent = repoTab.spentDraft()
         if (spent)
@@ -1070,7 +1070,7 @@ FocusScope {
     }
     // The plan's pushed count moves with the remote-tracking refs (fetch runs under the freeze, 規約 §フル interactive
     // rebase) and the name on its base with the branches, so both are asked again on `refsMoved` — the every-tick
-    // `refsSettled` would spawn a rev-list at the status rate. A branch's refusal goes with the branch on the same news.
+    // `refsSettled` would spawn a rev-list at the status rate. A branch's refusal goes with it on the same news.
     Connections {
         target: branchesModel
         function onRefsMoved() {
@@ -2725,10 +2725,10 @@ FocusScope {
     /// A rewrite this window ran — a rebase, a plan, `squash` / drop, a saved message — leaves the reader on the commit
     /// being read (規約 §履歴を合流させる「書き換える操作は同じコミットに留める」): a landing owed on what it became,
     /// which core tells by name. On the answer, not on that commit leaving the graph: a pushed or tagged one stays, on
-    /// its own row. Not on the row it stood on either: a plan moves it, and `--date-order` lifts what is dated now above
-    /// another branch's newer commit. Nothing where it became nothing — dropped, folded into another, or on no line
-    /// that was rewritten: gone from the graph, it is followed as any commit that vanishes (`followVanishedCommit`). A
-    /// choice of several is left to the pass (`onStatsChanged`).
+    /// its own row. Not on the row it stood on either: a plan moves it, and `--date-order` lifts what is dated now
+    /// above another branch's newer commit. Nothing where it became nothing — dropped, folded into another, or on no
+    /// line that was rewritten: gone from the graph, it is followed as any commit that vanishes
+    /// (`followVanishedCommit`). A choice of several is left to the pass (`onStatsChanged`).
     ///
     /// A saved message is asked of the commit being read, so its landing answers the press. The others were pressed on
     /// another row as a rule: theirs follows the tree, and takes the view only from a commit in sight. Headless:
@@ -3464,8 +3464,8 @@ FocusScope {
     /// not out of reach — and while a stream brings the rows back from nothing (`GraphModel.loading`, a Reload's): a
     /// row not back yet is no further away than it was. Read again on each `statsChanged` as the graph's rows move — a
     /// press on `Load more` walks toward it; not a binding, since `graphModel.rowOf` is a slot and no binding follows a
-    /// slot. Headless: `recover-escape`'s `notLoaded=`. An entry with nothing to draw (`recoverDraws`) waits for no walk:
-    /// every part of it is in reach at the pick.
+    /// slot. Headless: `recover-escape`'s `notLoaded=`. An entry with nothing to draw (`recoverDraws`) waits for no
+    /// walk: every part of it is in reach at the pick.
     property var recoverReach: []
     function readRecoverReach() {
         const picked = page.recoverPicked
@@ -3668,8 +3668,8 @@ FocusScope {
         page.owedDetails = detailsModel.loading
         // Every answer still awaited was that session's and will not come here (`Hub::let_go_of_session`): the presses'
         // waits go with the tab's, but for a branch's push, whose answer the session left still gives
-        // (`ops::Answers::stand_elsewhere`, `TabMsg::LeftAnswered`) — as it does a commit's landing, for the draft filed
-        // above (`Hub::commit_landed`). The landings go too: they are about the tree left.
+        // (`ops::Answers::stand_elsewhere`, `TabMsg::LeftAnswered`) — as it does a commit's landing, for the draft
+        // filed above (`Hub::commit_landed`). The landings go too: they are about the tree left.
         page.wantHeadMessage = false
         page.moveLanding = ""
         page.dropLandings()
@@ -4234,8 +4234,8 @@ FocusScope {
     // stop (`session::build::carry_across`): the STASHES count and the graph's stash row are what say where it went.
     // Paid once both halves are in: a status after the write (`pendingWipFromSeq`) and the graph holding the worktree's
     // row. **Asked from every side** — the answer, the status, the graph's finish pass: a poll goes on under a merge or
-    // a replay (`RepoSession::begin_poll`) and can draw the stopped tree before git's answer drains, and the write's own
-    // walk then finds that picture on screen and sends no pass (`RepoSession::install_off_screen`).
+    // a replay (`RepoSession::begin_poll`) and can draw the stopped tree before git's answer drains, and the write's
+    // own walk then finds that picture on screen and sends no pass (`RepoSession::install_off_screen`).
     // Headless: `merge-stops` / `cherry-pick-stops` / `revert-stops` / `rebase-stops` / `drop-stops`; the poll's pass
     // first, `rebase-stops main:drawn`.
     property bool pendingWipSelect: false
@@ -5102,8 +5102,8 @@ FocusScope {
         splitWatch.dragPast(which)
     }
     /// Automation: the split bar `place` names — `sidebar` / `details` / `log` (`SplitBarWatch.barFor`) — whose
-    /// double-click a run raises, and the right pane's or the log's floor, which the run's own working of where it lands
-    /// is held to (`_PGG_AUTO_ACT=divider-double`).
+    /// double-click a run raises, and the right pane's or the log's floor, which the run's own working of where it
+    /// lands is held to (`_PGG_AUTO_ACT=divider-double`).
     function splitBarFor(place) {
         return splitWatch.barFor(place)
     }

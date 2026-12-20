@@ -585,8 +585,8 @@ AutoActPart {
             }
         } else if (act === "stash-file") {
             // One file put away through its row's menu, the rest of the tree left standing: told from a stash of the
-            // whole tree by what still stands, from a discard by the entry made (`stashedLine`). `--preset dirty`, whose
-            // one entry is this run's.
+            // whole tree by what still stands, from a discard by the entry made (`stashedLine`). `--preset dirty`,
+            // whose one entry is this run's.
             wipPane.chooseOnly("unstaged", arg)
             page.openFileMenu("unstaged", arg)
             if (!driver.pressRowOnce(fileRowMenu.stashItem))

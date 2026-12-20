@@ -220,9 +220,9 @@ AutoActPart {
                                 + " branch=" + worktree.branch })
         }
         /// A file saved outside under a range measured from an uncommitted row (`RepoPage.chooseRange`): the status it
-        /// brings leaves the pane on the choice (`wip=`), one of its commits being read (`read=`) and the current row on
-        /// the one pressed (`current=`) — all three witnessed at the next Shift press, two rows on, which measures from
-        /// the uncommitted row again: `chosen=` / `lit=` against every commit between (`of=`).
+        /// brings leaves the pane on the choice (`wip=`), one of its commits being read (`read=`) and the current row
+        /// on the one pressed (`current=`) — all three witnessed at the next Shift press, two rows on, which measures
+        /// from the uncommitted row again: `chosen=` / `lit=` against every commit between (`of=`).
         function savedUnder() {
             const op = chosenRowTimer
             if (op.at("start")) {
@@ -305,7 +305,7 @@ AutoActPart {
             return chooseTimer.rows[1] + 2
         }
         /// Through the page's own opener, the one a file row's press goes to; the stack is the shot, so its rows are
-        /// waited for. `bands=` is the claim; the picture is read for the order band, heading, lines, band, heading, lines.
+        /// waited for. `bands=` is the claim; the picture is read for the order band, heading, lines, twice over.
         function stacked() {
             const op = chosenRowTimer
             if (op.at("start")) {

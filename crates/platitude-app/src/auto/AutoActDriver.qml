@@ -578,11 +578,11 @@ Item {
         return driver.pressWrite("hold", () => held.completeHold() !== false)
     }
     /// A menu's row pressed as a hand presses it, run to its end — every press of a row that counts them, the click of
-    /// one that does not —, and only where a hand could (`AppMenuItem.completeHold`): its menu goes down with the press,
-    /// every level of it. The row that keeps its menu up for git's answer (`BranchDeleteRow`) goes through `holdToEnd`.
-    /// Answers whether it went in. A row out of a hand's reach takes nothing, its menu stays, and the line names it: a
-    /// sampler presses again on its next beat, a verb that presses once ends there (`pressRowOnce`). A write goes in
-    /// through `pressWrite`, with this as its press.
+    /// one that does not —, and only where a hand could (`AppMenuItem.completeHold`): its menu goes down with the
+    /// press, every level of it. The row that keeps its menu up for git's answer (`BranchDeleteRow`) goes through
+    /// `holdToEnd`. Answers whether it went in. A row out of a hand's reach takes nothing, its menu stays, and the line
+    /// names it: a sampler presses again on its next beat, a verb that presses once ends there (`pressRowOnce`). A
+    /// write goes in through `pressWrite`, with this as its press.
     // reach(press)
     function pressRow(row) {
         if (row.completeHold())
@@ -923,8 +923,8 @@ Item {
     // Which verbs write, defer their completion or are owed a status: three lists, read only from `prepareCompletion`.
     readonly property AutoActCompletion completion: AutoActCompletion { id: completion }
 
-    /// The verbs, grouped by what they act on (`AutoActPart`). A family's `run(act, arg)` runs `act` if it is one of the
-    /// family's, and says whether it was.
+    /// The verbs, grouped by what they act on (`AutoActPart`). A family's `run(act, arg)` runs `act` if it is one of
+    /// the family's, and says whether it was.
     AutoActWipVerbs { id: wipVerbs; driver: driver }
     AutoActEolVerbs { id: eolVerbs; driver: driver }
     AutoActFileRowVerbs { id: fileRowVerbs; driver: driver }

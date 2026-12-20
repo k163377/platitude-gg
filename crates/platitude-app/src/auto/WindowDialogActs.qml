@@ -305,14 +305,14 @@ Item {
     }
     // A WORKTREES row whose worktree will not open: the tab stays where it stands, none is added, the notice bar says
     // which worktree and what its folder is now (`RepoPage.refuseWorktree`; デザイン規約 §リポジトリを開く), and the row
-    // wears the `!` from then on (`mark=`; `hub::refusals`). Window-level, as the answer is the strip's. The argument is
-    // the row's folder. `gone` (`--preset worktrees`) has none on the disk, which its row says before the press.
+    // wears the `!` from then on (`mark=`; `hub::refusals`). Window-level, as the answer is the strip's. The argument
+    // is the row's folder. `gone` (`--preset worktrees`) has none on the disk, which its row says before the press.
     // `<folder>:broken` has its `.git` broken under the press, so the list knows of nothing and the road is the one a
     // worktree that opens takes: the landing the page owes (`WorktreeBranchFlow.owed`) is let go of, or the run never
     // settles. `<folder>:another` has it lead to another repository's, made under the press: git opens the folder, and
     // it is no worktree of this one. `:hover` behind either rests the hand on the row once it is marked, and `hover=`
-    // holds what comes out against the notice — the picture then has the eye where the mark stood. A tab added ends
-    // the run too, and the line says so (`grew=`).
+    // holds what comes out against the notice — the picture then has the eye where the mark stood. A tab added ends the
+    // run too, and the line says so (`grew=`).
     WindowStage {
         id: notOpenedTimer
         name: "worktree_not_opened"

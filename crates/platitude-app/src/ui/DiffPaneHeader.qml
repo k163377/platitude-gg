@@ -145,9 +145,9 @@ Rectangle {
                     color: Theme.textSecondary
                 }
                 // The path is a name: as code behind the file's mark (デザイン規約 §ref の種別「ファイルの名前の印」), a
-                // step down with the band's words (`Words.nameInk`), as the worktree's name after it. In a field the reader
-                // can copy from (規約 §右のペインの字は掴める), cut in the middle: both ends tell a path apart, and the
-                // field keeps the whole path, so a copy never carries the `…` or the mark.
+                // step down with the band's words (`Words.nameInk`), as the worktree's name after it. In a field the
+                // reader can copy from (規約 §右のペインの字は掴める), cut in the middle: both ends tell a path apart,
+                // and the field keeps the whole path, so a copy never carries the `…` or the mark.
                 NameRun {
                     id: titleRun
                     Layout.alignment: Qt.AlignBaseline

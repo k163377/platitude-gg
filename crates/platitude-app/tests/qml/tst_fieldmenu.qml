@@ -248,7 +248,7 @@ Item {
             compare(seat.item.rowWords(false), table)
         }
 
-        /// A box being written in stays written in under its own menu, which takes the focus to answer the keys: amend's
+        /// A box being written in stays written in under its menu, which takes the focus to answer the keys: amend's
         /// row stays up under it, Escape closes only the card, and the caret is back in the box as the card goes.
         function test_a_box_being_written_in_stays_so_under_its_menu() {
             message.setMessage("a summary", "a description")

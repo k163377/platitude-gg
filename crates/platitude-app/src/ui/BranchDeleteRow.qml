@@ -14,8 +14,8 @@ AppMenuItem {
 
     // The delete names its target: during the hold, what is about to go has to be readable on the row itself
     // (デザイン規約 §メニュー「例外は削除行だけ」).
-    /// `card.refused` as latched at the first press: the warning's count (`AppMenuItem.armedPresses`) means refused, the
-    /// plain delete's means not. Read live, git's answer to the last attempt would re-word the row between presses
+    /// `card.refused` as latched at the first press: the warning's count (`AppMenuItem.armedPresses`) means refused,
+    /// the plain delete's means not. Read live, git's answer to the last attempt would re-word the row between presses
     /// (デザイン規約 §回数押し).
     readonly property bool shownRefused: deleteRow.armedPresses >= Metrics.holdPressesWarned
 

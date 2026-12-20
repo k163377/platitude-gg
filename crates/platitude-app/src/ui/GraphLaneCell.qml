@@ -25,8 +25,8 @@ Item {
     required property string stashRef
     /// The search passed this row over: its lanes, its marks and its face all go down.
     required property bool dimmed
-    /// The discard log's entry would bring this row back: its mark is ringed dashed, as the uncommitted row's is — in the
-    /// graph a dashed ring is "not in the history yet" (`platitude_core::discards`). User decision — ask before
+    /// The discard log's entry would bring this row back: its mark is ringed dashed, as the uncommitted row's is — in
+    /// the graph a dashed ring is "not in the history yet" (`platitude_core::discards`). User decision — ask before
     /// changing.
     property bool provisional: false
     /// What lies under the ink at the column's edge, washes folded in — where it all sinks (`LaneDissolve`).
@@ -77,12 +77,12 @@ Item {
     }
     Component.onCompleted: laneCell.loadFace()
 
-    // The ink's clipper, `spaceSm` past the column to where the message tick stands, the whole strip the dissolve covers
-    // (`LaneDissolve`). Lanes and faces reach it alike: the edge is the dissolve's, laid over the
-    // canvas, so nothing inside the paint depends on where the column ends: a `ctx.clip()` reading `xOffset` stays at
-    // the old place while the canvas slides undrawn, and cuts only the lanes short (`tst_laneedge`). One canvas, not
-    // two — each is an image plus a texture on every row, and the order never changes (lanes, the row's mark, faces).
-    // The badge's punch-out (`destination-out`) is one stroke on the faces' side that takes lanes and face alike.
+    // The ink's clipper, `spaceSm` past the column to where the message tick stands, the whole strip the dissolve
+    // covers (`LaneDissolve`). Lanes and faces reach it alike: the edge is the dissolve's, laid over the canvas, so
+    // nothing inside the paint depends on where the column ends: a `ctx.clip()` reading `xOffset` stays at the old
+    // place while the canvas slides undrawn, and cuts only the lanes short (`tst_laneedge`). One canvas, not two — each
+    // is an image plus a texture on every row, and the order never changes (lanes, the row's mark, faces). The badge's
+    // punch-out (`destination-out`) is one stroke on the faces' side that takes lanes and face alike.
     // Not `Shape` (rejected): it has no punch, and a disc in the ground colour standing in for one breaks on the chosen
     // row's highlight. Redrawing the lanes as shapes means redesigning the marks without the punch first. Cut sideways
     // only (`SideClip`): the lanes run from row to row, and a clipper cut at the row's edges drops a seam's pixel.

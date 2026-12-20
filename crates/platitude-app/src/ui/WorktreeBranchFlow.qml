@@ -199,8 +199,8 @@ Item {
     /// The tab sent to the worktree at `path`, by any road (`RepoPage.enterWorktree`): straight there where it has a
     /// branch to land on — out, or kept by a stopped operation — or an operation stands there, else there on a new
     /// branch under its folder's name, or the question where that name is turned down. What stands there is settled
-    /// again on arrival (`arrived`): the listing read it earlier, and unmerged paths are not in it. The worktree the tab
-    /// stands in, one the list does not hold and one listed without its `.git` (`PRUNABLE`) go as asked, git saying
+    /// again on arrival (`arrived`): the listing read it earlier, and unmerged paths are not in it. The worktree the
+    /// tab stands in, one the list does not hold and one listed without its `.git` (`PRUNABLE`) go as asked, git saying
     /// what is there.
     function enter(path) {
         if (path === "")

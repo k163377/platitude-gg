@@ -36,13 +36,13 @@ AutoActPart {
     /// (`RecoverPane.FoldSection.pinPlace`).
     /// `<gesture>:<row>` puts a hand on a row of the entry on the graph: `menu` right-clicks it and, where that opens
     /// nothing, double-clicks it and puts the same two in from its chip's list; `dbl` double-clicks it; `again` clicks
-    /// it twice, spaced as a rename's two clicks are, then a dim named row at once. `tip` is the entry's tip, `list` the
-    /// same row from its chip's list (`dbl` only), `passed` the first row built that it leaves dim with a name on it.
-    /// `away`, with `dbl`, then walks away from the question the double-click raised over the band, and raises a report
-    /// over the band and reads it: `swapped=` is each of the four — the question, the band back, the report, the band
-    /// back — taking the place of the bar before it, at its height in the press's own frame (`RepoPage.startRowAsk`,
-    /// `askHandsOver`, `raiseNotice`, `hideNotice`), the graph's place kept where the question is one of the two: it
-    /// reaches the list in another pass than the page's bars (`PlaceKeep`).
+    /// it twice, spaced as a rename's two clicks are, then a dim named row at once. `tip` is the entry's tip, `list`
+    /// the same row from its chip's list (`dbl` only), `passed` the first row built that it leaves dim with a name on
+    /// it. `away`, with `dbl`, then walks away from the question the double-click raised over the band, and raises a
+    /// report over the band and reads it: `swapped=` is each of the four — the question, the band back, the report, the
+    /// band back — taking the place of the bar before it, at its height in the press's own frame
+    /// (`RepoPage.startRowAsk`, `askHandsOver`, `raiseNotice`, `hideNotice`), the graph's place kept where the question
+    /// is one of the two: it reaches the list in another pass than the page's bars (`PlaceKeep`).
     /// `floor` stands the window on its floor, both ways, with the log up once the entry is on the graph: the shortest
     /// column there is, and the graph at its narrowest. `notice` or `askform` raises there what comes over the band,
     /// the push refused or the first push's question, about a 49-character name with `long`: one bar stands at a time,

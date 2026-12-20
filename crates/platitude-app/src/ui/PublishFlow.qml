@@ -372,9 +372,9 @@ Item {
     /// for the answer just given, and throw it away. Right after `UpstreamFlow` took a name not here, this opens on it.
     /// Otherwise the field defaults to the branch's own name. Net: `publish-upstream`.
     function startPublishAsk(branch, upstream, oidHex) {
-        // On the upstream where a remote here owns its name, else on the default remote and the branch's own name. A gone
-        // branch here (`remote = .`) names no remote and opens on that guess: a plain `git push` refuses that shape too,
-        // so the row's `to…` says "not in one go; decide where it goes again".
+        // On the upstream where a remote here owns its name, else on the default remote and the branch's own name. A
+        // gone branch here (`remote = .`) names no remote and opens on that guess: a plain `git push` refuses that
+        // shape too, so the row's `to…` says "not in one go; decide where it goes again".
         const place = publishFlow.remotesModel.questionOpensOn(upstream, publishFlow.repoTab.defaultRemote, branch)
         publishFlow.publishLocal = branch
         publishFlow.publishRemote = place.remote

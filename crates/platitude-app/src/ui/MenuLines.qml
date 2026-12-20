@@ -330,9 +330,9 @@ QtObject {
                 level.moveItem(from, groups.length)
             groups.push(entry.group)
         }
-        // Made under the menu's face, an item every menu has, then moved into the list by `insertItem`; `removeItem` above
-        // destroys it. Made under the menu itself, which is no item, it stands out of the scene and Qt warns; made under
-        // the menu's list, it does not divide (`tst_menulines`).
+        // Made under the menu's face, an item every menu has, then moved into the list by `insertItem`; `removeItem`
+        // above destroys it. Made under the menu itself, which is no item, it stands out of the scene and Qt warns;
+        // made under the menu's list, it does not divide (`tst_menulines`).
         if (feet > 0)
             level.insertItem(level.count - feet, dividerPart.createObject(level.background, { "inMenu": level }))
         for (let at = groups.length - 1; at > 0; at--) {

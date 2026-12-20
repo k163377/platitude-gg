@@ -287,8 +287,8 @@ Item {
             aim(-1, true)
             compare(groundAt(added, 400), rest, "under the heading's words")
         }
-        /// A file offered whole (`DiffPane.partsRefusedWhy`): the two words and the mark stand where they would, greyed,
-        /// saying why in their tip, and a hand on them lights nothing.
+        /// A file offered whole (`DiffPane.partsRefusedWhy`): the two words and the mark stand where they would,
+        /// greyed, saying why in their tip, and a hand on them lights nothing.
         function test_refused_tools_stand_grey_and_light_nothing() {
             aim(1, false)
             const ink = inkAt(added, markAt(added, 0))

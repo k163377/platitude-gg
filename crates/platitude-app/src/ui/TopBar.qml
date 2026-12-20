@@ -192,8 +192,8 @@ Rectangle {
     readonly property string branchTrackPlace: branchPick.trackPlace
     readonly property bool branchNameTurned: branchPick.foldTurn === 90
     /// Automation: a row of each card that stands, clicked where a hand could (`AppMenuItem.completeHold`), so
-    /// everything after it is the wiring a hand goes through. Each answers whether a row took the press: the listing may
-    /// not have landed, and a press at nothing is not one to wait on.
+    /// everything after it is the wiring a hand goes through. Each answers whether a row took the press: the listing
+    /// may not have landed, and a press at nothing is not one to wait on.
     function pickBranchRow(name) {
         // A card never built holds no rows.
         if (branchMenuSeat.item === null)

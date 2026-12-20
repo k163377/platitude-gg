@@ -277,8 +277,9 @@ Item {
             + " travels=" + tabStrip.frontAskTravels + " stood=" + tabStrip.stood
             + " front=" + (tab ? tab.tab_id + ":" + tab.index + "@" + Math.round(tab.x) + "+" + Math.round(tab.width)
                                 : "none")
-            + " cx=" + Math.round(tabs.contentX) + " ox=" + Math.round(tabs.originX) + " cw=" + Math.round(tabs.contentWidth)
-            + " vw=" + Math.round(tabs.width) + " to=" + Math.round(tabRun.wholeAt(tab))
+            + " cx=" + Math.round(tabs.contentX) + " ox=" + Math.round(tabs.originX)
+            + " cw=" + Math.round(tabs.contentWidth) + " vw=" + Math.round(tabs.width)
+            + " to=" + Math.round(tabRun.wholeAt(tab))
     }
 
     /// Automation (`tab-pin-go`): the stand-in pressed, at its own signal.

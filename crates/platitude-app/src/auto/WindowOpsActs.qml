@@ -147,7 +147,7 @@ Item {
                 return
             }
             if (door === "repo" && op.keptOr("headAt", 0) === 0 && acts.topBar.branchName !== "")
-                // waits(measured): the other end of `headMs=`, to the sampler's tick — printed and compared with nothing
+                // waits(measured): the other end of `headMs=`, to the sampler's tick — printed, compared with nothing
                 op.witness("headAt", Date.now())
             op.complete({
                 "name": "ops_pick_landed",

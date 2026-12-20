@@ -23,8 +23,8 @@ ActionButton {
     /// Where an overwrite is the only send there is — which standings those are is core's
     /// (`remote::PushStanding::overwrites`, `pushFacts.overwrites`). There the button takes the hold and a click does
     /// nothing, and the hold is the confirmation (no dialog — the lease guards it, §相手の履歴を置き換える). What it costs
-    /// is the far side's `behind` commits, said in one sentence for both standings (`sentenceTo`). Out of reach, the way
-    /// back from a history sent and then regretted would leave the screen.
+    /// is the far side's `behind` commits, said in one sentence for both standings (`sentenceTo`). Out of reach, the
+    /// way back from a history sent and then regretted would leave the screen.
     readonly property bool forceShape: pushButton.facts !== null && pushButton.facts.overwrites
     /// A send there is, but another write holds its doors (`PublishFlow.pushDoorsOpen`) — the button is down for that.
     readonly property bool doorShut: pushButton.curPage !== null && !pushButton.curPage.planShown

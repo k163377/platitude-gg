@@ -182,8 +182,8 @@ AutoActPart {
         }
         function said() {
             const owner = menuBlockTimer.display
-            // `copied=`: the last segment of what the row `back-item` pressed put on the clipboard — the path card's row
-            // reaching the page's clipboard through every hand on the way.
+            // `copied=`: the last segment of what the row `back-item` pressed put on the clipboard — the path card's
+            // row reaching the page's clipboard through every hand on the way.
             if (owner === "eol" || owner === "eol-key")
                 return "path=" + (wipPane.eolCardOpen ? wipPane.eolHoverCard.path : "")
                        + (menuBlockTimer.stage === "back-item"

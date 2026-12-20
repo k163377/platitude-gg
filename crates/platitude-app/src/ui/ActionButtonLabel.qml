@@ -595,7 +595,7 @@ Item {
     // the box has no room for the `!` and would stand it against the frame.
     WordShoulderMark {
         id: alertMark
-        // Folded, the seat wears it instead (`ActionButtonSeat.cornerAlert`); a phrase, at its left end (`phraseAlert`).
+        // Folded, the seat wears it instead (`ActionButtonSeat.cornerAlert`); a phrase at its left end (`phraseAlert`).
         visible: btnLabel.alert && !btnLabel.folded && !btnLabel.phrased
         tint: btnLabel.alertTone
         wordEnd: headText.x + btnLabel.inkWidth

@@ -243,7 +243,7 @@ Rectangle {
         id: textView
         /// The text drawn on whole device pixels, as a list's rows are (`AppListView`): a short pane sizes the box by
         /// the window's height, and the scroll's ends with it. Set on the flickable the view makes for itself, which
-        /// holds no `contentMove`, so `WindowPixels.drawnY` does not read it: nothing in the text is placed by the rule.
+        /// holds no `contentMove`, so `WindowPixels.drawnY` does not read it: nothing in the text goes by the rule.
         readonly property Translate textLand: Translate {
             y: WindowPixels.land(textView.contentItem.contentItem)
         }

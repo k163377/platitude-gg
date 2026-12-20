@@ -279,9 +279,9 @@ QtObject {
         - AppBackend.defaultDetailsWidth() - 2 * Theme.splitterWidth
     /// A double-click on one of the page's split bars (`SplitHandleBar.doubled`): the pane that bar moves at a first
     /// launch's size scaled to this window (`acrossShare` / `downShare`), down to its floor — written where a drag
-    /// writes, so a window narrowed after still squeezes it as it would a dragged width. Under a fold the reader did not
-    /// make, the width a hand left the right pane at goes too (`rightDraggedWidth`): the fold then holds the pane at
-    /// that size beside the open list. The list's bar beside the rail moves nothing, as its drag does nothing.
+    /// writes, so a window narrowed after still squeezes it as it would a dragged width. Under a fold the reader did
+    /// not make, the width a hand left the right pane at goes too (`rightDraggedWidth`): the fold then holds the pane
+    /// at that size beside the open list. The list's bar beside the rail moves nothing, as its drag does nothing.
     function resetSplitBar(bar) {
         if (!bar.sideways) {
             layout.commandsSeat.SplitView.preferredHeight = Math.max(layout.commandsMinHeight,

@@ -79,11 +79,11 @@ QtObject {
         font.weight: Theme.fontWeightStrong
         text: "n"
     }
-    /// The chip column's own width, a first launch's: a pushed branch's or tag's chip — the cloud's seat after the name,
-    /// as `RefChip` seats it — keeping `Metrics.labelColChars` of its name whole, `n`s of the chip's face in the strong
-    /// weight the current branch wears (a face whose strong `n` is wider, Linux's, leaves the other chips a character
-    /// more), plus the frame's padding and the `spaceSm` `GraphRowChips` keeps in front of the chip. Whole pixels up,
-    /// so the last character is never a fraction short.
+    /// The chip column's own width, a first launch's: a pushed branch's or tag's chip — the cloud's seat after the
+    /// name, as `RefChip` seats it — keeping `Metrics.labelColChars` of its name whole, `n`s of the chip's face in the
+    /// strong weight the current branch wears (a face whose strong `n` is wider, Linux's, leaves the other chips a
+    /// character more), plus the frame's padding and the `spaceSm` `GraphRowChips` keeps in front of the chip. Whole
+    /// pixels up, so the last character is never a fraction short.
     readonly property real labelColW: Math.ceil(Metrics.labelColChars * chipStrongLetterInk.advanceWidth)
                                       + chipCard.furnitureFor(false, true, 0) + chipCard.sides + Theme.spaceSm
     // The chip column's floor — name, furniture, and the `spaceSm` `GraphRowChips` keeps in front of the chip; move

@@ -306,8 +306,8 @@ AutoActPart {
         return true
     }
     /// The plain delete of the menu just raised, by its row's own two presses, which keep the menu up
-    /// (`BranchDeleteRow`'s `onHeld`). A branch answered unmerged as its card opened has the row on the warning's count,
-    /// which is `branch -D` and no plain delete: no press goes in there, as none does on a row out of a hand's reach.
+    /// (`BranchDeleteRow`'s `onHeld`). A branch answered unmerged as its card opened has the row on the warning's
+    /// count, which is `branch -D` and no plain delete: no press goes in, as none does on a row out of a hand's reach.
     function pressPlainDelete(row) {
         if (row.holdPresses < Metrics.holdPressesWarned)
             driver.holdToEnd(row)

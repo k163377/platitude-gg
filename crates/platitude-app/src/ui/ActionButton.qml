@@ -487,7 +487,7 @@ HoverToolButton {
         // answers the same four: `lineWord` / `lineSeat`, the line the widths are measured off, and `shownWord` /
         // `shownSeat`, what is drawn.
         //
-        // At its own depth about the cell's middle, where the cell is shallower: a button held to `controlHeight` leaves
+        // At its own depth about the cell's middle where the cell is shallower: a button held to `controlHeight` leaves
         // between its paddings less than a line of words, and a layout given less than its line hangs it from the top.
         Loader {
             id: shape
