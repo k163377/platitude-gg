@@ -9,14 +9,14 @@
 use std::sync::Arc;
 
 use platitude_core::session::{
-    FollowUp, PassHooks, PassStep, RefreshOutcome, RelaidRow, RepoSession, RuleBook, SessionEvent,
+    FollowUp, PassHooks, PassStep, RefreshOutcome, RelaidRow, RepoSession, SessionEvent,
 };
 
 use crate::support::oid;
 use crate::support::remote::{origin_and_clone, row};
 use crate::support::session::{
-    CaptureSink, PassDoors, TestSession, open_with_doors, opened, quiet, scenario, whatever_at,
-    write_answer, write_settled,
+    CaptureSink, PassDoors, TestSession, drawn_in, open_with_doors, opened, quiet, scenario,
+    stand_in, write_answer, write_settled,
 };
 use crate::support::wait::bounded;
 use crate::support::{TestRepo, barrier_hook};
@@ -642,21 +642,6 @@ async fn a_refused_removal_puts_its_commits_back_at_the_answer() {
     session.close_and_wait().await;
 }
 
-/// Whether a graph event puts the commit `oid` (hex) on screen — laid out
-/// again, swapped in, or streamed.
-fn drawn_in(event: &SessionEvent, oid: &str) -> bool {
-    match event {
-        SessionEvent::LogRelaid { rows, .. } => rows.iter().any(|row| match row {
-            RelaidRow::Moved { oid: at, .. } => at.to_hex() == oid,
-            RelaidRow::Made(row) => row.oid().is_some_and(|at| at.to_hex() == oid),
-        }),
-        SessionEvent::LogReplaced { rows, .. } | SessionEvent::LogChunk { rows, .. } => rows
-            .iter()
-            .any(|row| row.oid().is_some_and(|at| at.to_hex() == oid)),
-        _ => false,
-    }
-}
-
 /// A worktree with a branch out holds no commit of its own, but marks the
 /// branch as another's: the mark goes with the press, before git runs.
 #[tokio::test(flavor = "multi_thread")]
@@ -762,22 +747,9 @@ async fn deleting(ends: &str) -> Deleting {
 }
 
 impl Deleting {
-    /// The session the tab stands on next, in the worktree beside, over the
-    /// graph this one drew (`Hub::restand_tab`).
+    /// The session the tab stands on next, in the worktree beside.
     fn stand_beside(&self, doors: Option<Arc<dyn PassHooks>>) -> (Arc<CaptureSink>, TestSession) {
-        let drawn = self.session.take_drawn_graph(|| {});
-        self.session.close();
-        let sink = CaptureSink::over(&self.beside);
-        let next = RepoSession::open_standing_in(
-            crate::support::exec::isolated(),
-            tokio::runtime::Handle::current(),
-            whatever_at(&self.beside),
-            sink.clone(),
-            doors,
-            RuleBook::default(),
-            Some(drawn),
-        );
-        (sink, TestSession::new(next))
+        stand_in(&self.session, &self.beside, doors)
     }
 
     /// Lets git go on, and answers what it said of the delete.

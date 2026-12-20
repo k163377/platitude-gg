@@ -746,6 +746,28 @@ fn start(
     (sink, TestSession::new(session))
 }
 
+/// The session a tab stands on next, in the worktree at `path`, over the
+/// graph `session` drew — which is closed (the app's `Hub::restand_tab`).
+pub fn stand_in(
+    session: &RepoSession,
+    path: &std::path::Path,
+    doors: Option<Arc<dyn PassHooks>>,
+) -> (Arc<CaptureSink>, TestSession) {
+    let drawn = session.take_drawn_graph(|| {});
+    session.close();
+    let sink = CaptureSink::over(path);
+    let next = RepoSession::open_standing_in(
+        crate::support::exec::isolated(),
+        tokio::runtime::Handle::current(),
+        whatever_at(path),
+        sink.clone(),
+        doors,
+        RuleBook::default(),
+        Some(drawn),
+    );
+    (sink, TestSession::new(next))
+}
+
 /// The two doors into a graph pass ([`PassHooks`]) that tests drive one
 /// through; [`open_with_doors`] hands them over.
 #[derive(Default)]
@@ -801,6 +823,21 @@ impl PassHooks for PassDoors {
             command: "git log".to_string(),
             message: "the graph walk was made to fail".to_string(),
         })
+    }
+}
+
+/// Whether a graph event puts the commit `oid` (hex) on screen — laid out
+/// again, swapped in, or streamed.
+pub fn drawn_in(event: &SessionEvent, oid: &str) -> bool {
+    match event {
+        SessionEvent::LogRelaid { rows, .. } => rows.iter().any(|row| match row {
+            RelaidRow::Moved { oid: at, .. } => at.to_hex() == oid,
+            RelaidRow::Made(row) => row.oid().is_some_and(|at| at.to_hex() == oid),
+        }),
+        SessionEvent::LogReplaced { rows, .. } | SessionEvent::LogChunk { rows, .. } => rows
+            .iter()
+            .any(|row| row.oid().is_some_and(|at| at.to_hex() == oid)),
+        _ => false,
     }
 }
 
