@@ -136,7 +136,7 @@ pub(super) async fn run_plan(
 /// refused or stopped, the screen says the landing and the count only, the
 /// log stays closed (user decision — ask before changing): the refusal is
 /// this carry's cue to go round, the stop is git's own landing. Headless:
-/// `drop-commit-go --preset drop-collides`, `drop-stops --preset
+/// `drop-commit-go row:1 --preset drop-collides`, `drop-stops row:2 --preset
 /// drop-stops`.
 ///
 /// Fired bare first: whether the tree is in the way is git's call, and a
