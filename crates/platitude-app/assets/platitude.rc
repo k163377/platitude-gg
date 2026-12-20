@@ -59,9 +59,9 @@ IDI_ICON1 ICON "platitude.ico"
 // restates it -- Info.plist leaves a @VERSION@ placeholder for the
 // packaging step for that reason, and this file cannot do even that,
 // because the compiled .res is checked in and linked as it stands.
-// Stamping a real version belongs to the packaging step (P5 notes). Saying
-// FILEVERSION 0,0,0,0 here would be a no-op anyway: it is what rc.exe
-// writes when the statement is absent, byte for byte.
+// Stamping a real version belongs to the packaging step (P5 notes, item
+// 11). Saying FILEVERSION 0,0,0,0 here would be a no-op anyway: it is what
+// rc.exe writes when the statement is absent, byte for byte.
 1 VERSIONINFO
 FILEOS 0x4      // VOS__WINDOWS32
 FILETYPE 0x1    // VFT_APP

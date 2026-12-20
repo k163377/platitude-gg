@@ -218,7 +218,7 @@ impl Hub {
     /// not open never becomes a tab: its page would hold nothing to read, and
     /// only its path would be carried to the next start. No waiting look
     /// either: the answer comes a frame or two after the picker closes (a
-    /// slow network share is an open item in P5-確認事項).
+    /// slow network share is an open item, P5-確認事項 §13).
     ///
     /// `false` with no runtime: nothing will ever answer.
     pub fn place_repo(&self, path: PathBuf, feed: Arc<Feed<OpenMsg>>) -> bool {
