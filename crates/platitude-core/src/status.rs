@@ -320,7 +320,7 @@ pub fn parse_status(bytes: &[u8]) -> Result<WorktreeStatus, StatusParseError> {
     let mut tokens = bytes
         .split(|b| *b == 0)
         .filter(|t| !t.is_empty())
-        .map(|t| String::from_utf8_lossy(t).into_owned());
+        .map(String::from_utf8_lossy);
 
     while let Some(token) = tokens.next() {
         if let Some(header) = token.strip_prefix("# ") {
@@ -352,7 +352,7 @@ pub fn parse_status(bytes: &[u8]) -> Result<WorktreeStatus, StatusParseError> {
                 let (xy, gitlink, path) = split_fields(rest, 7, &token)?;
                 let orig = tokens
                     .next()
-                    .ok_or_else(|| StatusParseError(token.clone()))?;
+                    .ok_or_else(|| StatusParseError(token.to_string()))?;
                 if xy.0 != '.' {
                     (&token, &orig).hash(&mut staged_print);
                 }
@@ -363,7 +363,7 @@ pub fn parse_status(bytes: &[u8]) -> Result<WorktreeStatus, StatusParseError> {
                     staged: xy.0,
                     unstaged: xy.1,
                     path,
-                    orig_path: Some(orig),
+                    orig_path: Some(orig.into_owned()),
                 });
             }
             // `u XY sub m1 m2 m3 mW h1 h2 h3 path`: 8 between XY and path.
@@ -384,7 +384,7 @@ pub fn parse_status(bytes: &[u8]) -> Result<WorktreeStatus, StatusParseError> {
             // Only `--ignored` emits `!`; skipped so a caller passing it
             // still parses.
             "!" => {}
-            _ => return Err(StatusParseError(token.clone())),
+            _ => return Err(StatusParseError(token.to_string())),
         }
     }
     status.staged_print = staged_print.finish();
