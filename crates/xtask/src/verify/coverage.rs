@@ -396,10 +396,9 @@ fn names_type(text: &str, stem: &str) -> bool {
 /// Every verb the window answers has to be one the page defers: the page
 /// dispatches every run it claims, the window's verbs too, and completes a
 /// verb that is not deferred itself — at the dispatch if one of its families
-/// takes the verb, at the write barrier if `isWriteAct` names it. Only a
-/// verb neither reaches is passed on (`auto_act unknown=`), so a gap here
-/// is silent until the verb moves into a page family or onto the write
-/// list, and then the shot runs ahead of the window's verb.
+/// takes the verb, at the write barrier if `isWriteAct` names it, the shot
+/// running ahead of the window's verb. A verb neither reaches is a
+/// misspelling to it, and ends the run (`super::child`).
 ///
 /// Refused as well where the check would hold nothing: a window file read
 /// short, no window verb read at all, or a ledger it cannot read.

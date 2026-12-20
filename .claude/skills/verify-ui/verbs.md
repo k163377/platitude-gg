@@ -2,7 +2,7 @@
 
 [SKILL.md](SKILL.md) の参照資料で、**索引** — 1 動詞 1 行(近縁動詞は束ねる)に**名前・引数 / preset・何を見せるか**だけを書く。**報告行の読み方・待ち・罠は各動詞のドライバのコメントが正本** — `crates/platitude-app/src/auto/*.qml` の `act === "<動詞>"`(窓側は `Harness.autoAct === "<動詞>"`)の隣と、判定は `crates/xtask/src/verify/verbs/*.rs` の `Verb` 行。どちらも**動詞名を `"<動詞>"` の綴りで Grep する**(この索引では動詞名で行を引き、行末の「詳細は」の先を開く)。追記も 1 動詞 1 行で、それ以上の説明はドライバのコメントへ書く(何本かの動詞が共有する読み方だけ §動詞ごとの読み方・仕込み)。
 
-**動詞を足す・消す・改名する時は登録表 `crates/xtask/verb-lines.txt` の行も揃える**(足した行には核の外で立てる部品を書く — run の `shown:` が会った物を言う。消した・改名した行は落とす、段分け表も) — `cargo xtask verbs` が崩れを言い、残した行は gate がその名前で走ろうとして `auto_act unknown=` から watchdog まで行く。
+**動詞を足す・消す・改名する時は登録表 `crates/xtask/verb-lines.txt` の行も揃える**(足した行には核の外で立てる部品を書く — run の `shown:` が会った物を言う。消した・改名した行は落とす、段分け表も) — `cargo xtask verbs` が崩れを言い、残した行は gate がその名前で走り、`auto_act unknown=` の行で終わって赤になる。
 
 ## 動詞一覧
 

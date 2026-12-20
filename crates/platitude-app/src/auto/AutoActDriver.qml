@@ -976,8 +976,8 @@ Item {
     AutoActMenuWaitVerbs { id: menuWaitVerbs; driver: driver }
 
     /// The dispatch, pressed as `act`'s input: the family that knows the verb presses it and starts what waits for
-    /// it. Answers whether the run goes on from here — a verb no family and no ledger knows is nobody's, and is left
-    /// to the watchdog. A verb whose report is read at once hands it over (`reportAtCompletion`) and completes from
+    /// it. Answers whether the run goes on from here — a verb no family and no ledger knows is nobody's, and ends
+    /// the run. A verb whose report is read at once hands it over (`reportAtCompletion`) and completes from
     /// `act` when the dispatch is through (`dispatchFinished`).
     function runAutoAct() {
         const act = Harness.autoAct
@@ -1034,7 +1034,8 @@ Item {
             || menuFollowVerbs.run(act, arg)
         if (!known && !driver.completionDeferred && !driver.writeExpected) {
             // Nobody's: no family took it, and every other verb the window answers (`perf` left above) is on the
-            // completion ledger (`cargo xtask verbs` holds it there) — a misspelling, left to the watchdog.
+            // completion ledger (`cargo xtask verbs` holds it there) — a misspelling, and the run ends on this line
+            // (`xtask::verify::child`).
             Harness.report("auto_act unknown=" + act)
             return false
         }

@@ -89,9 +89,8 @@ QtObject {
     ///
     /// **So does every verb the window answers** but `perf`, which the page never dispatches — held by
     /// `cargo xtask verbs`. The page dispatches the window's verbs too: it completes one itself where a family of its
-    /// own also takes it (`worktree-add`) or `isWriteAct` names it (the write barrier), and leaves the rest alone only
-    /// because no family knows them — the line a misspelling gets (`auto_act unknown=`, `AutoActDriver.runAutoAct`),
-    /// which stops being the answer once the verb joins a family or the write list.
+    /// own also takes it (`worktree-add`) or `isWriteAct` names it (the write barrier), and takes the rest for a
+    /// misspelling (`auto_act unknown=`, `AutoActDriver.runAutoAct`), a red the moment it is said.
     function defersCompletion(act) {
         return ["publish", "publish-taken", "publish-tip", "publish-remotes", "publish-add",
                 "publish-go", "publish-enter", "publish-new-go", "publish-dismiss",

@@ -112,16 +112,31 @@ const QML_REFUSED_ACCOUNT: &str = "the app said its QML would not load, so nothi
      the lines above are Qt's own account of it";
 
 /// What `line` decides of the run it is said in, if it does: the account of
-/// a run that can give no picture. The wait ends on that line, since nothing
-/// in a build without the harness would end the run before its ceiling.
+/// a run that can give no picture. The wait ends on that line, since two of
+/// the three leave the app standing for nothing: a build without the harness
+/// to the ceiling, having no watchdog, and a verb nobody takes to its
+/// watchdog, completing nothing. Behind Qt's load line the app ends itself.
 fn decides(line: &str) -> Option<String> {
     if qml_refused(line) {
         Some(QML_REFUSED_ACCOUNT.to_string())
     } else if built_without_the_harness(line) {
         Some(PLAIN_BUILD_ACCOUNT.to_string())
     } else {
-        None
+        let verb = unknown_verb(line)?;
+        Some(format!(
+            "the app knows no verb `{verb}`, so nothing would have completed this run — \
+             misspelt (.claude/skills/verify-ui/verbs.md lists them), or not in the build \
+             that ran"
+        ))
     }
+}
+
+/// The verb `line` says nobody takes: no family of the page's, and not one
+/// on its completion ledger (`AutoActDriver.runAutoAct`), where `cargo xtask
+/// verbs` holds every verb the window answers.
+fn unknown_verb(line: &str) -> Option<&str> {
+    let (_, verb) = line.split_once("bench: auto_act unknown=")?;
+    Some(verb.trim_end())
 }
 
 /// Starts the app, waits it out, and answers with everything it said.
@@ -718,6 +733,19 @@ mod tests {
             .as_deref(),
             Some(QML_REFUSED_ACCOUNT)
         );
+    }
+
+    /// A verb nobody takes decides the run, and is named; one that ran does
+    /// not.
+    #[test]
+    fn a_verb_the_app_does_not_know_decides_its_run() {
+        let dispatched = |said: &str| {
+            let line = format!("2026-12-20T00:13:25.1Z  INFO bench: auto_act {said}");
+            decided_by(&[WINDOW_LOADED, &line, "INFO bench: stage run=r1"])
+        };
+        let why = dispatched("unknown=comit-menu").expect("the run decided");
+        assert!(why.contains("comit-menu"), "{why}");
+        assert_eq!(dispatched("ran=commit-menu"), None);
     }
 
     /// The app ends itself right behind Qt's line, so the wait may meet its
