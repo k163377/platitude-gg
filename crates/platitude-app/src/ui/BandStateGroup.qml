@@ -474,7 +474,14 @@ Item {
         color: stateGroup.cellFolded && stateMouse.containsMouse ? Theme.bgHover : "transparent"
         Accessible.role: Accessible.Button
         Accessible.name: qsTr("What needs attention here")
-        Accessible.onPressAction: stateKeep.press({ "key": "state" })
+        // A reader's press opens the card as a hand's does, and the next puts it away: no hand is on the mark to leave
+        // it (`HoverSeat.unpoint`), and a press elsewhere is not what takes the card down (`BandStateCard`).
+        Accessible.onPressAction: {
+            if (stateGroup.stateCardOpen)
+                stateKeep.takeDown("click", false)
+            else
+                stateKeep.press({ "key": "state" })
+        }
         Rectangle {
             id: markFrame
             anchors.left: parent.left

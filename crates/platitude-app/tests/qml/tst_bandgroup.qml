@@ -393,6 +393,20 @@ Control {
             }
         }
 
+        /// The folded mark says to a screen reader what it is, its cut mark being no word, and a reader's press opens
+        /// the card a hand's does (.claude/rules-refs/app-ui.md「手で組んだ押せる物は役割・名前・押下を自分で言う」) —
+        /// and, with no hand on the mark to leave it, puts it away again.
+        function test_the_folded_mark_is_a_button_that_turns_the_card() {
+            group.windowAtFloor = true
+            const mark = markFrame().parent
+            compare([mark.Accessible.role, mark.Accessible.name], [Accessible.Button, "What needs attention here"])
+            verify(!group.stateCardOpen)
+            mark.Accessible.pressAction()
+            tryVerify(() => group.stateCardOpen)
+            mark.Accessible.pressAction()
+            tryVerify(() => !group.stateCardOpen)
+        }
+
         function test_the_window_on_its_floor_takes_the_words() {
             verify(group.stateWordsShown)
             group.windowAtFloor = true
