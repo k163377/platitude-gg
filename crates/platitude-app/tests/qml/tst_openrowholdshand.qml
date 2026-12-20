@@ -25,6 +25,8 @@ Item {
     /// (`RepoPage.menuDoor`, read as `OpenRowSeat.menuOnRow` reads it).
     property bool refuse: false
     property string menuKey: ""
+    /// The row a name box is open on, as the panel says it (`SidebarRowGestures.editKey`).
+    property string editKey: ""
     Popup {
         id: menu
         width: 160
@@ -37,6 +39,7 @@ Item {
         id: openRow
         hand: hand
         menuDoor: menu.visible && root.menuKey !== "" ? { "area": "sidebar", "key": root.menuKey } : null
+        editKey: root.editKey
         host: root
     }
     /// Where the open row's lines are, as the panel answers it (`NavSections.openFactsItem`).
@@ -147,6 +150,7 @@ Item {
         function cleanup() {
             menu.close()
             root.menuKey = ""
+            root.editKey = ""
             openRow.seat.hold("reread", false)
             openRow.seat.takeDown("cleanup", false)
             openRow.seat.latchedKey = ""
@@ -231,6 +235,27 @@ Item {
 
             menu.close()
             tryCompare(row, "factsOpen", false, undefined, "once the menu goes, the hand off the row closes it")
+        }
+
+        /// A name box opened on the open row folds it under a hand that never left — the lines opening and closing move
+        /// the rows, and the box with them — and the row keeps the light. Nothing opens while the box stands, the hand
+        /// moving on the row or not; the hand's move after it has gone opens the row again.
+        function test_a_name_box_opened_on_the_open_row_folds_it_under_the_hand() {
+            const row = testCase.row
+            const x = panel.width / 2
+            mouseMove(panel, x, Theme.rowHeight / 2)
+            tryCompare(row, "factsOpen", true, undefined, "the row opens under the hand")
+
+            root.editKey = row.rowKey
+            compare(row.factsOpen, false, "the box folds it at once")
+            verify(row.washLit, "the hand is on the row all the same")
+            mouseMove(panel, x + Theme.spaceSm, Theme.rowHeight / 2)
+            compare(Turn.deciding(testCase, Hovers), [], "nothing hover puts out is on its way")
+            compare(row.factsOpen, false, "and the row stays shut under the box")
+
+            root.editKey = ""
+            mouseMove(panel, x, Theme.rowHeight / 2)
+            tryCompare(row, "factsOpen", true, undefined, "the box gone, the hand's move opens it")
         }
 
         /// The box on the open row's eye is the row's own, as one on its lines: the hand reading it is off the row,
