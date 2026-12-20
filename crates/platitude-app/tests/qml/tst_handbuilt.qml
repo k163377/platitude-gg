@@ -7,8 +7,8 @@ import platitude.ui.words
 // A part built by hand that takes a press (`Rectangle` + `MouseArea`) says to a screen reader what Qt's own buttons say
 // unasked (.claude/rules-refs/app-ui.md「手で組んだ押せる物は役割・名前・押下を自分で言う」): that it is a button or a
 // tab, its name in every state — off, folded to its mark, with no tip — and, where one press runs it, that press from
-// the reader too. The band's folded mark is `tst_bandgroup`'s. The settings' categories (`SettingsDialog`) and the
-// identity badges (`BandStateGroup` / `BandStateCard`) read the app's own types, which do not stand here.
+// the reader too. The band's folded mark and its identity badges are `tst_bandgroup`'s. The settings' categories
+// (`SettingsDialog`) read the app's own types, which do not stand here.
 Item {
     id: root
     width: 900

@@ -3,6 +3,7 @@ import QtQuick.Controls.Fusion
 import QtTest
 import platitude.ui
 import platitude.ui.hover
+import platitude.ui.words
 import "turn.js" as Turn
 
 // The real `BandStateGroup`, driven by its own inputs: the wiring between the share-out and what the band draws
@@ -22,7 +23,7 @@ Control {
     font.pixelSize: Theme.fontMd
 
     /// A stopped merge with conflicts: two badges, in the page's shape the group reads (`curPage.pageWorktree` / …).
-    /// The identity and old-git badges read `AppBackend`, whose stand-in has neither to say, so they stay down.
+    /// The old-git badge reads `AppBackend`, whose stand-in has nothing to say of it, so it stays down.
     readonly property QtObject worktree: QtObject {
         id: worktree
         property string opText: "MERGING"
@@ -66,6 +67,12 @@ Control {
         lineBaseline: 25.6
         width: 400
         height: Theme.toolbarHeight
+    }
+
+    SignalSpy {
+        id: identityAsked
+        target: group
+        signalName: "identityEditRequested"
     }
 
     /// The hand over the band, as `TopBar`'s `bandHand`: handed to the group only by the case that reads it.
@@ -114,6 +121,8 @@ Control {
             graph.failed = false
             graph.stale = false
             graph.silent = false
+            tab.identityMissing = false
+            identityAsked.clear()
             // The hand off the group and no menu standing, for the case that hovers.
             mouseMove(root, root.width - 1, root.height - 1)
             if (menu.visible)
@@ -311,7 +320,7 @@ Control {
             verify(!group.stateShown)
         }
 
-        /// Four of the six badges read the page in front, so a page state handed in answers them; that a real
+        /// The badges but `OLD GIT` read the page in front, so a page state handed in answers them; that a real
         /// repository's state reaches the model is the headless runs' half.
         function test_which_badge_stands_is_the_page_state_handed_in() {
             verify(group.opBadgeShown, "a stopped operation")
@@ -329,6 +338,11 @@ Control {
             verify(group.staleBadgeShown, "and a walk git has said nothing in past its budget — the same badge")
             graph.silent = false
             verify(!group.staleBadgeShown)
+
+            tab.identityMissing = true
+            verify(group.identityBadgeShown, "a repository with nobody to commit as")
+            tab.identityMissing = false
+            verify(!group.identityBadgeShown)
 
             worktree.hasConflicts = false
             verify(!group.conflictBadgeShown)
@@ -404,6 +418,50 @@ Control {
             verify(!group.stateCardOpen)
             mark.Accessible.pressAction()
             tryVerify(() => group.stateCardOpen)
+            mark.Accessible.pressAction()
+            tryVerify(() => !group.stateCardOpen)
+        }
+
+        /// The card's button of that name, or null.
+        function cardButton(name) {
+            const under = item => {
+                for (const child of item.children) {
+                    if (child.Accessible.role === Accessible.Button && child.Accessible.name === name)
+                        return child
+                    const found = under(child)
+                    if (found !== null)
+                        return found
+                }
+                return null
+            }
+            for (const child of group.children) {
+                if (child instanceof Loader)
+                    return under(child.item.contentItem)
+            }
+            return null
+        }
+
+        /// The one badge that is a way somewhere is a button to it, in the band and on the folded mark's card, under
+        /// the word it draws: a reader's press asks for the name and email.
+        function test_the_identity_badge_is_a_button_to_the_question() {
+            worktree.opText = ""
+            worktree.hasConflicts = false
+            tab.identityMissing = true
+            const badges = badgesStanding()
+            compare(badges.length, 1)
+            compare([badges[0].Accessible.role, badges[0].Accessible.name],
+                    [Accessible.Button, Words.badgeSetIdentity])
+            badges[0].Accessible.pressAction()
+            compare(identityAsked.count, 1, "from the band")
+
+            group.windowAtFloor = true
+            const mark = markFrame().parent
+            mark.Accessible.pressAction()
+            tryVerify(() => group.stateCardOpen)
+            const button = cardButton(Words.badgeSetIdentity)
+            verify(button !== null, "the card's row is a button of the same name")
+            button.Accessible.pressAction()
+            compare(identityAsked.count, 2, "and from the card")
             mark.Accessible.pressAction()
             tryVerify(() => !group.stateCardOpen)
         }
