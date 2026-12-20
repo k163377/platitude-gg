@@ -38,15 +38,19 @@ const BUILDS_VAR: &str = "PRESSES_STEPPED_BUILDS";
 const SILENCE: Duration = Duration::from_secs(300);
 /// The whole run's ceiling, for a child that talks on and never ends.
 const WHOLE: Duration = Duration::from_secs(1800);
-/// What Qt says of a layout that does not come to rest — the loops
-/// `cargo xtask qmltest` and `verify-ui` fail a run on, whatever its cases
-/// came to (`xtask`'s `verify::loops`).
-const LOOPS: [&str; 5] = [
+/// What Qt warns of and carries on over — what `cargo xtask qmltest` and
+/// `verify-ui` fail a run on, whatever its cases came to: a layout that does
+/// not come to rest (`xtask`'s `verify::loops`) and a name a type declares
+/// over its base type's (`verify::overrides`).
+const WARNED: [&str; 8] = [
     "Binding loop detected",
     "possible QQuickItem::polish() loop",
     "Possible anchor loop detected",
     "Detected recursive rearrange",
     "Safe area binding loop detected",
+    "invalid override of property change signal or superclass signal",
+    "The override won't be used",
+    "overrides a member of the base object",
 ];
 /// The case a scene says where a step of its own threw, as it quits.
 const THREW: &str = "error";
@@ -233,7 +237,7 @@ fn read_lines(
 /// The child's output read: its traces only where it exited cleanly and
 /// said nothing that fails a run — a child that said every case and then
 /// went down tearing the engine down has not passed them, one given up on
-/// has passed nothing, and nor has one that warned of a loop (`LOOPS`),
+/// has passed nothing, and nor has one Qt warned of a fault in (`WARNED`),
 /// whose part threw (a handler run on into a context taken down under it,
 /// a property of nothing read), or whose scene's own step threw (`THREW`):
 /// none of them moves a case's trace.
@@ -259,7 +263,7 @@ fn said_by(heard: &Heard) -> Said {
     let failed = heard
         .stderr
         .lines()
-        .find(|line| LOOPS.iter().any(|mark| line.contains(mark)) || threw(line));
+        .find(|line| WARNED.iter().any(|mark| line.contains(mark)) || threw(line));
     let traces = if !heard.status.success() || heard.given_up.is_some() {
         Err(format!("the child did not exit cleanly:\n{output}"))
     } else if let Some(line) = failed {

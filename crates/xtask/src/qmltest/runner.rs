@@ -83,10 +83,9 @@ pub(super) fn given(cmd: &mut Command, setup: &Setup) {
 /// answering with it; its stderr goes beside it ([`stderr_of`]). The
 /// verdict is the exit code, the `FAIL!` lines — a logger that could not
 /// be written leaves a green exit with nothing behind it — and what
-/// [`judged`] reads past them: the binding and polish loops either holds,
-/// the rows a menu had no part for, and what QML threw, laid at the test
-/// that stands under it as `whose` tells. Whatever it comes to goes into
-/// `runs`.
+/// [`judged`] reads past them: the loops either holds, the faults a line
+/// alone shows, and what QML threw, laid at the test that stands under it
+/// as `whose` tells. Whatever it comes to goes into `runs`.
 pub(super) fn runner(
     setup: &Setup,
     input: &str,
@@ -209,10 +208,9 @@ fn tail_of(err: &[String]) -> String {
 /// What a runner that exited `status` comes to, its log `text` (at `at`)
 /// and its stderr `err` (at `err_at`) read: the log's own red when the
 /// exit or a `FAIL!` line says one, else the loops either holds
-/// (`verify::loops`), the rows a menu had no part for (`verify::gaps`)
-/// and what QML threw (`verify::thrown`) — which no case's verdict
-/// carries, and which a test that asked for one with `ignoreWarning` never
-/// sees logged.
+/// (`verify::loops`), the faults a line alone shows (`verify::nets`) and
+/// what QML threw (`verify::thrown`) — which no case's verdict carries, and
+/// which a test that asked for one with `ignoreWarning` never sees logged.
 fn judged(
     input: &str,
     whose: &Whose,
@@ -239,7 +237,7 @@ fn judged(
         .filter(|met| met.allowed.is_none())
         .map(|met| format!("  loop: {met}\n    first said: {}", met.first))
         .collect();
-    let gaps = crate::verify::gaps::met(text.lines().chain(err.iter().map(String::as_str)));
+    let caught = crate::verify::nets::caught(text.lines().chain(err.iter().map(String::as_str)));
     let thrown = thrown::met(whose.of(&text, err));
     for met in thrown.iter().filter(|met| met.allowed.is_some()) {
         println!("qmltest: threw in {input}: {met}");
@@ -248,7 +246,7 @@ fn judged(
         .into_iter()
         .filter(|met| met.allowed.is_none())
         .collect();
-    if looped.is_empty() && gaps.is_empty() && thrown.is_empty() {
+    if looped.is_empty() && caught.is_empty() && thrown.is_empty() {
         return Ok(text);
     }
     let mut why: Vec<String> = Vec::new();
@@ -259,17 +257,7 @@ fn judged(
             crate::verify::loops::MEANING
         ));
     }
-    if !gaps.is_empty() {
-        let named: Vec<String> = gaps
-            .iter()
-            .map(|rows| format!("  no part for: {rows}"))
-            .collect();
-        why.push(format!(
-            "{}\n  {}",
-            named.join("\n"),
-            crate::verify::gaps::MEANING
-        ));
-    }
+    why.extend(caught.iter().map(ToString::to_string));
     if !thrown.is_empty() {
         let named: Vec<String> = thrown
             .iter()

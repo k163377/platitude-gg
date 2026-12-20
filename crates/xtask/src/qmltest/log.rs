@@ -82,11 +82,11 @@ pub(super) fn outcomes(root: &Path, tests: &[String], text: &str) -> Vec<(String
             continue;
         };
         first[at].get_or_insert(n);
-        // A loop QML said under a case is that case's red ([`super::runner`]), and so are a menu row with no part
-        // and a throw.
+        // A loop QML said under a case is that case's red ([`super::runner`]), and so are a fault a line alone
+        // shows and a throw.
         if line.starts_with("FAIL!")
             || crate::verify::loops::refused(line).is_some()
-            || crate::verify::gaps::in_line(line).is_some()
+            || crate::verify::nets::catch(line)
             || thrown::refused(line, Some(&file_name(&tests[at]))).is_some()
         {
             failed[at].get_or_insert(line);

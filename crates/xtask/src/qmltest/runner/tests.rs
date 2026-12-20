@@ -258,6 +258,37 @@ fn a_menu_row_with_no_part_is_a_red_like_a_loop() {
     assert!(why.contains("pull"), "{why}");
 }
 
+/// A name a type takes from its base type is said while the type loads,
+/// before any case: on the runner's stderr, or under the case that loads it.
+#[test]
+fn a_name_taken_from_a_base_type_is_a_red_like_a_loop() {
+    let root = crate::tree::workspace_root();
+    let test = format!("{TESTS}/tst_navfacts.qml");
+    let words = "file:///w/import/platitude/ui/GitWaitDialog.qml:41:12: Duplicate signal name: \
+                 invalid override of property change signal or superclass signal";
+    let said = format!("QWARN  : qmltestrunner::NavFacts::test_x() {words}");
+    let log = format!(
+        "PASS   : qmltestrunner::NavFacts::initTestCase()\n\
+         {said}\n\
+         PASS   : qmltestrunner::NavFacts::cleanupTestCase()\n"
+    );
+    assert_eq!(
+        outcomes(&root, std::slice::from_ref(&test), &log),
+        vec![(test, Came::Red(said))]
+    );
+    let why = judged(
+        "t.qml",
+        &Whose::One("t.qml".to_string()),
+        exit_status(0),
+        "PASS   : qmltestrunner::NavFacts::cleanupTestCase()\nTotals: 1 passed\n".to_string(),
+        &[format!("qt.qml.invalidOverride: {words}")],
+        "l.txt",
+        "l.stderr.txt",
+    )
+    .expect_err("a name taken over, said on stderr");
+    assert!(why.contains("GitWaitDialog.qml"), "{why}");
+}
+
 #[cfg(windows)]
 fn exit_status(code: u32) -> std::process::ExitStatus {
     use std::os::windows::process::ExitStatusExt;

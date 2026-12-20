@@ -50,12 +50,12 @@ pub(super) struct Outcome {
     /// that moved (`settings-git-path stored-missing`,
     /// `super::seed::stored_path_kept`). `None` for every other run.
     pub(super) stored_path_kept: Option<bool>,
-    /// The binding and polish loops QML said (`super::loops`): one that
-    /// nothing allows is a red whatever else the run said.
+    /// The loops Qt said (`super::loops`): one that nothing allows is a red
+    /// whatever else the run said.
     pub(super) loops: Vec<super::loops::Met>,
-    /// The rows a menu was handed and has no part for (`super::gaps`),
-    /// each as the drawer named them: a red whatever else the run said.
-    pub(super) gaps: Vec<String>,
+    /// The faults nothing but a line of the run's shows (`super::nets`):
+    /// a red whatever else the run said.
+    pub(super) caught: Vec<super::nets::Caught>,
     /// What QML threw (`super::thrown`): a red whatever else the run said.
     /// None is allowed here — a throw stands only in a test that stands a
     /// part without what it reads, and the app has all of it.
@@ -76,7 +76,7 @@ impl Outcome {
             && self.held_save_landed.is_none_or(|landed| landed)
             && self.stored_path_kept.is_none_or(|kept| kept)
             && !self.looped()
-            && self.gaps.is_empty()
+            && self.caught.is_empty()
             && self.thrown.is_empty()
     }
 
@@ -159,7 +159,7 @@ pub(super) fn judge(
         held_save_landed: super::shim::held_save_landed(&opts.verb, config),
         stored_path_kept: super::seed::stored_path_kept(&opts.verb, &opts.arg, config_dir),
         loops: super::loops::met(every_line.iter().map(String::as_str)),
-        gaps: super::gaps::met(every_line.iter().map(String::as_str)),
+        caught: super::nets::caught(every_line.iter().map(String::as_str)),
         thrown: super::thrown::met(every_line.iter().map(|line| (line.as_str(), None))),
     }
 }
@@ -296,11 +296,8 @@ pub(super) fn announce(
     if outcome.looped() {
         println!("  {}", super::loops::MEANING);
     }
-    for rows in &outcome.gaps {
-        println!("  no part for: {rows}");
-    }
-    if !outcome.gaps.is_empty() {
-        println!("  {}", super::gaps::MEANING);
+    for caught in &outcome.caught {
+        println!("{caught}");
     }
     for met in &outcome.thrown {
         println!("  threw: {met}\n    first said: {}", met.first);
@@ -406,7 +403,7 @@ mod tests {
         held_save_landed: None,
         stored_path_kept: None,
         loops: Vec::new(),
-        gaps: Vec::new(),
+        caught: Vec::new(),
         thrown: Vec::new(),
     };
 
@@ -441,27 +438,38 @@ mod tests {
         assert!(!allowed.looped() && allowed.passed());
     }
 
-    /// A menu row the app said it has no part for is a red however well
-    /// the run went otherwise (`super::super::gaps`).
+    /// A menu row with no part, a name a QML type takes from its base type
+    /// and a record from QML that did not read are each said in one line
+    /// and shown by nothing (`super::super::nets`): a red by itself.
     #[test]
-    fn a_menu_row_with_no_part_fails_the_run() {
+    fn a_fault_said_in_one_line_alone_fails_the_run() {
         let opts = super::super::options::parse(&["wip".to_string()]).expect("a line");
-        let dir = crate::yard::Yard::new("verify-gap");
-        let said = super::super::child::Ran {
-            err_lines: vec![
-                "qrc:/qt/qml/platitude/ui/MenuLines.qml:128: MenuLines: a row with no part: pull"
-                    .to_string(),
-            ],
-            ..ran(false, Some(0))
+        let dir = crate::yard::Yard::new("verify-nets");
+        let judged = |line: &str| Outcome {
+            saved: true,
+            contract: Vec::new(),
+            ..super::judge(
+                &opts,
+                &super::super::child::Ran {
+                    err_lines: vec![line.to_string()],
+                    ..ran(false, Some(0))
+                },
+                &dir,
+                &dir,
+                "r1",
+                None,
+            )
         };
-        let outcome = super::judge(&opts, &said, &dir, &dir, "r1", None);
-        assert_eq!(outcome.gaps, ["pull"], "{outcome:?}");
-        let gapped = Outcome {
-            gaps: outcome.gaps,
-            ..WELL
-        };
-        assert!(!gapped.passed());
-        assert!(WELL.passed());
+        assert!(judged("INFO bench: nothing of the kind").passed());
+        let mut passed = vec![
+            "qrc:/qt/qml/platitude/ui/MenuLines.qml:128: MenuLines: a row with no part: pull",
+            "qt.qml.invalidOverride: qrc:/qt/qml/platitude/ui/GitWaitDialog.qml:41:12: Duplicate \
+             signal name: invalid override of property change signal or superclass signal",
+            "2026-12-19T01:02:03.456789Z  WARN platitude_gg::encode::wire: a record handed back \
+             from QML did not read record=\"platitude_core::menu::facts::TreeReading\"",
+        ];
+        passed.retain(|line| judged(line).passed());
+        assert!(passed.is_empty(), "{passed:#?}");
     }
 
     /// What QML threw is a red however well the run went otherwise
