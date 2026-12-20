@@ -229,6 +229,14 @@ Item {
         open: true
         onConfirmed: root.answer("push")
     }
+    NoticeFace {
+        id: report
+        x: 620
+        y: 300
+        width: 260
+        label: "Nothing was pushed"
+        onRead: root.answer("read")
+    }
     HashPlate {
         id: plate
         x: 620
@@ -272,8 +280,12 @@ Item {
             rail.addHeld = false
             skipRow.enabled = true
             skipRow.holdPresses = 0
+            tagsBand.expanded = true
+            tagsBand.count = 3
+            tagsBand.foldable = true
             question.answerable = true
             question.hold = false
+            report.answers = true
             card.close()
         }
 
@@ -286,6 +298,12 @@ Item {
         function pressed(item) {
             root.answered = []
             item.Accessible.pressAction()
+            return root.answered
+        }
+        /// Its turn of `item`'s fold, and what answered that.
+        function toggled(item) {
+            root.answered = []
+            item.Accessible.toggleAction()
             return root.answered
         }
 
@@ -369,6 +387,13 @@ Item {
             compare(question.holdProgress, 0)
         }
 
+        function test_a_reports_ok_is_a_button() {
+            says(report.pill, "OK")
+            compare(pressed(report.pill), ["read"])
+            report.answers = false
+            compare(pressed(report.pill), [], "the picture of a report that stood answers no press")
+        }
+
         /// Cut or whole, a parent's link says its eight digits.
         function test_a_parents_hash_is_a_button_to_that_commit() {
             for (const digits of [plate.wholeDigits, plate.cutDigits]) {
@@ -405,6 +430,25 @@ Item {
         function test_a_sections_band_is_named_by_its_caption() {
             says(tagsBand, "TAGS")
             compare(pressed(tagsBand), ["tags"])
+        }
+
+        /// The fold is its owner's: the band says how it stands and asks, and turns nothing itself.
+        function test_a_sections_band_says_its_fold_and_asks_for_the_other() {
+            const fold = () => [tagsBand.Accessible.expandable, tagsBand.Accessible.expanded]
+            compare(fold(), [true, true])
+            compare(toggled(tagsBand), ["tags"])
+            verify(tagsBand.expanded, "left to its owner")
+            tagsBand.expanded = false
+            compare(fold(), [true, false])
+            tagsBand.expanded = true
+            tagsBand.count = 0
+            compare(fold(), [true, false], "nothing on show under an empty band")
+            compare([pressed(tagsBand), toggled(tagsBand)], [[], []], "empty, it answers neither")
+            tagsBand.count = 3
+            tagsBand.foldable = false
+            says(tagsBand, "TAGS", Accessible.Heading)
+            compare(fold(), [false, true])
+            compare([pressed(tagsBand), toggled(tagsBand)], [[], []], "a band that does not fold answers neither")
         }
 
         function test_a_tab_is_a_tab_and_says_which_one_is_in_front() {
