@@ -888,18 +888,19 @@ Item {
         // take them all: a `MouseArea` keeps a double press it is shown (`QQuickMouseArea::mouseDoubleClickEvent`).
         MouseArea {
             id: roomHand
+            readonly property QtObject roomMask: QtObject {
+                function contains(point: point): bool {
+                    return point.x >= 0 && point.x < roomHand.width && point.y >= 0 && point.y < roomHand.height
+                        && cardText.onLine(point.y) !== point.y
+                }
+            }
             /// A double press here took a word, which the moves until the release keep.
             property bool tookWord: false
             anchors.fill: parent
             enabled: cardText.setsName
             preventStealing: true
             cursorShape: Qt.IBeamCursor
-            containmentMask: QtObject {
-                function contains(point: point): bool {
-                    return point.x >= 0 && point.x < roomHand.width && point.y >= 0 && point.y < roomHand.height
-                        && cardText.onLine(point.y) !== point.y
-                }
-            }
+            containmentMask: roomHand.roomMask
             onPressed: mouse => {
                 roomHand.tookWord = false
                 if (mouse.modifiers & Qt.ShiftModifier) {

@@ -25,15 +25,16 @@ Item {
     }
     MouseArea {
         id: row
-        anchors.fill: parent
-        hoverEnabled: true
-        containmentMask: QtObject {
+        readonly property QtObject rowMask: QtObject {
             function contains(point: point): bool {
                 if (point.x < 0 || point.y < 0 || point.x > row.width || point.y > row.height)
                     return false
                 return point.x < box.x || point.x >= box.x + box.width
             }
         }
+        anchors.fill: parent
+        hoverEnabled: true
+        containmentMask: row.rowMask
         onPressed: root.rowPresses++
     }
 

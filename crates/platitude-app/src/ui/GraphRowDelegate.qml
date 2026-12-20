@@ -530,7 +530,7 @@ Item {
             return
         }
         const p = rowMouse.mapFromItem(null, hand.at)
-        rowItem.pointerRowX = rowMouse.containmentMask.contains(p) ? p.x : -1
+        rowItem.pointerRowX = rowMouse.rowMask.contains(p) ? p.x : -1
     }
     /// Which half of the row a point along it falls in: `chip`, `row`, or `""` for neither.
     function partAt(px) {
@@ -736,15 +736,13 @@ Item {
 
     MouseArea {
         id: rowMouse
-        anchors.fill: parent
-        anchors.topMargin: -rowItem.topBleed
         // While the name box is open this area leaves the box's own span out: it lies over everything in the row, the
         // box stands anywhere along its column and reaches into the lanes past it. Either side of the box is still the
         // row: an area starting at the box's right end would leave the room left of a right-set box taking neither
         // press nor hover. A mask is the whole of the hit test, so it says the area's own rectangle too; that it
         // splits the hover's in and out as well is Qt's, held by `tests/qml/tst_maskedrowbox.qml`. Headless
         // `graph-rename-fit`'s `hits=` asks this area where presses left of, over and right of the box land.
-        containmentMask: QtObject {
+        readonly property QtObject rowMask: QtObject {
             function contains(point: point): bool {
                 // The bottom edge is the next row's: a hand on the line between two rows is on one of them.
                 if (point.x < 0 || point.y < 0 || point.x > rowMouse.width || point.y >= rowMouse.height)
@@ -753,6 +751,9 @@ Item {
                 return !rowItem.naming || point.x < boxX || point.x >= boxX + chipColumn.nameBoxWidth
             }
         }
+        anchors.fill: parent
+        anchors.topMargin: -rowItem.topBleed
+        containmentMask: rowMouse.rowMask
         // Presses only: the hand is read off the pane (`syncHand`); a hover-taking area here would take it from the
         // chips' own parts and from the pane's handler.
         acceptedButtons: Qt.LeftButton | Qt.RightButton

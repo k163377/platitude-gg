@@ -345,22 +345,23 @@ Rectangle {
     // the text.
     MouseArea {
         id: grip
-        visible: box.grips
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        width: Theme.iconMd
-        height: Theme.iconMd
         // A mask is the whole of the hit test: Qt asks it instead of the item's own rectangle, so it says the square
         // itself — a point outside it answered true takes presses from anywhere in the window, another list's arrows,
         // thumb and track included (the last press of `tst_scrollarrow`'s
         // `test_the_down_arrow_stands_over_the_grip_and_shares_its_square`).
-        containmentMask: QtObject {
+        readonly property QtObject gripMask: QtObject {
             function contains(point: point): bool {
                 if (point.x < 0 || point.y < 0 || point.x > grip.width || point.y > grip.height)
                     return false
                 return !textBar.visible || !textBar.contains(grip.mapToItem(textBar, point))
             }
         }
+        visible: box.grips
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        width: Theme.iconMd
+        height: Theme.iconMd
+        containmentMask: grip.gripMask
         hoverEnabled: true
         cursorShape: Qt.SizeVerCursor
         /// Where the pull started, in the pane's coordinates — the grip travels with the edge it moves.

@@ -18,6 +18,16 @@ MouseArea {
     required property var columns
     /// The list underneath, which says which row a press landed on.
     required property var view
+    // A row's name box reaches into the lane column once it outgrows its own, and a press on it is the box's — handed
+    // to the row, it would close the box over what is being typed. A mask is the whole of the hit test, so it says the
+    // strip's own rectangle too. Headless: `graph-rename-fit`'s `:/0:` run reads it in `hits=`.
+    readonly property QtObject stripMask: QtObject {
+        function contains(point: point): bool {
+            if (point.x < 0 || point.y < 0 || point.x > pan.width || point.y > pan.height)
+                return false
+            return !pan.onNameBox(point)
+        }
+    }
 
     x: pan.columns.labelW
     width: pan.columns.graphColW
@@ -25,16 +35,7 @@ MouseArea {
     z: 1
     visible: pan.columns.graphXMax > 0
     acceptedButtons: Qt.LeftButton
-    // A row's name box reaches into the lane column once it outgrows its own, and a press on it is the box's — handed
-    // to the row, it would close the box over what is being typed. A mask is the whole of the hit test, so it says the
-    // strip's own rectangle too. Headless: `graph-rename-fit`'s `:/0:` run reads it in `hits=`.
-    containmentMask: QtObject {
-        function contains(point: point): bool {
-            if (point.x < 0 || point.y < 0 || point.x > pan.width || point.y > pan.height)
-                return false
-            return !pan.onNameBox(point)
-        }
-    }
+    containmentMask: pan.stripMask
     property real pressX: 0
     property real startGX: 0
     property bool panning: false
