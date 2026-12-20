@@ -4,8 +4,9 @@
 //! which cargo names only for that suite.
 //!
 //! A git run in a folder here that holds no repository finds the checkout
-//! around it: a test that runs git belongs to the integration suite, whose
-//! git is stopped above its folder.
+//! around it: a test whose git works on a repository belongs to the
+//! integration suite, whose git is stopped above its folder. One of a type
+//! that suite cannot reach stops its git itself (`process::trace_sink`).
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
