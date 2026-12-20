@@ -22,15 +22,9 @@
 
 use std::path::Path;
 
-use super::types::Types;
-use crate::qml::{Doc, Place};
+use super::types::{READ, Types};
+use crate::qml::{Doc, Object, Place};
 
-/// The QML read. A type's name is looked up in this order.
-const READ: [&str; 3] = [
-    "crates/platitude-app/src/ui",
-    "crates/platitude-app/src/auto",
-    "crates/platitude-app/tests",
-];
 /// Qt's properties of type `Component` a part can be the template of. The
 /// others (`header`, `highlight`, …) are built as Items.
 const TEMPLATES: [&str; 2] = ["delegate", "sourceComponent"];
@@ -108,7 +102,11 @@ fn unheld(docs: &[Doc]) -> Vec<Bare> {
             let on_cpp = match &object.place {
                 Place::Child if !OF_A_TEMPLATE.contains(&types.root_type(at, &parent.ty)) => None,
                 Place::Value(name)
-                    if !TEMPLATES.contains(&name.as_str()) && !types.declares(at, parent, name) =>
+                    if !TEMPLATES.contains(&name.as_str())
+                        && !declares(parent, name)
+                        && !types
+                            .bases(at, &parent.ty)
+                            .any(|(file, base)| declares(&docs[file].objects[base], name)) =>
                 {
                     Some(name.clone())
                 }
@@ -125,6 +123,11 @@ fn unheld(docs: &[Doc]) -> Vec<Bare> {
         }
     }
     found
+}
+
+/// Whether the body of `object` declares a property `name`.
+fn declares(object: &Object, name: &str) -> bool {
+    object.props.iter().any(|prop| prop.name == name)
 }
 
 #[cfg(test)]

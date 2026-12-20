@@ -56,6 +56,7 @@ pub(crate) enum Place {
 
 pub(crate) struct Prop {
     pub name: String,
+    pub line: usize,
     /// The declared type's last name: `var`, `int`, `Item`, `alias`.
     pub ty: String,
     /// Tokens of its value, when it is given one that is no object.
@@ -284,12 +285,13 @@ fn property(doc: &mut Doc, object_at: usize, at: usize, end: usize) -> usize {
         }
         k += 1;
     }
-    let Some(name) = doc.tokens.get(k).map(|t| t.text.clone()) else {
+    let Some((name, line)) = doc.tokens.get(k).map(|t| (t.text.clone(), t.line)) else {
         return end;
     };
     k += 1;
     let mut prop = Prop {
         name: name.clone(),
+        line,
         ty,
         value: None,
     };

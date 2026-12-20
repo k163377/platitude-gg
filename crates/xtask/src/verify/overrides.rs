@@ -14,8 +14,11 @@
 //!
 //! A property over a plain one — neither final nor virtual, as a QML base's
 //! is unless it says so — Qt says at the debug level alone, which no run
-//! prints: that one is the rule's to keep (.claude/rules-refs/app-ui.md
-//! 「基底型に在る名前で property を宣言しない」).
+//! prints, and of a property over a function or a signal it says nothing at
+//! any level (`InvokabilityMismatch`, which `maybeLog` passes by). Over a
+//! name a QML type of the tree has, `structure::covered_names` refuses all
+//! three; over a C++ type's they are the rule's to keep
+//! (.claude/rules-refs/app-ui.md「基底型に在る名前で property を宣言しない」).
 
 use super::nets::Net;
 
