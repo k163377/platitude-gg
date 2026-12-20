@@ -80,8 +80,9 @@ fn a_chip_is_refused_over_the_work_the_seat_is_already_holding() {
 }
 
 /// A proposal that went through holds its number until the session
-/// withdraws it; one that failed is no chip, and neither is an offer or a
-/// session the user asked for.
+/// withdraws it, through the SessionEnd a sleeping machine sends a
+/// conversation that goes on; one that failed is no chip, and neither is an
+/// offer or a session the user asked for.
 #[test]
 fn a_chip_holds_its_number_until_it_is_withdrawn() {
     let sb = Sandbox::new("chips-ledger");
@@ -111,6 +112,12 @@ fn a_chip_holds_its_number_until_it_is_withdrawn() {
     assert_eq!(sb.hook("post-tool", &first("PostToolUse", PROPOSED)), "");
     let taken = sb.hook("pre-tool", &second);
     assert!(taken.contains("Priority 1"), "{taken}");
+    assert_eq!(sb.session_end(&sb.repo, SESSION), "");
+    let taken_at_the_wake = sb.hook("pre-tool", &second);
+    assert!(
+        taken_at_the_wake.contains("Priority 1"),
+        "{taken_at_the_wake}"
+    );
     for initiation in ["offer", "user_asked"] {
         let not_a_chip = proposal(&sb.repo, "PreToolUse", initiation, "1. 別の直し", more, "");
         assert_eq!(sb.hook("pre-tool", &not_a_chip), "", "{initiation}");

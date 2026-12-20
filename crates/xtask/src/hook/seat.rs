@@ -217,17 +217,6 @@ fn entered_note(seat: &str) -> String {
     )
 }
 
-/// SessionEnd: the entry mark goes with the session; the seat stays
-/// claimed (`seats::how_claims_move`).
-pub(super) fn session_end(input: &str) {
-    let cwd = string_field(input, "cwd").unwrap_or_default();
-    if let Some(root) = crate::tree::primary_root(&cwd)
-        && let Some(session) = string_field(input, "session_id")
-    {
-        seats::entry::forget(&root, &session);
-    }
-}
-
 /// What a session owes the user the moment an edit claims a seat again.
 fn announce(seat: &str) -> String {
     format!(

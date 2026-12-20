@@ -11,16 +11,6 @@ use crate::hook::payload::string_field;
 /// — xtask carries no JSON library (CLAUDE.md 技術スタック).
 const SEP: char = '\t';
 
-/// SessionEnd: the ledger goes with the session that wrote it.
-pub(crate) fn session_end(input: &str) {
-    let Some(path) = ledger_path(input) else {
-        return;
-    };
-    if let Err(_unheard) = std::fs::remove_file(&path) {
-        // Never written, or already gone. Nobody is left to tell.
-    }
-}
-
 /// This session's ledger: `.chips/<session>.tsv` beside the primary
 /// checkout's `.git`, so every seat writes to one directory while each
 /// session keeps a file of its own — the set a session must keep readable

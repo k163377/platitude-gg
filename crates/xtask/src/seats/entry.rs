@@ -41,20 +41,9 @@ pub(crate) fn mark(root: &Path, session: &str, seat: &str) {
     }
 }
 
-/// SessionEnd drops the mark only — the seat's claim outlives the
-/// conversation (`seats::how_claims_move`).
-pub(crate) fn forget(root: &Path, session: &str) {
-    let Some(path) = mark_path(root, session) else {
-        return;
-    };
-    if let Err(_unheard) = std::fs::remove_file(&path) {
-        // Never written, or already gone.
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{entered, forget, mark, mark_path};
+    use super::{entered, mark, mark_path};
 
     #[test]
     fn a_seat_is_entered_by_one_session_for_one_letter() {
@@ -68,8 +57,6 @@ mod tests {
         mark(&root, "s1", "b");
         assert!(!entered(&root, "s1", "a"));
         assert!(entered(&root, "s1", "b"));
-        forget(&root, "s1");
-        assert!(!entered(&root, "s1", "b"));
         // A session with no identity writes nowhere.
         assert_eq!(mark_path(&root, "  "), None);
     }

@@ -394,6 +394,19 @@ impl Sandbox {
         String::from_utf8_lossy(&output.stdout).into_owned()
     }
 
+    /// The SessionEnd hook of `session`, sitting in `dir`: what a session
+    /// ended for good is handed, and every open one as the machine sleeps.
+    pub fn session_end(&self, dir: &Path, session: &str) -> String {
+        self.hook(
+            "session-end",
+            &format!(
+                "{{\"session_id\":\"{session}\",\"cwd\":\"{}\",\
+                 \"hook_event_name\":\"SessionEnd\",\"reason\":\"other\"}}",
+                dir.display().to_string().replace('\\', "/")
+            ),
+        )
+    }
+
     pub fn write(&self, dir: &Path, relative: &str, text: &str) {
         let path = dir.join(relative);
         if let Some(parent) = path.parent() {

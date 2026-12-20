@@ -16,9 +16,8 @@
 //! * a turn ends only once the live set reads 1..N.
 //!
 //! The ledger is this session's alone: a chip the user has since started
-//! or dropped by hand is invisible from here, and a session that ends
-//! takes its ledger with it, so a dead session's chips never number a
-//! live one's.
+//! or dropped by hand is invisible from here, and no other session's chips
+//! number this one's. A SessionEnd leaves it (`hook::session_end`).
 
 use std::collections::BTreeSet;
 
@@ -27,7 +26,6 @@ mod guard;
 mod ledger;
 
 pub(crate) use guard::{post_chip, pre_spawn, stop as numbering};
-pub(crate) use ledger::session_end;
 
 /// One live chip, as the ledger remembers it.
 struct Chip {

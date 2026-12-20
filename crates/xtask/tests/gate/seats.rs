@@ -776,6 +776,13 @@ fn a_seat_this_session_entered_is_not_one_to_enter_again() {
     assert!(ok, "{again}");
     assert!(!again.contains("EnterWorktree"), "{again}");
 
+    // A sleeping machine sends every conversation a SessionEnd, and each
+    // goes on where it was.
+    assert_eq!(sb.session_end(&tree, "s1"), "");
+    let (ok, awake) = seat(&sb, &[], "s1");
+    assert!(ok, "{awake}");
+    assert!(!awake.contains("EnterWorktree"), "{awake}");
+
     // The mark is one session's.
     let (ok, other) = seat(&sb, &[], "s2");
     assert!(ok, "{other}");

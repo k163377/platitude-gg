@@ -188,15 +188,17 @@ fn stop(input: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// SessionEnd: the session's ledgers and entry mark go with it; its seat
-/// claim stays. The machine's sleep hands this event to every open
-/// conversation, and each goes on working at the next wake, so a claim
-/// released here would come off a seat its session still sits in
-/// (`seats::how_claims_move`).
+/// SessionEnd: the session's recent shell lines go (`repeat`), and nothing
+/// else does. The machine's sleep hands this event to every open
+/// conversation, and each goes on working at the next wake: its seat claim
+/// (`seats::claim`), its place in the line of landings (`land::line`), the
+/// seat it entered (`seats::entry`) and its chips (`chips`) are read again
+/// there. Left by a session that is over, the last two say nothing to
+/// another: each session reads its own alone. The claim still keeps the
+/// letter from the others, and the place still holds up the line behind
+/// it, until each ends as its own module says.
 fn session_end(input: &str) -> Result<(), String> {
-    chips::session_end(input);
     repeat::session_end(input);
-    seat::session_end(input);
     Ok(())
 }
 
