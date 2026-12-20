@@ -166,7 +166,7 @@ AutoActPart {
                                      : op.goesOn === "show" ? ["scrolled", "air_click", "words_click"]
                                      : op.goesOn === "showdiff" ? ["diff_asked", "words_click"]
                                      : op.goesOn === "saved" ? ["saved", "pressed_on"]
-                                     : op.goesOn === "across" ? ["across", "beside", "again"]
+                                     : op.goesOn === "across" ? ["across", "beside", "again", "let_go", "back"]
                                      : op.goesOn === "committed" ? ["committed", "read", "stepped"]
                                      : op.goesOn === "sweep" ? ["swept"] : []
                 chosenRowTimer.start()
@@ -269,33 +269,53 @@ AutoActPart {
         /// row (`RepoPage.chosenAnchor`): as far past it as the range reached before it, on the commit beside it — a
         /// range of one, which is that commit being read (`RepoPage.settleChoice`) — and past it again. `across=` /
         /// `beside=` / `again=`: the commits each left held, against those between the row and the far press (`of=`).
+        /// Then a Ctrl click on the far row, two commits past the uncommitted one, lets its commit go and leaves one
+        /// held (`left=`), and a Shift press on that one measures from the far row, the last pressed (`back=`).
         function crossed() {
             const op = chosenRowTimer
             if (op.at("start")) {
-                op.input("across", () => op.sweptTo(op.rowAcross()))
+                op.input("across", () => op.pressedAt(op.rowAcross(), Qt.ShiftModifier))
                 return
             }
             if (op.at("across")) {
                 op.input("beside", () => {
                     op.witness("across", page.chosenCount)
                     const [from, reached] = chooseTimer.rows
-                    return op.sweptTo(from + Math.sign(reached - from))
+                    return op.pressedAt(from + Math.sign(reached - from), Qt.ShiftModifier)
                 })
                 return
             }
             if (op.at("beside")) {
                 op.input("again", () => {
                     op.witness("beside", page.chosenCount)
-                    return op.sweptTo(op.rowAcross())
+                    return op.pressedAt(op.rowAcross(), Qt.ShiftModifier)
+                })
+                return
+            }
+            if (op.at("again")) {
+                op.input("let_go", () => {
+                    op.witness("again", page.chosenCount)
+                    return op.pressedAt(op.rowAcross(), Qt.ControlModifier)
+                })
+                return
+            }
+            if (op.at("let_go")) {
+                op.input("back", () => {
+                    op.witness("left", page.chosenCount)
+                    return op.pressedAt(graphModel.rowOf(page.selectedOid), Qt.ShiftModifier)
                 })
                 return
             }
             op.complete({
                 "name": "chosen_across_landed",
-                "when": () => ({ "read": detailsModel.selectionLoaded, "page": PageSettled.settled(page) }),
+                // A single commit's details are the page's to wait for, as in every landing on one.
+                "when": () => ({ "read": page.chosenCount <= 1 || detailsModel.selectionLoaded,
+                                 "page": PageSettled.settled(page) }),
                 "report": () => "chosen_across across=" + op.witnessed("across")
                                 + " beside=" + op.witnessed("beside")
-                                + " again=" + page.chosenCount
+                                + " again=" + op.witnessed("again")
+                                + " left=" + op.witnessed("left")
+                                + " back=" + page.chosenCount
                                 + " lit=" + driver.litRowsTo(Math.max(op.rowAcross(), ...chooseTimer.rows))
                                 + " of=" + chooseTimer.commitsIn(Math.min(chooseTimer.rows[0], op.rowAcross()),
                                                                  Math.max(chooseTimer.rows[0], op.rowAcross())) })
@@ -304,12 +324,12 @@ AutoActPart {
         function rowAcross() {
             return 2 * chooseTimer.rows[0] - chooseTimer.rows[1]
         }
-        /// A Shift press on `row`; whether the row is built for it.
-        function sweptTo(row) {
+        /// A held press on `row`; whether the row is built for it.
+        function pressedAt(row, modifier) {
             const item = graphPane.view.itemAtIndex(row)
             if (item === null)
                 return false
-            item.leftClick(Qt.ShiftModifier)
+            item.leftClick(modifier)
             return true
         }
         /// A commit made outside under the choice: the pass that draws it leaves the current row on the one pressed

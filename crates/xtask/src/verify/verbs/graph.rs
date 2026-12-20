@@ -840,7 +840,9 @@ pub(super) const TABLE: &[Verb] = &[
     // the Shift presses after it on both its sides: each holds the commits
     // between that row and the press and nothing of the side it came from
     // (`across=2 again=2 of=2`), past the press that leaves one commit
-    // held too (`beside=1`).
+    // held too (`beside=1`). A Ctrl click that leaves one held
+    // (`left=1`) is measured from all the same: a Shift press on that one
+    // takes the row let go back in (`back=2`).
     Verb {
         name: "graph-choose-range",
         when: &[
@@ -850,7 +852,7 @@ pub(super) const TABLE: &[Verb] = &[
             ),
             (
                 Arg::Ends(":across"),
-                "chosen_across across=2 beside=1 again=2 lit=2 of=2",
+                "chosen_across across=2 beside=1 again=2 left=1 back=2 lit=2 of=2",
             ),
         ],
         plain: "read=true wip=false spare=0",
