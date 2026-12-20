@@ -14,7 +14,8 @@ mod trace;
 mod trace_sink;
 
 pub use command::{
-    CommandEnd, CommandObserver, GitCommand, GitOutput, Input, Kept, UnrecordedNo, literal_pathspec,
+    CommandEnd, CommandObserver, GitCommand, GitOutput, Input, Kept, UnrecordedNo,
+    literal_pathspec, path_batches,
 };
 pub use executor::{DEFAULT_TIMEOUT, GitExecutor};
 pub use live::{Live, UntoldEnds};

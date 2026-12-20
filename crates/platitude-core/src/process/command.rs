@@ -10,12 +10,54 @@ use super::slots::Pace;
 use super::trace::Trace;
 use crate::operation::OperationId;
 
+/// The prefix of [`literal_pathspec`].
+const LITERAL: &str = ":(literal)";
+
 /// Wraps a path so git reads it back as that exact path (a file really
 /// named `:(glob)x` has to round-trip, and a `*` or `?` in a name would
 /// read as a glob). Only for arguments git parses as pathspecs: `git diff
 /// --no-index` takes filenames, which go in bare.
 pub fn literal_pathspec(path: &str) -> String {
-    format!(":(literal){path}")
+    format!("{LITERAL}{path}")
+}
+
+/// How many bytes of paths one command line is given ([`path_batches`]):
+/// under the 32767 characters Windows starts no process past, with room for
+/// git's own words. A byte is at most one UTF-16 unit, so a path is never
+/// longer there than here.
+const PATH_BYTES: usize = 24_000;
+
+/// `paths` cut into runs one git command line holds each, in their order —
+/// for the paths this app lists itself, where they go as arguments; a list
+/// on stdin (`update-index -z --stdin`) has no such limit. A path past the
+/// budget on its own still goes, alone; no paths is no run.
+///
+/// Cut by length, not by count — two hundred deep paths pass the limit, and
+/// the git is then not started at all — with each path counted as a
+/// [`literal_pathspec`], whichever way it is spelled. Runs stay large
+/// because the process is most of the price
+/// (ci/baseline/code-costs-windows-x64.md, `eol::attrs`).
+///
+/// Not for the paths a person chose: those go in one command as they are,
+/// past the limit too (user decision — P3-確認事項 §触らないと決めたもの).
+pub fn path_batches<P: AsRef<str>>(paths: &[P]) -> impl Iterator<Item = &[P]> {
+    let mut rest = paths;
+    std::iter::from_fn(move || {
+        if rest.is_empty() {
+            return None;
+        }
+        let mut bytes = 0;
+        let held = rest
+            .iter()
+            .take_while(|path| {
+                bytes += LITERAL.len() + path.as_ref().len() + 1;
+                bytes <= PATH_BYTES
+            })
+            .count();
+        let (batch, later) = rest.split_at(held.max(1));
+        rest = later;
+        Some(batch)
+    })
 }
 
 /// Quotes an argument the way a POSIX shell would need it, so a command
@@ -438,5 +480,42 @@ impl GitOutput {
         } else {
             stderr
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every path once, in order, each run within the budget and none
+    /// ending where its next path would still have fitted.
+    #[test]
+    fn paths_are_cut_by_the_length_of_the_command_line() {
+        let paths: Vec<String> = (0..1000)
+            .map(|i| format!("{}/{i}", "deep".repeat(i % 40)))
+            .collect();
+
+        let batches: Vec<&[String]> = path_batches(&paths).collect();
+
+        assert_eq!(batches.concat(), paths);
+        let bytes = |batch: &[String]| -> usize {
+            batch.iter().map(|p| literal_pathspec(p).len() + 1).sum()
+        };
+        for (batch, next) in batches.iter().zip(&batches[1..]) {
+            assert!(bytes(batch) <= PATH_BYTES);
+            assert!(bytes(batch) + bytes(&next[..1]) > PATH_BYTES);
+        }
+        assert!(bytes(batches[batches.len() - 1]) <= PATH_BYTES);
+    }
+
+    #[test]
+    fn a_path_past_the_budget_goes_alone_and_no_paths_is_no_batch() {
+        let long = "x".repeat(PATH_BYTES + 1);
+        let paths = ["a", long.as_str(), "b"];
+
+        let batches: Vec<&[&str]> = path_batches(&paths).collect();
+
+        assert_eq!(batches, [&["a"][..], &[long.as_str()][..], &["b"][..]]);
+        assert_eq!(path_batches::<String>(&[]).count(), 0);
     }
 }

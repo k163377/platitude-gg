@@ -17,16 +17,8 @@ use std::path::Path;
 use tokio_util::sync::CancellationToken;
 
 use crate::error::GitError;
-use crate::process::{GitCommand, GitExecutor};
+use crate::process::{GitCommand, GitExecutor, path_batches};
 use crate::status::StatusItem;
-
-/// How many bytes of paths one `check-attr` is handed ([`batches`]). Under
-/// Windows' 32767-character command line with room for git's own words: a byte is
-/// at most one UTF-16 unit, so a path is never longer there than here.
-/// Counted in bytes, not paths: a count of long paths crosses the limit
-/// and the spawn itself fails. Batches stay large because the process is
-/// most of the price.
-const ATTR_BYTES: usize = 24_000;
 
 /// Whether the working tree holds content of this entry still to be
 /// staged — what passes the clean filter. A staged side is in the index
@@ -169,15 +161,12 @@ async fn filtered_by(
     let mut found = Vec::new();
     // A path named twice is found once, whichever batch names it again.
     let mut seen: HashSet<Vec<u8>> = HashSet::new();
-    for batch in batches(paths) {
+    for batch in path_batches(paths) {
         let mut cmd = GitCommand::new().cwd(workdir).arg("check-attr");
         if let Some(source) = source {
             cmd = cmd.arg(format!("--source={source}"));
         }
-        cmd = cmd.args(["-z", "filter", "--"]);
-        for p in batch {
-            cmd = cmd.arg(p.as_str());
-        }
+        cmd = cmd.args(["-z", "filter", "--"]).args(batch);
         let out = executor.run(cmd, cancel).await?;
         // `-z` prints a `path\0filter\0value\0` triple per path, the path
         // as it was handed in.
@@ -191,29 +180,6 @@ async fn filtered_by(
         }
     }
     Ok(found)
-}
-
-/// `paths` cut into runs of at most [`ATTR_BYTES`] of command line each; a
-/// path past the budget on its own still goes, alone.
-fn batches(paths: &[String]) -> impl Iterator<Item = &[String]> {
-    let mut rest = paths;
-    std::iter::from_fn(move || {
-        if rest.is_empty() {
-            return None;
-        }
-        let mut bytes = 0;
-        let take = rest
-            .iter()
-            .take_while(|p| {
-                bytes += p.len() + 1;
-                bytes <= ATTR_BYTES
-            })
-            .count()
-            .max(1);
-        let (batch, later) = rest.split_at(take);
-        rest = later;
-        Some(batch)
-    })
 }
 
 /// The files a `reset --hard` onto `rev` writes through the `lfs` filter

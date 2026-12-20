@@ -5,7 +5,7 @@ use std::path::Path;
 use tokio_util::sync::CancellationToken;
 
 use crate::error::GitError;
-use crate::process::{GitCommand, GitExecutor, literal_pathspec};
+use crate::process::{GitCommand, GitExecutor, literal_pathspec, path_batches};
 
 use super::Eol;
 
@@ -14,14 +14,8 @@ use super::Eol;
 /// bytes (ci/baseline/code-costs-windows-x64.md).
 const SAMPLE_MAX_BYTES: u64 = 1 << 20;
 
-/// How many bytes of paths one git is handed by name: Windows starts no
-/// process whose command line passes 32767 characters, and a name costs its
-/// pathspec's prefix besides (`lfs::filtered` cuts its `check-attr` the same
-/// way).
-const NAMED_BYTES: usize = 24_000;
-
 /// `paths` as the pathspecs that name them to one git, or `None` where one
-/// command line does not hold them all ([`NAMED_BYTES`]): the read is then
+/// command line does not hold them all ([`path_batches`]): the read is then
 /// of the whole tree, its caller keeping what it asked about.
 ///
 /// What a read of the working tree is handed where a status read has listed
@@ -30,9 +24,8 @@ const NAMED_BYTES: usize = 24_000;
 /// --others` walks its directories, a `diff` against the index stats each
 /// tracked file (ci/baseline/code-costs-windows-x64.md).
 pub fn by_name(paths: &[&str]) -> Option<Vec<String>> {
-    let named: Vec<String> = paths.iter().map(|p| literal_pathspec(p)).collect();
-    let bytes: usize = named.iter().map(|p| p.len() + 1).sum();
-    (bytes <= NAMED_BYTES).then_some(named)
+    let in_one = path_batches(paths).nth(1).is_none();
+    in_one.then(|| paths.iter().map(|p| literal_pathspec(p)).collect())
 }
 
 /// What the bytes of the untracked files `paths` look like, in one spawn
