@@ -20,7 +20,7 @@ pub use rebase::{
 pub use resolve::{Continuation, InProgress, StopSeen, resolve, resolve_current, standing_commits};
 
 pub(crate) use merge::{MergeName, message_naming};
-pub(crate) use rebase::{landed, lock_named, rebase_command, turned_down};
+pub(crate) use rebase::{landed, lock_named, rebase_command, turned_down, work_is_in_the_way};
 
 /// The row a merge or a rebase was pressed on, held from the press to the
 /// write: its commit, and the ref the row drew where it drew one, in full

@@ -31,9 +31,10 @@ use std::path::{Path, PathBuf};
 
 use tokio_util::sync::CancellationToken;
 
+use crate::branch::OverWork;
 use crate::commit::normalized;
 use crate::error::GitError;
-use crate::integrate::{RebaseOptions, RebaseOutcome, rebase_command};
+use crate::integrate::{RebaseOptions, RebaseOutcome, rebase_command, work_is_in_the_way};
 use crate::oid::Oid;
 use crate::process::{GitCommand, GitExecutor, Trace};
 use crate::repo::RepoInfo;
@@ -156,16 +157,20 @@ pub async fn rebase_interactive(
     let mut plan = render_todo(&lines);
     plan.push_str(&messages);
     let editor = sequence_editor_command(helper);
-    // Exit 1 answers (work in the way, or a stopped replay), each with its
-    // own landing on screen; a 128 stays a failure
+    // Exit 1 answers (work in the way the caller goes round, or a stopped
+    // replay), each with its own landing on screen; a 128 stays a failure
     // (.claude/rules/core.md「終了コードで答える問い合わせ」) — and so does a
     // 1 that is a refusal ([`not_a_stop`]). Traced: a commit hook's no and
     // an ssh signing program's are in git's record, not its words
     // ([`refused_by`]).
+    let refused: fn(&str, &Trace) -> bool = match options.over_work {
+        OverWork::GoesRound => not_a_stop,
+        OverWork::Refused => |said, trace| not_a_stop(said, trace) || work_is_in_the_way(said),
+    };
     let cmd = rebase_command(&repo.workdir, upstream, options, Some(&editor))
         .input(framed(&plan))
         .answers_by_code(1)
-        .except_when(not_a_stop)
+        .except_when(refused)
         .traced();
     let command = cmd.describe();
     let ran = executor.run_unchecked(cmd, cancel).await;
@@ -417,7 +422,7 @@ async fn end_on_the_branch(
         name: name.to_string(),
     };
     use crate::branch::CheckoutOutcome::{Blocked, HookFailed, Moved};
-    let over_work = crate::branch::OverWork::Refused;
+    let over_work = OverWork::Refused;
     match crate::branch::checkout(executor, &repo.workdir, &target, over_work, cancel).await? {
         Moved | HookFailed(_) => Ok(()),
         Blocked(refusal) => Err(refusal),

@@ -5,8 +5,9 @@ use std::path::Path;
 use tokio_util::sync::CancellationToken;
 
 use super::opstate;
+use crate::branch::OverWork;
 use crate::error::GitError;
-use crate::process::{GitCommand, GitExecutor};
+use crate::process::{GitCommand, GitExecutor, Trace};
 use crate::relied_messages;
 
 /// How a rebase runs. No autostash field, on purpose: every rebase over a
@@ -23,6 +24,9 @@ pub struct RebaseOptions {
     /// `--root`: replay from the first commit; `upstream` is left off, as
     /// the first commit has no parent to name.
     pub root: bool,
+    /// What the session's carry does over a dirty tree — its own word at
+    /// each attempt, never a menu's.
+    pub over_work: OverWork,
 }
 
 /// What a rebase did; the plain one and the driven one in
@@ -59,11 +63,15 @@ pub async fn rebase(
     options: &RebaseOptions,
     cancel: &CancellationToken,
 ) -> Result<RebaseOutcome, GitError> {
-    // Exit 1 is an answer; 128 stays a failure
-    // (rules/core.md「終了コードで答える問い合わせは」).
+    // Exit 1 is an answer — a stop, or work in the way the caller goes round;
+    // 128 stays a failure (rules/core.md「終了コードで答える問い合わせは」).
+    let refused: fn(&str, &Trace) -> bool = match options.over_work {
+        OverWork::GoesRound => |said, _| turned_down(said),
+        OverWork::Refused => |said, _| turned_down(said) || work_is_in_the_way(said),
+    };
     let cmd = rebase_command(workdir, upstream, options, None)
         .answers_by_code(1)
-        .except_when(|said, _| turned_down(said));
+        .except_when(refused);
     let result = executor.run(cmd, cancel).await.map(drop);
     landed(executor, workdir, result, cancel).await
 }
@@ -180,7 +188,7 @@ pub(crate) async fn landed(
 ///
 /// Anything unrecognised is `false` and travels on as an ordinary error:
 /// a reworded message costs the retry only.
-fn work_is_in_the_way(said: &str) -> bool {
+pub(crate) fn work_is_in_the_way(said: &str) -> bool {
     relied_messages::REBASE_OVER_CHANGES.diagnosed_in(said)
         && relied_messages::COMMIT_OR_STASH.diagnosed_in(said)
 }

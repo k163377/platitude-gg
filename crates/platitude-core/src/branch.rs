@@ -68,14 +68,15 @@ pub enum CheckoutOutcome {
     Blocked(GitError),
 }
 
-/// What whoever asks for a move does where git turns it down over
-/// uncommitted work ([`CheckoutOutcome::Blocked`]) — and so what that
-/// refusal's row in the command log is
-/// (デザイン規約 §git が言ったことを読む場所).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What whoever asks for a move or a rebase does where git turns it down over
+/// uncommitted work ([`CheckoutOutcome::Blocked`],
+/// [`crate::integrate::RebaseOutcome::Blocked`]) — and so what that refusal's
+/// row in the command log is (デザイン規約 §git が言ったことを読む場所).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum OverWork {
     /// Goes round through a stash: the row is git's answer, and raises
     /// nothing.
+    #[default]
     GoesRound,
     /// Answers with the refusal: the row is a failure with git's words under
     /// it, where the notice of it sends the reader.

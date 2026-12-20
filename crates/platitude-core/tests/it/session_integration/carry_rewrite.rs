@@ -3,13 +3,14 @@
 
 use crate::support::integrate::branch_row;
 use crate::support::session::{
-    CaptureSink, command_words, install_todo_editor, opened, rewrote, write_result, write_stopped,
+    CaptureSink, command_words, end_of, install_todo_editor, opened, rewrote, rows_ended,
+    write_answer, write_result, write_stopped,
 };
 use crate::support::{TestRepo, oid};
-use platitude_core::OperationKind;
 use platitude_core::sequencer::RebaseStep;
 use platitude_core::session::HistoryWrite;
 use platitude_core::session::SessionEvent;
+use platitude_core::{CommandEnd, OperationKind};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn squash_and_reword_run_through_the_write_queue() {
@@ -224,6 +225,60 @@ async fn a_squash_over_a_dirty_tree_carries_the_work_across() {
     );
     assert_eq!(repo.git(&["stash", "list"]), "", "the entry was put back");
     session.close_and_wait().await;
+}
+
+/// A rewrite still refused behind the stash — another file written from
+/// outside once the work was put aside — puts the work back, and the row that
+/// refusal nothing goes round leaves in the log is a failed one, with git's
+/// words.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rewrite_no_stash_gets_past_is_a_failed_row() {
+    install_todo_editor();
+    for plan in [false, true] {
+        let mut repo = TestRepo::init();
+        repo.commit_file("outside.txt", "o\n", "root");
+        repo.git(&["branch", "base"]);
+        let topic = repo.commit_file_id("topic.txt", "t\n", "topic");
+        repo.commit_file("b.txt", "b\n", "tip");
+        repo.git(&["switch", "-q", "base"]);
+        repo.commit_file("base.txt", "b\n", "the new base");
+        repo.git(&["switch", "-q", "main"]);
+        repo.write_file("b.txt", "mine\n");
+        let head = repo.head_seen();
+        let write = if plan {
+            HistoryWrite::Drop {
+                oid: oid(&topic),
+                head,
+            }
+        } else {
+            HistoryWrite::Rebase {
+                onto: branch_row(&mut repo, "base"),
+                options: rebase_onto(),
+                head,
+            }
+        };
+        let tip = repo.git(&["rev-parse", "HEAD"]);
+
+        let (sink, session) = opened(&repo).await;
+        let outside = repo.path.join("outside.txt");
+        sink.hook_once(end_of(reached_the_stash), move || {
+            std::fs::write(outside, "written meanwhile\n").expect("write from outside");
+        });
+        let asked = session.submit(write).expect("accepted").id;
+        let case = format!("the plan's own {plan}");
+        assert!(write_answer(&sink, asked).await.is_some(), "{case}");
+
+        let rows = rows_ended(&sink, "git rebase");
+        let [(CommandEnd::Answered(1), _), (CommandEnd::Exited(1), said)] = &rows[..] else {
+            panic!("{case}: one gone round and one not, not {rows:?}");
+        };
+        assert!(said.contains("cannot rebase"), "{case}: {said}");
+        assert_eq!(repo.git(&["rev-parse", "HEAD"]), tip, "{case}");
+        assert_eq!(repo.git(&["stash", "list"]), "", "{case}: put back");
+        let mine = std::fs::read_to_string(repo.path.join("b.txt")).unwrap();
+        assert_eq!(mine, "mine\n", "{case}");
+        session.close_and_wait().await;
+    }
 }
 
 /// What a `rebase <current> onto it` fires with: the options the two menu

@@ -137,10 +137,11 @@ runner が積む git は最低版とは限らないため、代用したこと�
   断った理由の証拠ではない)。名指せなければ `git turned it down — see GIT COMMANDS`。
 - **終了コードで答えるコマンド**(`answers_by_code`)の同じコードが断りでもある時は、断りの語を `except_when_it_says` /
   `except_when` に名指して行に言葉を持たせる(rebase の exit 1・`stash apply` の exit 1・ **merge の早送りを塞ぐ作業ツ
-  リー**の exit 1。`switch` の exit 1 は逆に、stash へ回れる断りの語の時だけが答え —— フックの no も exit 1)。断りかどう
-  かを語でなく場面が決める時は、その 1 本に `answers_by_code` を付けない(`reset --hard` の前に取る破棄記録への写しで、追
-  跡ファイル 1 つだけを渡した `add` —— `discards::copy` の `Refusal`。後に回り道の無い `switch` —— `branch::OverWork`)。
-  言葉の無い答えの行を報せが指すと、読む人は何も見つけられない。
+  リー**の exit 1。`switch` の exit 1 は逆に、stash へ回れる断りの語の時だけが答え —— フックの no も exit 1)。**同じ語の
+  断りでも、後に回り道の無い 1 本では失敗**(stash へ回った後の `switch` と rebase —— `branch::OverWork`)。断りかどうかを
+  語でなく場面が決める時は、その 1 本に `answers_by_code` を付けない(`reset --hard` の前に取る破棄記録への写しで、追跡
+  ファイル 1 つだけを渡した `add` —— `discards::copy` の `Refusal`)。言葉の無い答えの行を報せが指すと、読む人は何も見つ
+  けられない。
 
 ## 発行前の釘付け(起きなくした物)
 

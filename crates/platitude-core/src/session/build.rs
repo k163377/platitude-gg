@@ -50,8 +50,13 @@ impl Replay<'_> {
         &self,
         executor: &GitExecutor,
         repo: &RepoInfo,
+        over_work: OverWork,
         cancel: &CancellationToken,
     ) -> Result<integrate::RebaseOutcome, GitError> {
+        let options = integrate::RebaseOptions {
+            over_work,
+            ..self.options.clone()
+        };
         if let Some(pressed) = &self.pressed {
             pressed.stands(executor, repo, cancel).await?;
         }
@@ -61,7 +66,7 @@ impl Replay<'_> {
             repo,
             self.upstream,
             self.steps,
-            &self.options,
+            &options,
             &self.helper,
             cancel,
         )
@@ -117,6 +122,7 @@ impl Rewrite<'_> {
         &self,
         executor: &GitExecutor,
         repo: &RepoInfo,
+        over_work: OverWork,
         cancel: &CancellationToken,
     ) -> Result<integrate::RebaseOutcome, GitError> {
         match self {
@@ -126,9 +132,13 @@ impl Rewrite<'_> {
                 pressed,
             } => {
                 pressed.stands(executor, repo, cancel).await?;
-                integrate::rebase(executor, &repo.workdir, upstream, options, cancel).await
+                let options = integrate::RebaseOptions {
+                    over_work,
+                    ..(*options).clone()
+                };
+                integrate::rebase(executor, &repo.workdir, upstream, &options, cancel).await
             }
-            Rewrite::Replay(replay) => replay.run(executor, repo, cancel).await,
+            Rewrite::Replay(replay) => replay.run(executor, repo, over_work, cancel).await,
         }
     }
 }
@@ -223,8 +233,9 @@ enum Carried<'a> {
 impl Carried<'_> {
     /// Runs the command once. `over_work` is what is done where git turns it
     /// down over work in the way — the first attempt is gone round, the one
-    /// behind the stash is not —, which a move's row in the log goes by
-    /// ([`branch::checkout`]).
+    /// behind the stash is not —, which the row of a move and of a rebase in
+    /// the log goes by. A merge's and a pull's is a failure either way: its
+    /// words list the files (`integrate::merge`).
     async fn attempt(
         &self,
         executor: &GitExecutor,
@@ -245,15 +256,17 @@ impl Carried<'_> {
                     branch::CheckoutOutcome::Blocked(refusal) => Ok(Attempt::Blocked(refusal)),
                 }
             }
-            Carried::Rewrite(rewrite) => match rewrite.run(executor, repo, cancel).await? {
-                integrate::RebaseOutcome::Done => {
-                    Ok(Attempt::Landed(integrate::Landing::Done.into()))
+            Carried::Rewrite(rewrite) => {
+                match rewrite.run(executor, repo, over_work, cancel).await? {
+                    integrate::RebaseOutcome::Done => {
+                        Ok(Attempt::Landed(integrate::Landing::Done.into()))
+                    }
+                    integrate::RebaseOutcome::Stopped => {
+                        Ok(Attempt::Landed(integrate::Landing::Stopped.into()))
+                    }
+                    integrate::RebaseOutcome::Blocked(refusal) => Ok(Attempt::Blocked(refusal)),
                 }
-                integrate::RebaseOutcome::Stopped => {
-                    Ok(Attempt::Landed(integrate::Landing::Stopped.into()))
-                }
-                integrate::RebaseOutcome::Blocked(refusal) => Ok(Attempt::Blocked(refusal)),
-            },
+            }
             Carried::Integrate(what) => match what.run(executor, repo, cancel).await {
                 Ok(landing) => Ok(Attempt::Landed(landing.into())),
                 Err(error) if integrate::refused_over_work(&error) => Ok(Attempt::Blocked(error)),
