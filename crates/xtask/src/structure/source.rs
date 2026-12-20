@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::qml;
+
 pub(super) fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for entry in entries {
@@ -24,6 +26,24 @@ pub(super) fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> 
 
 pub(super) fn relative(root: &Path, file: &Path) -> String {
     file.trim_prefix(root).to_string_lossy().replace('\\', "/")
+}
+
+/// Every QML file under `dirs` of the tree at `root`, read by its objects,
+/// in the order of the folders and of the paths in each.
+pub(super) fn qml_docs(root: &Path, dirs: &[&str]) -> Result<Vec<qml::Doc>, String> {
+    let mut docs = Vec::new();
+    for dir in dirs {
+        let mut paths = Vec::new();
+        collect(&root.join(dir), &mut paths)?;
+        paths.sort();
+        paths.retain(|path| path.extension().is_some_and(|e| e == "qml"));
+        for path in paths {
+            let text =
+                std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            docs.push(qml::parse(&relative(root, &path), &text));
+        }
+    }
+    Ok(docs)
 }
 
 /// The text with every comment and every string literal's contents turned

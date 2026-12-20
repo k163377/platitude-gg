@@ -6,8 +6,8 @@ use super::lengths::{
     BACKSTOP, Counted, RULES, check_baseline, check_ledger, comment_share, names, read_ledger, scan,
 };
 use super::{
-    canvases, confined, deferrals, door_words, env, keys, labels, menu_words, modules, placements,
-    popups, relied_messages, singletons, textboxes, throwaway,
+    bare_objects, canvases, confined, deferrals, door_words, env, keys, labels, menu_words,
+    modules, placements, popups, relied_messages, singletons, textboxes, throwaway,
 };
 
 /// One line per failure, and how much was read.
@@ -30,7 +30,7 @@ const SHIPPED_LACKS: &str =
     "file(s) reaching for something a shipped build does not carry (.claude/rules/app-ui.md)";
 
 /// In the order a run says them.
-const CHECKS: [Check; 15] = [
+const CHECKS: [Check; 16] = [
     Check {
         ask: modules::check,
         red: SHIPPED_LACKS,
@@ -134,6 +134,12 @@ const CHECKS: [Check; 15] = [
         red: "QML function(s) handed to `Qt.callLater`, which run on a page taken down meanwhile",
         rule: Some(deferrals::RULE),
         green: "QML files putting no QML function off by Qt.callLater itself",
+    },
+    Check {
+        ask: bare_objects::check,
+        red: "`QtObject` part(s) no property of their owner's holds, or line(s) that cannot be placed",
+        rule: Some(bare_objects::RULE),
+        green: "QML files holding each QtObject part by a property",
     },
 ];
 

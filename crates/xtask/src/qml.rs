@@ -26,12 +26,32 @@ pub(crate) struct Doc {
 pub(crate) struct Object {
     /// The type's last name (`Automation.PageStage` is `PageStage`).
     pub ty: String,
+    pub line: usize,
+    /// The object its declaration stands in, and where in it.
+    pub parent: Option<usize>,
+    pub place: Place,
     pub id: Option<String>,
     pub props: Vec<Prop>,
     pub signals: Vec<String>,
     /// The values the object binds to names it does not declare
     /// (`driver: driver`), by the name.
     pub bindings: Vec<(String, Range<usize>)>,
+}
+
+/// Where an object's declaration stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Place {
+    /// The file's own object.
+    Root,
+    /// An inline component's own, by the name it gives the type
+    /// (`component Name: Type {`).
+    Component(String),
+    /// Among its parent's children: in the default property.
+    Child,
+    /// The value of this property of its parent's, or in the list that is.
+    Value(String),
+    /// On a property of its parent's (`Behavior on x {`).
+    On,
 }
 
 pub(crate) struct Prop {
@@ -96,7 +116,7 @@ pub(crate) fn parse(path: &str, text: &str) -> Doc {
     }
     match type_open(&doc.tokens, at) {
         Some(open) => {
-            let close = object(&mut doc, at, open);
+            let close = object(&mut doc, (None, Place::Root), open - 1, open);
             if close + 1 < doc.tokens.len() {
                 let line = doc.tokens[close + 1].line;
                 doc.unread.push(line);
@@ -133,19 +153,21 @@ fn type_open(tokens: &[Token], at: usize) -> Option<usize> {
         .then_some(k + 1)
 }
 
-/// Reads the object whose type starts at `at` and whose `{` is `open`;
-/// answers its `}` (the last token where it never closes).
-fn object(doc: &mut Doc, at: usize, open: usize) -> usize {
+/// Reads the object whose type's last name is at `ty` and whose `{` is
+/// `open`, standing at `place` in `parent`; answers its `}` (the last token
+/// where it never closes).
+fn object(doc: &mut Doc, (parent, place): (Option<usize>, Place), ty: usize, open: usize) -> usize {
     let close = matching_close(&doc.tokens, open, "{", "}");
     let end = close.unwrap_or(doc.tokens.len());
     if close.is_none() {
         doc.unread.push(doc.tokens[open].line);
     }
     let index = doc.objects.len();
-    // `Behavior on x {` is a `Behavior`; `Module.Type {` a `Type`.
-    let on = open >= 2 && doc.tokens[open - 2].text == "on";
     doc.objects.push(Object {
-        ty: doc.tokens[if on { at } else { open - 1 }].text.clone(),
+        ty: doc.tokens[ty].text.clone(),
+        line: doc.tokens[ty].line,
+        parent,
+        place,
         id: None,
         props: Vec::new(),
         signals: Vec::new(),
@@ -166,9 +188,13 @@ fn members(doc: &mut Doc, object_at: usize, from: usize, end: usize) {
                 doc.objects[object_at].id = doc.tokens.get(at + 2).map(|t| t.text.clone());
                 at + 3
             }
-            "property" | "readonly" | "required" | "default" | "final" | "virtual" | "override" => {
-                property(doc, object_at, at, end)
+            // A property may be named by one of the words below
+            // (`NumberAnimation`'s `property: "x"`).
+            _ if next.as_deref() == Some(":") && is_name(&text) => {
+                binding(doc, object_at, "", at, end)
             }
+            "property" => property(doc, object_at, at, end),
+            word if MODIFIERS.contains(&word) => property(doc, object_at, at, end),
             "signal" if next.as_deref().is_some_and(is_name) => {
                 doc.objects[object_at]
                     .signals
@@ -183,16 +209,17 @@ fn members(doc: &mut Doc, object_at: usize, from: usize, end: usize) {
             "enum" => skip_braced(doc, at, end),
             "component" => {
                 // `component Name: Type { … }` — a type of its own, read as an object.
+                let place = Place::Component(next.unwrap_or_default());
                 match type_open(&doc.tokens, at + 3) {
-                    Some(open) => object(doc, at + 3, open) + 1,
+                    Some(open) => object(doc, (None, place), open - 1, open) + 1,
                     None => unread(doc, at, end),
                 }
             }
             _ => {
                 if let Some(open) = type_open(&doc.tokens, at) {
-                    object(doc, at, open) + 1
+                    object(doc, (Some(object_at), Place::Child), open - 1, open) + 1
                 } else if is_name(&text) {
-                    binding(doc, object_at, at, end)
+                    binding(doc, object_at, "", at, end)
                 } else {
                     unread(doc, at, end)
                 }
@@ -220,11 +247,20 @@ fn skip_braced(doc: &mut Doc, at: usize, end: usize) -> usize {
     }
 }
 
-/// `[modifiers] property <type> name [: value]`.
+/// What may stand before `property` in a declaration.
+const MODIFIERS: [&str; 6] = [
+    "readonly", "required", "default", "final", "virtual", "override",
+];
+
+/// `[modifiers] property <type> name [: value]`, or `required name`: a
+/// property declared elsewhere, made required here.
 fn property(doc: &mut Doc, object_at: usize, at: usize, end: usize) -> usize {
     let mut k = at;
-    while k < end && doc.tokens[k].text != "property" {
+    while k < end && MODIFIERS.contains(&doc.tokens[k].text.as_str()) {
         k += 1;
+    }
+    if k < end && doc.tokens[k].text != "property" {
+        return k + 1;
     }
     k += 1;
     // The type: a name, a dotted path, or `list<T>`.
@@ -505,16 +541,24 @@ pub(crate) fn unit_params(tokens: &[Token], base: usize) -> UnitParams {
     }
 }
 
-/// `name: value` (a handler when the name is `on…`), or `Type on name {`.
-fn binding(doc: &mut Doc, object_at: usize, at: usize, end: usize) -> usize {
+/// The last token of the `.`-joined path of names starting at `at`.
+fn path_end(tokens: &[Token], at: usize) -> usize {
     let mut k = at;
-    let mut name = doc.tokens[at].text.clone();
-    while doc.tokens.get(k + 1).is_some_and(|t| t.text == ".")
-        && doc.tokens.get(k + 2).is_some_and(|t| is_name(&t.text))
+    while tokens.get(k + 1).is_some_and(|t| t.text == ".")
+        && tokens.get(k + 2).is_some_and(|t| is_name(&t.text))
     {
-        name = format!("{name}.{}", doc.tokens[k + 2].text);
         k += 2;
     }
+    k
+}
+
+/// `name: value` (a handler when the name is `on…`), `Type on name {`, or
+/// a group of properties written as a block (`palette {`), whose names take
+/// the group's before them (`prefix`).
+fn binding(doc: &mut Doc, object_at: usize, prefix: &str, at: usize, end: usize) -> usize {
+    let k = path_end(&doc.tokens, at);
+    let path: String = doc.tokens[at..=k].iter().map(|t| t.text.as_str()).collect();
+    let name = format!("{prefix}{path}");
     match doc.tokens.get(k + 1).map(|t| t.text.as_str()) {
         Some(":") => {
             let (after, range) = value(doc, object_at, &name, k + 2, end);
@@ -525,11 +569,35 @@ fn binding(doc: &mut Doc, object_at: usize, at: usize, end: usize) -> usize {
             }
             after
         }
-        // `Behavior on x { … }`, `NumberAnimation on y { … }`.
-        Some("on") if doc.tokens.get(k + 3).is_some_and(|t| t.text == "{") => {
-            object(doc, at, k + 3) + 1
+        Some("{") => match matching_close(&doc.tokens, k + 1, "{", "}") {
+            Some(close) => {
+                group(doc, object_at, &format!("{name}."), k + 2..close);
+                close + 1
+            }
+            None => unread(doc, at, end),
+        },
+        // `Behavior on x { … }`, `NumberAnimation on anchors.topMargin { … }`.
+        Some("on") if doc.tokens.get(k + 2).is_some_and(|t| is_name(&t.text)) => {
+            let open = path_end(&doc.tokens, k + 2) + 1;
+            if doc.tokens.get(open).is_some_and(|t| t.text == "{") {
+                object(doc, (Some(object_at), Place::On), k, open) + 1
+            } else {
+                unread(doc, at, end)
+            }
         }
         _ => unread(doc, at, end),
+    }
+}
+
+/// The members of a group of properties written as a block.
+fn group(doc: &mut Doc, object_at: usize, prefix: &str, within: Range<usize>) {
+    let mut at = within.start;
+    while at < within.end {
+        at = match doc.tokens[at].text.as_str() {
+            ";" | "," => at + 1,
+            text if is_name(text) => binding(doc, object_at, prefix, at, within.end),
+            _ => unread(doc, at, within.end),
+        };
     }
 }
 
@@ -549,8 +617,9 @@ fn value(
     at: usize,
     end: usize,
 ) -> (usize, Option<Range<usize>>) {
+    let held = (Some(object_at), Place::Value(name.to_string()));
     if let Some(open) = type_open(&doc.tokens, at) {
-        return (object(doc, at, open) + 1, None);
+        return (object(doc, held, open - 1, open) + 1, None);
     }
     let first = doc
         .tokens
@@ -566,14 +635,16 @@ fn value(
             let mut k = at + 1;
             while k < close {
                 if let Some(open) = type_open(&doc.tokens, k) {
-                    k = object(doc, k, open) + 1;
+                    k = object(doc, held.clone(), open - 1, open) + 1;
                 } else {
                     k += 1;
                 }
             }
             return (close + 1, None);
         }
-        return (close + 1, Some(at..close + 1));
+        // The list itself, or what a call on it answers (`[a, b].join()`).
+        let stop = expression_end(&doc.tokens, at, end);
+        return (stop, Some(at..stop));
     }
     if handler_name(name) {
         return handler(doc, object_at, name, at, end);
@@ -722,4 +793,80 @@ fn carried_from(text: &str) -> bool {
                 | "|"
                 | "^"
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Doc, Place, parse};
+
+    /// The names the object at `at` binds, its groups' and the handlers'
+    /// left to their own lists.
+    fn bound(doc: &Doc, at: usize) -> Vec<&str> {
+        doc.objects[at]
+            .bindings
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn an_object_says_where_its_declaration_stands() {
+        let doc = parse(
+            "Pane.qml",
+            "Item {\n    component Line: Text {\n    }\n    property Timer wait: Timer {\n    }\n    \
+             data: [\n        Row {\n        }\n    ]\n    Ui.Box {\n        \
+             Behavior on anchors.topMargin {\n        }\n    }\n}\n",
+        );
+        let stands: Vec<_> = doc
+            .objects
+            .iter()
+            .map(|object| {
+                let parent = object.parent.map(|at| doc.objects[at].ty.as_str());
+                (
+                    object.ty.as_str(),
+                    object.line,
+                    parent,
+                    object.place.clone(),
+                )
+            })
+            .collect();
+        let value = |name: &str| Place::Value(name.to_string());
+        assert_eq!(
+            stands,
+            [
+                ("Item", 1, None, Place::Root),
+                ("Text", 2, None, Place::Component("Line".to_string())),
+                ("Timer", 4, Some("Item"), value("wait")),
+                ("Row", 7, Some("Item"), value("data")),
+                ("Box", 10, Some("Item"), Place::Child),
+                ("Behavior", 11, Some("Box"), Place::On),
+            ]
+        );
+        assert_eq!(doc.unread, []);
+    }
+
+    #[test]
+    fn every_member_is_read_by_its_whole_name_and_to_its_end() {
+        let doc = parse(
+            "Pane.qml",
+            "Item {\n    palette {\n        mid: one\n        active {\n            text: two\n        \
+             }\n    }\n    said: [a, b].filter(part => part !== \"\")\n                .join()\n    \
+             property: \"x\"\n    required text\n    readonly property int last: 1\n}\n",
+        );
+        assert_eq!(
+            bound(&doc, 0),
+            ["palette.mid", "palette.active.text", "said", "property"]
+        );
+        let said = &doc.objects[0].bindings[2].1;
+        assert_eq!(doc.tokens[said.end - 3].text, "join");
+        assert_eq!(doc.objects[0].props.len(), 1);
+        assert_eq!(doc.unread, []);
+    }
+
+    #[test]
+    fn a_line_that_is_no_member_is_named() {
+        let doc = parse("Pane.qml", "Item {\n    ) lost\n    height: 3\n}\n");
+        assert_eq!(bound(&doc, 0), ["height"]);
+        assert_eq!(doc.unread, [2]);
+    }
 }
