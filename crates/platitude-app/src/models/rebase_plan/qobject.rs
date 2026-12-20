@@ -48,10 +48,10 @@ impl RebasePlanModel {
     /// `across-merge` (the range holds one), `off-branch` (the click was
     /// on another branch's row) or `unfetched-base` (the range bottoms
     /// out on a commit this clone never fetched). The spellings are the
-    /// row menu's (`ReportKind` → `drain`), so one `Words.rewriteRefusedWhy`
+    /// row menu's (`ReportKind` → `drain`), so one `ReportWords.rewriteRefusedWhy`
     /// writes the second line for both doors
     /// (rules-refs/app-ui.md「Rust に文言を置かない」); only the heading
-    /// (`Words.planRefused` / `Words.writeReported`) and the line's colour
+    /// (`ReportWords.planRefused` / `ReportWords.writeReported`) and the line's colour
     /// differ. Four layers of nets: the shapes on real git
     /// (`integrate_integration/plan.rs`), the screen's names and "the plan
     /// does not open" (`rebase_plan::tests::drain`), both doors calling it by

@@ -565,7 +565,7 @@ pub(super) const TABLE: &[Verb] = &[
     // A part of a file that is not that file any more, refused here before
     // git ran: there is no log row, so raising the panel would put it empty
     // over the diff. `why=true` is our own second line
-    // (`Words.writeReportedWhy`).
+    // (`ReportWords.writeReportedWhy`).
     Verb {
         name: "stale-part",
         when: &[],
@@ -593,7 +593,7 @@ pub(super) const TABLE: &[Verb] = &[
                 said=The rename did not finish",
     },
     // The one report whose own line names the command log
-    // (`Words.reportPlace`), raised through the same door: its place word
+    // (`ReportWords.reportPlace`), raised through the same door: its place word
     // pressed, the panel coming up marked. The panel was down before the
     // press and `open=` is the press's own doing; `bar=true` is the report
     // still standing over the graph. `row=` tells the two apart: a push git

@@ -17,7 +17,7 @@
 //! `stash_not_renamed` hand such an error back as it is).
 
 /// Which report this is — what the screen says in its own words is chosen
-/// from this alone (`Words.writeReported`).
+/// from this alone (`ReportWords.writeReported`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReportKind {
     /// The far side would not take a ref away.
@@ -266,7 +266,7 @@ pub enum ReportKind {
     /// rebase is spawned ([`crate::sequencer::plan_edit`]; the last,
     /// [`crate::sequencer::rebase_interactive`]). git is never asked, so
     /// there is no log row; one kind each because the reason is the
-    /// sentence the screen picks (`Words.writeReportedWhy`).
+    /// sentence the screen picks (`ReportWords.writeReportedWhy`).
     ///
     /// A merge inside the range: a plain interactive rebase would flatten it.
     RewriteAcrossMerge,
@@ -501,7 +501,7 @@ pub struct WriteReport {
     /// the rest.
     ///
     /// Never git's or anybody's message: the sentence is the screen's
-    /// (`Words.writeReportedWhy`, rules-refs/app-ui.md「Rust に文言を置かない」),
+    /// (`ReportWords.writeReportedWhy`, rules-refs/app-ui.md「Rust に文言を置かない」),
     /// and what git said is under the command's row in the log
     /// (デザイン規約 §答えの要らない報せ).
     pub fact: String,

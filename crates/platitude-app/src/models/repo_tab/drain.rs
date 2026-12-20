@@ -723,8 +723,8 @@ impl Reported {
     }
 }
 
-/// The word the page picks a report's two lines by (`Words.writeReported`,
-/// `Words.writeReportedWhy`). A far-side refusal is two words, what was
+/// The word the page picks a report's two lines by (`ReportWords.writeReported`,
+/// `ReportWords.writeReportedWhy`). A far-side refusal is two words, what was
 /// asked and what for (`update-rule`), as is a press on a stopped operation
 /// (`move-stop-ended`): the heading turns on the first, the line under it on
 /// the second.

@@ -128,7 +128,7 @@ pub(super) fn is_taken(porcelain: &str, refname: &str) -> bool {
 
 /// Nothing is quoted: the far side never saw this push, and git's terminal
 /// advice adds only the cause, which the screen writes itself
-/// (`Words.writeReportedWhy`). The full text is in the log.
+/// (`ReportWords.writeReportedWhy`). The full text is in the log.
 fn outdated(
     kind: ReportKind,
     command: String,

@@ -3,19 +3,19 @@ import QtTest
 import platitude.ui
 import platitude.ui.words
 
-// The dress a report wears: the three answers `Words` gives for one kind, and what a real `NoticeBar` does with
+// The dress a report wears: the three answers `ReportWords` gives for one kind, and what a real `NoticeBar` does with
 // them (デザイン規約 §答えの要らない報せ). Which report arrives is the page's and the headless verbs prove it; the
 // switch over the kind is asked here, every arm in one process
 // (rules-refs/app-ui.md「その条件表は QML 部品テストへ移し」). Every expected line is the source text — `qsTr`
-// returns it with no translator installed, and `qmltestrunner` installs none — never another answer of `Words`; the
-// log's own title and link (`Words.commandsTitle` / `commandsHref`) are names the lines point at, read as they are.
+// returns it with no translator installed, and `qmltestrunner` installs none — never another answer of `ReportWords`;
+// the log's own title and link (`Words.commandsTitle` / `commandsHref`) are names the lines point at, read as they are.
 Item {
     id: root
     width: 420
     height: 200
 
     /// The longest second line the screen says with no name in it, wider than the bar (`stale-stage`), and the
-    /// sentence as `Words` gives it.
+    /// sentence as `ReportWords` gives it.
     readonly property string longLine: "The file changed on disk since these rows were read. It has been read again —"
                                        + " make the selection on the rows that are there now."
 
@@ -53,11 +53,11 @@ Item {
         /// the real door — one dropping an answer leaves every case here green; that claim is carried by
         /// `report-tone half-rename`.
         function dress(kind, remote, name, fact) {
-            bar.label = Words.writeReported(kind, remote, name)
-            bar.detail = Words.writeReportedWhy(kind, remote, name, fact)
-            bar.tone = Words.reportTone(kind)
-            bar.marks = Words.reportMarks(kind, remote, name, Words.reportNamesWorktree(kind) ? "tree" : "")
-            bar.detailPlace = Words.reportPlace(kind)
+            bar.label = ReportWords.writeReported(kind, remote, name)
+            bar.detail = ReportWords.writeReportedWhy(kind, remote, name, fact)
+            bar.tone = ReportWords.reportTone(kind)
+            bar.marks = ReportWords.reportMarks(kind, remote, name, ReportWords.reportNamesWorktree(kind) ? "tree" : "")
+            bar.detailPlace = ReportWords.reportPlace(kind)
             bar.detailHref = bar.detailPlace === "" ? "" : Words.commandsHref
             bar.open = true
         }
@@ -66,12 +66,12 @@ Item {
         /// the tree mark every worktree's name wears (デザイン規約 §ref の種別「名前の印」). Both kinds, and a
         /// report naming no worktree, since a bar that marks every heading passes the first half alone.
         function test_a_worktree_git_kept_is_named_behind_the_tree_mark() {
-            compare(Words.reportTone("worktree-kept"), "warning")
-            compare(Words.reportTone("worktree-half"), "warning")
-            compare(Words.writeReported("worktree-kept", "", "topic"), "topic was not removed")
-            compare(Words.writeReported("worktree-half", "", "topic"), "topic was not removed completely")
-            compare(Words.writeReportedWhy("worktree-kept"), "It has uncommitted changes.")
-            verify(!Words.reportNamesWorktree("rename"), "a branch's name wears no tree")
+            compare(ReportWords.reportTone("worktree-kept"), "warning")
+            compare(ReportWords.reportTone("worktree-half"), "warning")
+            compare(ReportWords.writeReported("worktree-kept", "", "topic"), "topic was not removed")
+            compare(ReportWords.writeReported("worktree-half", "", "topic"), "topic was not removed completely")
+            compare(ReportWords.writeReportedWhy("worktree-kept"), "It has uncommitted changes.")
+            verify(!ReportWords.reportNamesWorktree("rename"), "a branch's name wears no tree")
 
             dress("worktree-kept", "", "topic", "")
             tryVerify(() => bar.settled && bar.markShown && bar.markCell > 0)
@@ -99,26 +99,27 @@ Item {
                     "the seat after the conclusion before the sentence's first word")
             compare(Words.tipNameSeat("anything", ""), -1)
             // A heading's: the seat its own sentence gives the name, first or within, its length with it.
-            compare(Words.reportMarks("worktree-kept", "", "removed", "tree"), [[0, "tree", undefined, 7]],
+            compare(ReportWords.reportMarks("worktree-kept", "", "removed", "tree"), [[0, "tree", undefined, 7]],
                     "a name that is also a word of the heading: its own seat")
-            compare(Words.reportMarks("carried-in-the-way", "", "topic", "tree")[0].slice(0, 2), [13, "tree"])
-            compare(Words.reportMarks("update-rule", "origin", "main", "")[0].slice(0, 2),
-                    [Words.writeReported("update-rule", "origin", "main").indexOf("origin"), "remote"])
+            compare(ReportWords.reportMarks("carried-in-the-way", "", "topic", "tree")[0].slice(0, 2), [13, "tree"])
+            compare(ReportWords.reportMarks("update-rule", "origin", "main", "")[0].slice(0, 2),
+                    [ReportWords.writeReported("update-rule", "origin", "main").indexOf("origin"), "remote"])
         }
 
         /// Another worktree's changes not applied here: the worktree's yellow, its name behind the tree mark inside
         /// the heading's sentence, and our own line under it — git's says which files, the log keeps it.
         function test_changes_not_applied_name_their_worktree_inside_the_heading() {
             for (const kind of ["carried-in-the-way", "carried-file-in-the-way", "carried-unread", "carried-refused"]) {
-                compare(Words.reportTone(kind), "warning", kind)
-                verify(Words.reportNamesWorktree(kind), kind)
-                compare(Words.writeReported(kind, "", "topic"), "Changes from topic were not applied", kind)
+                compare(ReportWords.reportTone(kind), "warning", kind)
+                verify(ReportWords.reportNamesWorktree(kind), kind)
+                compare(ReportWords.writeReported(kind, "", "topic"), "Changes from topic were not applied", kind)
             }
-            compare(Words.writeReportedWhy("carried-in-the-way"),
+            compare(ReportWords.writeReportedWhy("carried-in-the-way"),
                     "Uncommitted changes in this worktree would be overwritten.")
-            compare(Words.writeReportedWhy("carried-file-in-the-way"), "Files in this worktree would be overwritten.")
-            compare(Words.writeReportedWhy("carried-unread"), "Not all of its changes could be read.")
-            compare(Words.writeReportedWhy("carried-refused"), "git did not apply them — see GIT COMMANDS")
+            compare(ReportWords.writeReportedWhy("carried-file-in-the-way"),
+                    "Files in this worktree would be overwritten.")
+            compare(ReportWords.writeReportedWhy("carried-unread"), "Not all of its changes could be read.")
+            compare(ReportWords.writeReportedWhy("carried-refused"), "git did not apply them — see GIT COMMANDS")
             dress("carried-in-the-way", "", "topic", "")
             tryVerify(() => bar.settled && bar.markShown && bar.markCell > 0)
         }
@@ -156,20 +157,23 @@ Item {
         function test_a_worktree_not_made_is_named_behind_the_tree_mark_in_yellow() {
             for (const kind of ["worktree-not-added", "worktree-folder-taken", "worktree-place-taken",
                                 "worktree-branch-left"]) {
-                compare(Words.reportTone(kind), "warning", kind)
-                verify(Words.reportNamesWorktree(kind), kind)
-                compare(Words.writeReported(kind, "", "hotfix-patch"), "hotfix-patch was not created", kind)
+                compare(ReportWords.reportTone(kind), "warning", kind)
+                verify(ReportWords.reportNamesWorktree(kind), kind)
+                compare(ReportWords.writeReported(kind, "", "hotfix-patch"), "hotfix-patch was not created", kind)
             }
-            compare(Words.writeReportedWhy("worktree-folder-taken", "", "", ""), "The folder is not empty.")
-            compare(Words.writeReportedWhy("worktree-not-added", "", "", ""), "git turned it down — see GIT COMMANDS")
-            compare(Words.writeReportedWhy("worktree-place-taken", "", "", ""), "It is taken by another worktree.")
-            compare(Words.writeReportedWhy("worktree-branch-left", "", "hotfix-patch", "hotfix/patch"),
+            compare(ReportWords.writeReportedWhy("worktree-folder-taken", "", "", ""), "The folder is not empty.")
+            compare(ReportWords.writeReportedWhy("worktree-not-added", "", "", ""),
+                    "git turned it down — see GIT COMMANDS")
+            compare(ReportWords.writeReportedWhy("worktree-place-taken", "", "", ""),
+                    "It is taken by another worktree.")
+            compare(ReportWords.writeReportedWhy("worktree-branch-left", "", "hotfix-patch", "hotfix/patch"),
                     "The branch hotfix/patch was made anyway — see GIT COMMANDS")
-            compare(Words.reportTone("worktree-hook"), "warning")
-            compare(Words.writeReported("worktree-hook", "", "hotfix-patch"),
+            compare(ReportWords.reportTone("worktree-hook"), "warning")
+            compare(ReportWords.writeReported("worktree-hook", "", "hotfix-patch"),
                     "hotfix-patch was opened in this tab, but its post-checkout hook failed")
-            compare(Words.writeReportedWhy("worktree-hook", "", "", ""), "See GIT COMMANDS for what the hook said.")
-            compare(Words.reportMarks("worktree-hook", "", "hotfix-patch", "tree")[0].slice(0, 2), [0, "tree"])
+            compare(ReportWords.writeReportedWhy("worktree-hook", "", "", ""),
+                    "See GIT COMMANDS for what the hook said.")
+            compare(ReportWords.reportMarks("worktree-hook", "", "hotfix-patch", "tree")[0].slice(0, 2), [0, "tree"])
             dress("worktree-branch-left", "", "hotfix-patch", "hotfix/patch")
             tryVerify(() => bar.settled && bar.markShown)
             compare(bar.detail, "The branch hotfix/patch was made anyway — see GIT COMMANDS")
@@ -179,13 +183,13 @@ Item {
         /// else, and a removal that stopped part way. Each line the screen's own.
         function test_a_worktree_kept_says_what_kept_it() {
             for (const kind of ["worktree-kept", "worktree-locked", "worktree-refused"]) {
-                compare(Words.writeReported(kind, "", "topic"), "topic was not removed", kind)
-                compare(Words.reportTone(kind), "warning", kind)
+                compare(ReportWords.writeReported(kind, "", "topic"), "topic was not removed", kind)
+                compare(ReportWords.reportTone(kind), "warning", kind)
             }
-            compare(Words.writeReportedWhy("worktree-locked", "", "topic", ""), "It is locked.")
-            compare(Words.writeReportedWhy("worktree-refused", "", "topic", ""),
+            compare(ReportWords.writeReportedWhy("worktree-locked", "", "topic", ""), "It is locked.")
+            compare(ReportWords.writeReportedWhy("worktree-refused", "", "topic", ""),
                     "git turned it down — see GIT COMMANDS")
-            compare(Words.writeReportedWhy("worktree-half", "", "topic", ""),
+            compare(ReportWords.writeReportedWhy("worktree-half", "", "topic", ""),
                     "git could not delete everything — see GIT COMMANDS")
         }
 
@@ -194,14 +198,14 @@ Item {
         /// (デザイン規約 §worktree の名前を変える).
         function test_a_worktree_not_renamed_is_named_behind_the_tree_mark_and_says_where_to_look() {
             for (const kind of ["worktree-not-renamed", "worktree-rename-taken"]) {
-                compare(Words.reportTone(kind), "warning", kind)
-                verify(Words.reportNamesWorktree(kind), kind)
-                compare(Words.writeReported(kind, "", "loose"), "loose was not renamed", kind)
+                compare(ReportWords.reportTone(kind), "warning", kind)
+                verify(ReportWords.reportNamesWorktree(kind), kind)
+                compare(ReportWords.writeReported(kind, "", "loose"), "loose was not renamed", kind)
             }
-            compare(Words.writeReportedWhy("worktree-not-renamed"), "git turned it down — see GIT COMMANDS")
-            compare(Words.reportPlace("worktree-not-renamed"), Words.commandsTitle)
-            compare(Words.writeReportedWhy("worktree-rename-taken"), "Something is already there.")
-            compare(Words.reportPlace("worktree-rename-taken"), "", "a line of its own sends nobody anywhere")
+            compare(ReportWords.writeReportedWhy("worktree-not-renamed"), "git turned it down — see GIT COMMANDS")
+            compare(ReportWords.reportPlace("worktree-not-renamed"), Words.commandsTitle)
+            compare(ReportWords.writeReportedWhy("worktree-rename-taken"), "Something is already there.")
+            compare(ReportWords.reportPlace("worktree-rename-taken"), "", "a line of its own sends nobody anywhere")
             dress("worktree-not-renamed", "", "loose", "")
             tryVerify(() => bar.settled && bar.markShown)
             compare(bar.detail, "git turned it down — see GIT COMMANDS")
@@ -214,7 +218,7 @@ Item {
                                 "rename-unfinished", "stash-rename", "stash-rename-locked", "stash-half",
                                 "stash-left-out", "stash-kept", "stash-left-staged",
                                 "carried-locked"])
-                compare(Words.reportTone(kind), "warning", kind)
+                compare(ReportWords.reportTone(kind), "warning", kind)
             for (const kind of ["update-rule", "delete-rule", "outdated", "pre-push", "pre-push-delete",
                                 "commit", "commit-hook", "commit-unsigned",
                                 "commit-locked", "stash-gone", "stash-work-in-the-way", "stash-staged-unapplied",
@@ -230,8 +234,8 @@ Item {
                                 "merge-standing", "rebase-standing", "squash-standing", "drop-standing",
                                 "pull-standing",
                                 "pull-untracked", "restore-remote-taken", "restore-worktree-gone"])
-                compare(Words.reportTone(kind), "danger", kind)
-            compare(Words.reportTone(""), "danger", "a kind nobody spelled still says so in colour")
+                compare(ReportWords.reportTone(kind), "danger", kind)
+            compare(ReportWords.reportTone(""), "danger", "a kind nobody spelled still says so in colour")
         }
 
         /// A refused rename keeps its box open holding the name: nothing moved and the row is there (デザイン規約
@@ -239,13 +243,13 @@ Item {
         /// stand on.
         function test_a_rename_git_turned_down_keeps_its_box() {
             for (const kind of ["rename", "rename-locked", "stash-rename", "stash-rename-locked"])
-                verify(Words.renameStillOpen(kind), kind)
+                verify(ReportWords.renameStillOpen(kind), kind)
             for (const kind of ["half-rename", "rename-unfinished", "stash-gone", "commit", ""])
-                verify(!Words.renameStillOpen(kind), kind)
+                verify(!ReportWords.renameStillOpen(kind), kind)
         }
 
         /// A stash's files said as a sentence says them, for one, two, three and more: the first ones named whole,
-        /// however long the path, the rest counted (`Words.fileList`); a name holding `%2` stays as it is.
+        /// however long the path, the rest counted (`ReportWords.fileList`); a name holding `%2` stays as it is.
         function test_a_stash_landing_names_its_files_and_counts_the_rest() {
             const long = "src/very/deep/folder/with/a/long/path/to/the/settings/file.json"
             const lists = [["u.txt"], ["a/u.txt", "b/u.txt"], ["%2.txt", "b.txt", long],
@@ -265,11 +269,11 @@ Item {
                                  "Uncommitted changes in " + named[3] + " and 2 more would be overwritten"]
             for (let at = 0; at < lists.length; ++at) {
                 const files = lists[at]
-                compare(Words.fileList(files), named[at], at)
-                compare(Words.writeReported("stash-left-out", "", "", files), leftOut[at], at)
-                compare(Words.writeReportedWhy("stash-left-out", "", "", "", files), left[at], at)
-                compare(Words.writeReported("stash-kept", "", "", files), kept[at], at)
-                compare(Words.writeReportedWhy("stash-work-in-the-way", "", "", "", files),
+                compare(ReportWords.fileList(files), named[at], at)
+                compare(ReportWords.writeReported("stash-left-out", "", "", files), leftOut[at], at)
+                compare(ReportWords.writeReportedWhy("stash-left-out", "", "", "", files), left[at], at)
+                compare(ReportWords.writeReported("stash-kept", "", "", files), kept[at], at)
+                compare(ReportWords.writeReportedWhy("stash-work-in-the-way", "", "", "", files),
                         overwritten[at] + " — commit those changes first.", at)
             }
             const deleted = [named[0] + " is staged for deletion and also untracked",
@@ -277,7 +281,7 @@ Item {
                              named[2] + " are staged for deletion and also untracked",
                              named[3] + " and 2 more are staged for deletion and also untracked"]
             for (let at = 0; at < lists.length; ++at)
-                compare(Words.writeReportedWhy("stash-deletion-untracked", "", "", "", lists[at]),
+                compare(ReportWords.writeReportedWhy("stash-deletion-untracked", "", "", "", lists[at]),
                         deleted[at] + (at === 0 ? " — commit or unstage the deletion first."
                                                 : " — commit or unstage the deletions first."), at)
             const conflicts = [named[0] + " has a conflict — resolve it first.",
@@ -285,24 +289,24 @@ Item {
                                named[2] + " have conflicts — resolve them first.",
                                named[3] + " and 2 more have conflicts — resolve them first."]
             for (let at = 0; at < lists.length; ++at)
-                compare(Words.writeReportedWhy("stash-over-conflicts", "", "", "", lists[at]), conflicts[at], at)
+                compare(ReportWords.writeReportedWhy("stash-over-conflicts", "", "", "", lists[at]), conflicts[at], at)
             const ignored = [named[0] + " is ignored, so a file there could be overwritten.",
                              named[1] + " are ignored, so files there could be overwritten.",
                              named[2] + " are ignored, so files there could be overwritten.",
                              named[3] + " and 2 more are ignored, so files there could be overwritten."]
             for (let at = 0; at < lists.length; ++at)
-                compare(Words.writeReportedWhy("stash-over-ignored", "", "", "", lists[at]), ignored[at], at)
+                compare(ReportWords.writeReportedWhy("stash-over-ignored", "", "", "", lists[at]), ignored[at], at)
             const staged = [named[0] + " was staged", named[1] + " were staged", named[2] + " were staged",
                             named[3] + " and 2 more were staged"]
             for (let at = 0; at < lists.length; ++at) {
                 for (const kind of ["stash-left-staged", "stash-staged-unapplied"])
-                    compare(Words.writeReportedWhy(kind, "", "", "", lists[at]),
+                    compare(ReportWords.writeReportedWhy(kind, "", "", "", lists[at]),
                             staged[at] + " to apply the stash and could not be unstaged — see GIT COMMANDS",
                             kind + " " + at)
             }
-            compare(Words.writeReported("stash-kept", "", "", []), "The stash conflicted",
+            compare(ReportWords.writeReported("stash-kept", "", "", []), "The stash conflicted",
                     "a recorded resolution settled every conflict")
-            compare(Words.writeReportedWhy("stash-work-in-the-way", "", "", "", []),
+            compare(ReportWords.writeReportedWhy("stash-work-in-the-way", "", "", "", []),
                     "Uncommitted changes would be overwritten — commit those changes first.",
                     "git's reason was none the status names")
         }
@@ -310,40 +314,40 @@ Item {
         /// The subject is whoever decided: the far side for what it decided, the thing that did not move for the
         /// rest. The far side's refusals are two words, and the heading turns on the first whatever the second.
         function test_the_heading_names_what_did_not_happen() {
-            compare(Words.writeReported("delete-rule", "origin", "v1.0"), "origin would not delete v1.0")
-            compare(Words.writeReported("delete-current", "origin", "main"), "origin would not delete main")
-            compare(Words.writeReported("update-rule", "origin", "main"), "origin would not update main")
-            compare(Words.writeReported("update-too-large", "origin", "main"), "origin would not update main")
+            compare(ReportWords.writeReported("delete-rule", "origin", "v1.0"), "origin would not delete v1.0")
+            compare(ReportWords.writeReported("delete-current", "origin", "main"), "origin would not delete main")
+            compare(ReportWords.writeReported("update-rule", "origin", "main"), "origin would not update main")
+            compare(ReportWords.writeReported("update-too-large", "origin", "main"), "origin would not update main")
             for (const kind of ["outdated", "pre-push"])
-                compare(Words.writeReported(kind, "origin", "main"), "main was not sent to origin", kind)
-            compare(Words.writeReported("pre-push-delete", "origin", "main"), "main was not deleted from origin")
-            compare(Words.writeReported("rename", "origin", "main"), "main was not renamed")
-            compare(Words.writeReported("rename-locked", "origin", "main"), "main was not renamed")
-            compare(Words.writeReported("half-rename", "origin", "main"), "The rename did not finish")
-            compare(Words.writeReported("rename-unfinished", "", "renamed"), "The rename did not finish")
+                compare(ReportWords.writeReported(kind, "origin", "main"), "main was not sent to origin", kind)
+            compare(ReportWords.writeReported("pre-push-delete", "origin", "main"), "main was not deleted from origin")
+            compare(ReportWords.writeReported("rename", "origin", "main"), "main was not renamed")
+            compare(ReportWords.writeReported("rename-locked", "origin", "main"), "main was not renamed")
+            compare(ReportWords.writeReported("half-rename", "origin", "main"), "The rename did not finish")
+            compare(ReportWords.writeReported("rename-unfinished", "", "renamed"), "The rename did not finish")
             for (const kind of ["stash-rename", "stash-rename-locked"])
-                compare(Words.writeReported(kind, "", ""), "The stash was not renamed", kind)
+                compare(ReportWords.writeReported(kind, "", ""), "The stash was not renamed", kind)
             for (const kind of ["stash-gone", "stash-work-in-the-way", "stash-over-conflicts", "stash-index-changed",
                                 "stash-over-ignored"])
-                compare(Words.writeReported(kind, "", ""), "Nothing was done to the stash", kind)
+                compare(ReportWords.writeReported(kind, "", ""), "Nothing was done to the stash", kind)
             for (const kind of ["carried-over-conflicts", "carried-index-changed", "carried-over-ignored"])
-                compare(Words.writeReported(kind, "", "side"), "Changes from side were not applied", kind)
-            compare(Words.writeReported("stash-half", "", ""), "The stash was not applied completely")
-            compare(Words.writeReported("stash-deletion-untracked", "", ""), "Nothing was stashed")
-            compare(Words.writeReported("stash-left-staged", "", ""),
+                compare(ReportWords.writeReported(kind, "", "side"), "Changes from side were not applied", kind)
+            compare(ReportWords.writeReported("stash-half", "", ""), "The stash was not applied completely")
+            compare(ReportWords.writeReported("stash-deletion-untracked", "", ""), "Nothing was stashed")
+            compare(ReportWords.writeReported("stash-left-staged", "", ""),
                     "The stash was applied, but some changes stayed staged")
-            compare(Words.writeReported("stash-staged-unapplied", "", ""),
+            compare(ReportWords.writeReported("stash-staged-unapplied", "", ""),
                     "Nothing was done to the stash, but some changes stayed staged")
             for (const kind of ["stale-stage", "stage-locked"])
-                compare(Words.writeReported(kind, "", ""), "Nothing was staged", kind)
+                compare(ReportWords.writeReported(kind, "", ""), "Nothing was staged", kind)
             for (const kind of ["stale-unstage", "unstage-locked"])
-                compare(Words.writeReported(kind, "", ""), "Nothing was unstaged", kind)
+                compare(ReportWords.writeReported(kind, "", ""), "Nothing was unstaged", kind)
             for (const kind of ["stale-discard", "discard-locked"])
-                compare(Words.writeReported(kind, "", ""), "Nothing was discarded", kind)
-            compare(Words.writeReported("conflicted-part", "", ""), "Nothing was taken from this file")
-            compare(Words.writeReported("carried-locked", "", "topic"), "Changes from topic were not applied")
+                compare(ReportWords.writeReported(kind, "", ""), "Nothing was discarded", kind)
+            compare(ReportWords.writeReported("conflicted-part", "", ""), "Nothing was taken from this file")
+            compare(ReportWords.writeReported("carried-locked", "", "topic"), "Changes from topic were not applied")
             for (const kind of ["commit", "commit-hook", "commit-unsigned", "commit-locked", ""])
-                compare(Words.writeReported(kind, "", ""), "The commit was not made", kind)
+                compare(ReportWords.writeReported(kind, "", ""), "The commit was not made", kind)
         }
 
         /// One heading over every refused rewrite (five the plan's own, two the world as the press found it, five
@@ -353,7 +357,7 @@ Item {
                            "tip-moved", "op-standing", "pre-rebase", "rewrite-unsigned",
                            "rewrite-commit-hook", "rewrite-locked", "rewrite-untracked"]
             for (const kind of kinds)
-                compare(Words.writeReported(kind, "origin", "main"), "The history was not rewritten", kind)
+                compare(ReportWords.writeReported(kind, "origin", "main"), "The history was not rewritten", kind)
         }
 
         /// A write held to where HEAD was as it was pressed (`session::HeadSeen`) says which write it was — the
@@ -370,18 +374,19 @@ Item {
             }
             for (const asked in undone)
                 for (const kind of ["head-left", "head-moved"]) {
-                    compare(Words.writeReported(kind, "", "main", [], asked), undone[asked], kind + " " + asked)
-                    compare(Words.rewriteRefusedWhy(kind), "", kind + ": not the plan's")
+                    compare(ReportWords.writeReported(kind, "", "main", [], asked), undone[asked], kind + " " + asked)
+                    compare(ReportWords.rewriteRefusedWhy(kind), "", kind + ": not the plan's")
                 }
-            compare(Words.writeReportedWhy("head-left", "", "main", "merge"), "main is no longer the current branch.")
-            compare(Words.writeReportedWhy("head-left", "", "", "commit"), "HEAD is no longer detached.")
-            compare(Words.writeReportedWhy("head-moved", "", "main", "amend"), "main is on another commit now.")
-            compare(Words.writeReportedWhy("head-moved", "", "", "reset"), "HEAD is on another commit now.")
+            compare(ReportWords.writeReportedWhy("head-left", "", "main", "merge"),
+                    "main is no longer the current branch.")
+            compare(ReportWords.writeReportedWhy("head-left", "", "", "commit"), "HEAD is no longer detached.")
+            compare(ReportWords.writeReportedWhy("head-moved", "", "main", "amend"), "main is on another commit now.")
+            compare(ReportWords.writeReportedWhy("head-moved", "", "", "reset"), "HEAD is on another commit now.")
             // The branch wears its mark in the line; the heading names none.
             for (const kind of ["head-left", "head-moved"]) {
-                verify(Words.reportNamesRef(kind), kind)
-                compare(Words.reportMarks(kind, "", "main", "branch", [], "merge"), [], kind)
-                compare(Words.reportWhyMarks(kind, "", "main", "merge", "branch", [])
+                verify(ReportWords.reportNamesRef(kind), kind)
+                compare(ReportWords.reportMarks(kind, "", "main", "branch", [], "merge"), [], kind)
+                compare(ReportWords.reportWhyMarks(kind, "", "main", "merge", "branch", [])
                              .map(seat => seat.slice(0, 2)), [[0, "branch"]], kind)
             }
         }
@@ -393,20 +398,20 @@ Item {
             for (const kind of ["branch-moved", "branch-gone", "tag-moved", "tag-gone"]) {
                 // A name that is gone is not said to have been kept: the heading names none, the line does.
                 const gone = kind.endsWith("-gone")
-                compare(Words.writeReported(kind, "", "topic"), gone ? "Nothing was deleted" : "topic was not deleted",
-                        kind)
-                verify(Words.reportNamesRef(kind), kind)
-                compare(Words.rewriteRefusedWhy(kind), "", kind + ": not the plan's")
+                compare(ReportWords.writeReported(kind, "", "topic"),
+                        gone ? "Nothing was deleted" : "topic was not deleted", kind)
+                verify(ReportWords.reportNamesRef(kind), kind)
+                compare(ReportWords.rewriteRefusedWhy(kind), "", kind + ": not the plan's")
                 const mark = kind.startsWith("tag") ? "tag" : "branch"
-                compare(Words.reportMarks(kind, "", "topic", mark, []).map(seat => seat.slice(0, 2)),
+                compare(ReportWords.reportMarks(kind, "", "topic", mark, []).map(seat => seat.slice(0, 2)),
                         gone ? [] : [[0, mark]], kind)
-                compare(Words.reportWhyMarks(kind, "", "topic", "", mark, []).map(seat => seat.slice(0, 2)),
+                compare(ReportWords.reportWhyMarks(kind, "", "topic", "", mark, []).map(seat => seat.slice(0, 2)),
                         [[0, mark]], kind)
             }
             for (const kind of ["branch-moved", "tag-moved"])
-                compare(Words.writeReportedWhy(kind, "", "topic"), "topic is on another commit now.", kind)
+                compare(ReportWords.writeReportedWhy(kind, "", "topic"), "topic is on another commit now.", kind)
             for (const kind of ["branch-gone", "tag-gone"])
-                compare(Words.writeReportedWhy(kind, "", "topic"), "topic is already gone.", kind)
+                compare(ReportWords.writeReportedWhy(kind, "", "topic"), "topic is already gone.", kind)
         }
 
         /// The same refusal again is the same news (`NoticeStack.folds`); what went part of the way, or landed with
@@ -415,13 +420,13 @@ Item {
             for (const kind of ["half-rename", "rename-unfinished", "stash-half", "stash-left-out", "stash-kept",
                                 "stash-left-staged", "stash-staged-unapplied", "worktree-half", "worktree-branch-left",
                                 "worktree-hook"])
-                verify(!Words.reportDidNothing(kind), kind)
+                verify(!ReportWords.reportDidNothing(kind), kind)
             for (const kind of ["pre-push", "update-rule", "delete-rule", "outdated", "commit-hook", "stage-locked",
                                 "rename", "stash-gone", "worktree-kept", "worktree-not-added", "carried-in-the-way",
                                 "across-merge", "head-left", "branch-moved", "stop-ended", "move-stop-ended",
                                 "move-standing", "commit-stop-ended", "commit-standing", "reset-standing",
                                 "pull-untracked", "restore-remote-taken"])
-                verify(Words.reportDidNothing(kind), kind)
+                verify(ReportWords.reportDidNothing(kind), kind)
         }
 
         /// What this end turns down before git ran is the gesture's plain failure over the reason, and the reason's
@@ -434,12 +439,12 @@ Item {
                            ["restore-worktree-gone", "", "wt", "tree", "Bringing it back failed",
                             "The worktree wt is gone."]]
             for (const [kind, remote, name, mark, heading, why] of cases) {
-                compare(Words.writeReported(kind, remote, name, []), heading, kind)
-                compare(Words.writeReportedWhy(kind, remote, name), why, kind)
-                compare(Words.reportMarks(kind, remote, name, mark, []), [], kind)
-                compare(Words.reportWhyMarks(kind, remote, name, "", mark, []).map(seat => seat.slice(0, 2)),
+                compare(ReportWords.writeReported(kind, remote, name, []), heading, kind)
+                compare(ReportWords.writeReportedWhy(kind, remote, name), why, kind)
+                compare(ReportWords.reportMarks(kind, remote, name, mark, []), [], kind)
+                compare(ReportWords.reportWhyMarks(kind, remote, name, "", mark, []).map(seat => seat.slice(0, 2)),
                         [[why.indexOf(remote + name), mark]], kind)
-                compare(Words.reportPlace(kind), "", kind + ": the log has nothing to add")
+                compare(ReportWords.reportPlace(kind), "", kind + ": the log has nothing to add")
             }
         }
 
@@ -450,11 +455,13 @@ Item {
                           "revert": "the revert" }
             for (const op in ops) {
                 for (const kind of ["stop-moved", "stop-ended"])
-                    compare(Words.writeReported(kind, "", "", [], op), "Nothing was done to " + ops[op], kind + op)
+                    compare(ReportWords.writeReported(kind, "", "", [], op),
+                            "Nothing was done to " + ops[op], kind + op)
                 const over = ops[op][0].toUpperCase() + ops[op].slice(1) + " is no longer in progress."
-                compare(Words.writeReportedWhy("stop-ended", "", "", op), over, op)
+                compare(ReportWords.writeReportedWhy("stop-ended", "", "", op), over, op)
             }
-            compare(Words.writeReportedWhy("stop-moved", "", "", "rebase"), "The rebase is on another commit now.")
+            compare(ReportWords.writeReportedWhy("stop-moved", "", "", "rebase"),
+                    "The rebase is on another commit now.")
         }
 
         /// A move held to the stop its question showed says where it did not go, the branch behind its mark, over
@@ -466,13 +473,13 @@ Item {
                            ["move-standing", "rebase", "You are still rebasing. Finish it or put it down first."]]
             const heading = "Did not switch to topic"
             for (const [kind, op, why] of cases) {
-                compare(Words.writeReported(kind, "", "topic", [], op), heading, kind)
-                compare(Words.writeReportedWhy(kind, "", "topic", op), why, kind)
-                verify(Words.reportNamesRef(kind), kind)
-                compare(Words.reportMarks(kind, "", "topic", "branch", [], op).map(seat => seat.slice(0, 2)),
+                compare(ReportWords.writeReported(kind, "", "topic", [], op), heading, kind)
+                compare(ReportWords.writeReportedWhy(kind, "", "topic", op), why, kind)
+                verify(ReportWords.reportNamesRef(kind), kind)
+                compare(ReportWords.reportMarks(kind, "", "topic", "branch", [], op).map(seat => seat.slice(0, 2)),
                         [[heading.indexOf("topic"), "branch"]], kind)
-                compare(Words.reportWhyMarks(kind, "", "topic", op, "branch", []), [], kind)
-                compare(Words.rewriteRefusedWhy(kind), "", kind + ": not the plan's")
+                compare(ReportWords.reportWhyMarks(kind, "", "topic", op, "branch", []), [], kind)
+                compare(ReportWords.rewriteRefusedWhy(kind), "", kind + ": not the plan's")
             }
         }
 
@@ -490,9 +497,9 @@ Item {
                 for (const became in lines) {
                     const [op, why] = lines[became]
                     const kind = asked + became
-                    compare(Words.writeReported(kind, "", "", [], op), undone[asked], kind)
-                    compare(Words.writeReportedWhy(kind, "", "", op), why, kind)
-                    verify(!Words.reportNamesRef(kind), kind)
+                    compare(ReportWords.writeReported(kind, "", "", [], op), undone[asked], kind)
+                    compare(ReportWords.writeReportedWhy(kind, "", "", op), why, kind)
+                    verify(!ReportWords.reportNamesRef(kind), kind)
                 }
             }
         }
@@ -509,50 +516,50 @@ Item {
             for (const asked in undone) {
                 const kind = asked + "-standing"
                 for (const op in ops) {
-                    compare(Words.writeReported(kind, "", "", [], op), undone[asked], kind + op)
-                    compare(Words.writeReportedWhy(kind, "", "", op),
+                    compare(ReportWords.writeReported(kind, "", "", [], op), undone[asked], kind + op)
+                    compare(ReportWords.writeReportedWhy(kind, "", "", op),
                             "You are still " + ops[op] + ". Finish it or put it down first.", kind + op)
                 }
-                verify(!Words.reportNamesRef(kind), kind)
+                verify(!ReportWords.reportNamesRef(kind), kind)
             }
         }
 
         /// A write turned down over files needing Git LFS where git cannot run it (`ReportKind::NeedsLfs`): the
         /// heading says which write, from what was asked; the line is the reason the presses it meets grey with.
         function test_a_write_over_files_needing_lfs_says_which_write_and_why() {
-            compare(Words.writeReported("needs-lfs", "", "", [], "reset"), "Nothing was reset")
-            compare(Words.writeReportedWhy("needs-lfs", "", "", "reset"), Words.lfsStuck)
-            compare(Words.reportTone("needs-lfs"), "danger")
-            verify(Words.reportDidNothing("needs-lfs"))
+            compare(ReportWords.writeReported("needs-lfs", "", "", [], "reset"), "Nothing was reset")
+            compare(ReportWords.writeReportedWhy("needs-lfs", "", "", "reset"), Words.lfsStuck)
+            compare(ReportWords.reportTone("needs-lfs"), "danger")
+            verify(ReportWords.reportDidNothing("needs-lfs"))
         }
 
         /// A write turned down over changes git would not copy for a reason not known to be Git LFS's
         /// (`ReportKind::CopyRefused`): the same heading, and git's reason in the log the line sends the reader to.
         function test_a_write_over_changes_git_would_not_copy_sends_the_reader_to_the_log() {
-            compare(Words.writeReported("copy-refused", "", "", [], "reset"), "Nothing was reset")
-            compare(Words.writeReportedWhy("copy-refused", "", "", "reset"),
+            compare(ReportWords.writeReported("copy-refused", "", "", [], "reset"), "Nothing was reset")
+            compare(ReportWords.writeReportedWhy("copy-refused", "", "", "reset"),
                     "Some changes could not be copied — see " + Words.commandsTitle)
-            compare(Words.reportPlace("copy-refused"), Words.commandsTitle)
-            compare(Words.reportTone("copy-refused"), "danger")
-            verify(Words.reportDidNothing("copy-refused"))
+            compare(ReportWords.reportPlace("copy-refused"), Words.commandsTitle)
+            compare(ReportWords.reportTone("copy-refused"), "danger")
+            verify(ReportWords.reportDidNothing("copy-refused"))
         }
 
         /// A merge or a rebase of a ref's row that landed with the ref pointing to another commit
         /// (`RepoPage.tellRowMoved`): the heading names the ref, the line what went wrong — the write took the
         /// row's commit but the ref had been updated.
         function test_a_write_whose_rows_ref_moved_names_the_ref_and_what_it_took() {
-            compare(Words.rowMovedHeading("release"), "release is on another commit now")
-            compare(Words.rowMovedLine(false, "abc12345", "release"),
+            compare(ReportWords.rowMovedHeading("release"), "release is on another commit now")
+            compare(ReportWords.rowMovedLine(false, "abc12345", "release"),
                     "The merge took abc12345, but release had been updated.")
-            compare(Words.rowMovedLine(true, "abc12345", "release"),
+            compare(ReportWords.rowMovedLine(true, "abc12345", "release"),
                     "The rebase went onto abc12345, but release had been updated.")
             // The page seats the names off the same sentences: the ref behind its kind's mark, the commit as code.
-            const heading = name => Words.rowMovedHeading(name)
+            const heading = name => ReportWords.rowMovedHeading(name)
             const marks = Words.marksOf(heading, [["origin/release", "remote"]])
             compare(marks.length, 1)
             compare(marks[0].slice(0, 2), [0, "remote"])
             const named = [["abc12345", Words.unmarked], ["origin/release", "remote"]]
-            const took = Words.marksOf((r, n) => Words.rowMovedLine(false, r, n), named)
+            const took = Words.marksOf((r, n) => ReportWords.rowMovedLine(false, r, n), named)
             compare(took.map(seat => seat.slice(0, 2)), [[15, ""], [29, "remote"]])
         }
 
@@ -563,14 +570,14 @@ Item {
             const files = ["a.txt", "dir/b.txt", "c.txt", "d.txt"]
             const seats = (sentence, marks) => marks.map(seat => sentence.substr(seat[0], seat[3]) + ":" + seat[1])
             const named = ["a.txt:file", "dir/b.txt:file", "c.txt:file"]
-            const kept = Words.writeReported("stash-kept", "", "", files)
+            const kept = ReportWords.writeReported("stash-kept", "", "", files)
             compare(kept, "a.txt, dir/b.txt, c.txt and 1 more have conflicts")
-            compare(seats(kept, Words.reportMarks("stash-kept", "", "", "", files)), named)
+            compare(seats(kept, ReportWords.reportMarks("stash-kept", "", "", "", files)), named)
             for (const kind of ["stash-left-out", "stash-work-in-the-way", "stash-deletion-untracked",
                                 "stash-left-staged", "stash-staged-unapplied", "stash-over-conflicts",
                                 "stash-over-ignored"]) {
-                const line = Words.writeReportedWhy(kind, "", "", "", files)
-                compare(seats(line, Words.reportWhyMarks(kind, "", "", "", "", files)), named, kind)
+                const line = ReportWords.writeReportedWhy(kind, "", "", "", files)
+                compare(seats(line, ReportWords.reportWhyMarks(kind, "", "", "", "", files)), named, kind)
             }
         }
 
@@ -626,11 +633,11 @@ Item {
                 "worktree-kept": "It has uncommitted changes."
             }
             for (const kind in owed) {
-                compare(Words.writeReportedWhy(kind, "origin", "main", ""), owed[kind], kind)
-                compare(Words.reportPlace(kind), owed[kind].indexOf("GIT COMMANDS") >= 0 ? "GIT COMMANDS" : "",
+                compare(ReportWords.writeReportedWhy(kind, "origin", "main", ""), owed[kind], kind)
+                compare(ReportWords.reportPlace(kind), owed[kind].indexOf("GIT COMMANDS") >= 0 ? "GIT COMMANDS" : "",
                         kind + ": the place word is the line's own")
             }
-            compare(Words.writeReportedWhy("", "", "", ""), "", "a kind nobody spelled is owed no line")
+            compare(ReportWords.writeReportedWhy("", "", "", ""), "", "a kind nobody spelled is owed no line")
         }
 
         /// The refusals a read answers, told apart by what the remote turned out to be: holding commits the push would
@@ -649,15 +656,15 @@ Item {
             }
             for (const kind in said) {
                 const [remote, name, heading, why] = said[kind]
-                compare(Words.writeReported(kind, remote, name), heading, kind)
-                compare(Words.writeReportedWhy(kind, remote, name), why, kind)
-                compare(Words.reportTone(kind), "danger", kind)
+                compare(ReportWords.writeReported(kind, remote, name), heading, kind)
+                compare(ReportWords.writeReportedWhy(kind, remote, name), why, kind)
+                compare(ReportWords.reportTone(kind), "danger", kind)
             }
         }
 
         /// The three the plan turns down reach the row menu's door with the same line: the list is delegated whole
-        /// (`Words.rewriteRefusedWhy`). Asked of both doors against the source text, so a door that spells its own
-        /// copy differently fails here.
+        /// (`ReportWords.rewriteRefusedWhy`). Asked of both doors against the source text, so a door that spells its
+        /// own copy differently fails here.
         function test_the_rewrites_say_the_same_line_at_both_doors() {
             const owed = {
                 "across-merge": "A merge sits in the history this would replay, and a replay drops merges."
@@ -668,8 +675,8 @@ Item {
                                   + " the branch off from the rest of its history."
             }
             for (const kind in owed) {
-                compare(Words.writeReportedWhy(kind), owed[kind], kind + ": the row menu's door")
-                compare(Words.rewriteRefusedWhy(kind), owed[kind], kind + ": the plan's door")
+                compare(ReportWords.writeReportedWhy(kind), owed[kind], kind + ": the row menu's door")
+                compare(ReportWords.rewriteRefusedWhy(kind), owed[kind], kind + ": the plan's door")
             }
         }
 
@@ -689,31 +696,31 @@ Item {
                 "tip-moved": "The branch moved after this was worked out."
             }
             for (const kind in owed) {
-                compare(Words.rewriteRefusedWhy(kind), owed[kind], kind)
-                compare(Words.writeReportedWhy(kind), owed[kind], kind)
+                compare(ReportWords.rewriteRefusedWhy(kind), owed[kind], kind)
+                compare(ReportWords.writeReportedWhy(kind), owed[kind], kind)
             }
-            compare(Words.rewriteRefusedWhy("no-such-kind"), "", "a kind nobody spelled is owed no line")
+            compare(ReportWords.rewriteRefusedWhy("no-such-kind"), "", "a kind nobody spelled is owed no line")
             // The operation found standing is core's fact, said as the badge says it, as the greyed rows do.
-            compare(Words.rewriteRefusedWhy("op-standing", "merge"),
+            compare(ReportWords.rewriteRefusedWhy("op-standing", "merge"),
                     "You are still merging. Finish it or put it down first.")
-            compare(Words.writeReportedWhy("op-standing", "", "", "cherry-pick"),
+            compare(ReportWords.writeReportedWhy("op-standing", "", "", "cherry-pick"),
                     "You are still cherry-picking. Finish it or put it down first.")
         }
 
-        /// The plan's own door names the history in its heading (`RepoPage.onRefusedPlan`, `Words.planRefused`):
+        /// The plan's own door names the history in its heading (`RepoPage.onRefusedPlan`, `ReportWords.planRefused`):
         /// unlike the row menu, it has no pressed row on screen to say which. Source text, as above.
         function test_each_refused_plan_says_which_history_stopped_it() {
-            compare(Words.planRefused("across-merge"), "Cannot rewrite past a merge commit")
-            compare(Words.planRefused("off-branch"), "Not on this branch")
-            compare(Words.planRefused("unfetched-base"), "Cannot rewrite the oldest fetched commit")
+            compare(ReportWords.planRefused("across-merge"), "Cannot rewrite past a merge commit")
+            compare(ReportWords.planRefused("off-branch"), "Not on this branch")
+            compare(ReportWords.planRefused("unfetched-base"), "Cannot rewrite the oldest fetched commit")
         }
 
         /// A row menu greys a rewrite of the plan's shapes in the plan door's heading (`Words.menuWhy`): a range past
         /// a merge, one under a shallow clone's edge. A squash on a merge says it folds into one: no merge stands
         /// above the row. Source text, as above.
         function test_a_greyed_rewrite_says_the_plan_doors_heading() {
-            compare(Words.menuWhy("past-merge"), Words.planRefused("across-merge"))
-            compare(Words.menuWhy("unfetched-base"), Words.planRefused("unfetched-base"))
+            compare(Words.menuWhy("past-merge"), ReportWords.planRefused("across-merge"))
+            compare(Words.menuWhy("unfetched-base"), ReportWords.planRefused("unfetched-base"))
             compare(Words.menuWhy("into-merge"), "Cannot squash into a merge commit")
         }
 
@@ -721,14 +728,14 @@ Item {
         /// wrong implementation.
         function test_the_plan_door_parts_from_the_row_menu_on_the_heading_only() {
             for (const kind of ["across-merge", "off-branch", "unfetched-base"]) {
-                verify(Words.planRefused(kind) !== Words.writeReported(kind, "origin", "main"),
+                verify(ReportWords.planRefused(kind) !== ReportWords.writeReported(kind, "origin", "main"),
                        kind + ": the range's own heading, not the pressed row's")
-                compare(Words.rewriteRefusedWhy(kind), Words.writeReportedWhy(kind),
+                compare(ReportWords.rewriteRefusedWhy(kind), ReportWords.writeReportedWhy(kind),
                         kind + ": and one line under both")
             }
             // Unreachable (`PlanRefusal` is exhaustive on both sides of the bridge), but a general heading beats an
             // empty one over a lowered bar.
-            compare(Words.planRefused("no-such-kind"), "The history was not rewritten")
+            compare(ReportWords.planRefused("no-such-kind"), "The history was not rewritten")
         }
 
         /// The hairline carries the whole of the colour; the words stay in their own.

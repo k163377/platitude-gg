@@ -177,7 +177,7 @@ QtObject {
     /// again — the report says why, and the name was not what git turned down. So the box takes no refusal frame, and
     /// for a lock Enter simply tries again. The words are the report bar's, never git's (user decision — ask before
     /// changing); git's are under the row in the log. A rename with no box to go back to — a half-done one, whose row
-    /// could not be found — closes the box and leaves the bar alone (`Words.renameStillOpen`).
+    /// could not be found — closes the box and leaves the bar alone (`ReportWords.renameStillOpen`).
     property bool editWaiting: false
     function renameLanded() {
         if (gestures.editWaiting)

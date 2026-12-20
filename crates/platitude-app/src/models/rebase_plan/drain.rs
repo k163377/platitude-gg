@@ -6,7 +6,7 @@ use super::*;
 
 /// The name the page reads a refused preview under — all it has to write
 /// both lines from, since git was never asked. The spellings are the row
-/// menu's (`repo_tab::drain`), so one `Words.rewriteRefusedWhy` answers
+/// menu's (`repo_tab::drain`), so one `ReportWords.rewriteRefusedWhy` answers
 /// both doors.
 pub(in crate::models) fn refusal_kind(
     refusal: platitude_core::rebase_plan::PlanRefusal,

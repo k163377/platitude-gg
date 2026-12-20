@@ -24,8 +24,8 @@ fn turned_down(tab: &RepoTab) -> bool {
         .is_some_and(|meaning| !meaning.answer.landed)
 }
 
-/// The page words both lines itself (`Words.writeReported`,
-/// `Words.writeReportedWhy`); the far side's words are the log's.
+/// The page words both lines itself (`ReportWords.writeReported`,
+/// `ReportWords.writeReportedWhy`); the far side's words are the log's.
 #[test]
 fn a_refusal_the_far_side_made_arrives_as_something_to_report() {
     let mut tab = RepoTab::default();
@@ -227,7 +227,7 @@ fn out(code: i32, stderr: &str) -> platitude_core::GitOutput {
 const LOCK: &str = "Unable to create 'C:/t/.git/index.lock': File exists.";
 
 /// Lands each report as a write's answer: the page picks both lines by
-/// these names (`Words.writeReported`, `Words.writeReportedWhy`), and a
+/// these names (`ReportWords.writeReported`, `ReportWords.writeReportedWhy`), and a
 /// worktree's carries the one fact its line names.
 fn reach_the_page(reports: Vec<(platitude_core::GitError, &str, &str)>) {
     for (refused, named, fact) in reports {
@@ -337,7 +337,7 @@ fn the_refusals_only_gits_run_tells_reach_the_page_under_their_names() {
 }
 
 /// The kind is all the page writes both lines from
-/// (`Words.rewriteRefusedWhy`). Read off core's producers
+/// (`ReportWords.rewriteRefusedWhy`). Read off core's producers
 /// (`platitude_core::report`), not a second hand-written list — two
 /// tables stay green while they drift apart.
 #[test]
@@ -386,7 +386,7 @@ fn every_withheld_rewrite_reaches_the_page_under_its_own_name() {
     }
 }
 
-/// One `Words.rewriteRefusedWhy` answers both doors, so a spelling that
+/// One `ReportWords.rewriteRefusedWhy` answers both doors, so a spelling that
 /// drifts on either side leaves that door's bar without its second line.
 /// A `match` over the refusals, so a fourth added to core stops the build
 /// here.

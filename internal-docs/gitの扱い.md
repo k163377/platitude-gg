@@ -179,9 +179,9 @@ runner が積む git は最低版とは限らないため、代用したこと�
 ## 類型(出し先と判定)
 
 操作ごとの類型 —— git の答え(`LC_ALL=C`)・起きる場面と頻度の判定(§異常時の扱いの基準 のどれか)・出し先 —— は、その操作を
-分類するモジュールのコメントが持つ。kind ごとの意味は `report.rs` の `ReportKind`、2 行目の文そのものは `Words.qml` の
-`writeReportedWhy`、文字列・終了コードの根拠(版・ソース・再現)は語の表と、その文を読む分類器のコメント
-(`report::lock_taken`・`remote::refusal`・`commit::refused_by` 等。複数の分類器に効く罠だけ rules-refs/core.md)。
+分類するモジュールのコメントが持つ。kind ごとの意味は `report.rs` の `ReportKind`、2 行目の文そのものは
+`ReportWords.qml` の `writeReportedWhy`、文字列・終了コードの根拠(版・ソース・再現)は語の表と、その文を読む分類器のコメ
+ント (`report::lock_taken`・`remote::refusal`・`commit::refused_by` 等。複数の分類器に効く罠だけ rules-refs/core.md)。
 **類型を足す・変える時は、分類器のコメントに場面・頻度と出し先を書く。**
 
 | 操作 | 置き場 |

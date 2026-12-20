@@ -115,15 +115,15 @@ AutoActPart {
             page.openDiff(stalePartTimer.bucket, stalePartTimer.path, "")
             stalePartTimer.start()
         } else if (act === "notice-link") {
-            // A report whose own line names the command log (`Words.reportPlace`), raised through the page's door as
-            // `report-tone` raises one — the log holds no row for it. `push` (`--preset prepush`) is one git was run
+            // A report whose own line names the command log (`ReportWords.reportPlace`), raised through the page's door
+            // as `report-tone` raises one — the log holds no row for it. `push` (`--preset prepush`) is one git was run
             // for: its link goes to its row.
             if (arg !== "push")
                 page.showReport({ "kind": "carried-refused", "remote": "", "name": "topic", "fact": "" })
             noticeLinkTimer.start()
         } else if (act === "notice-stack") {
             // What went part of the way twice, then one refusal twice: the first two are two, the last two are one
-            // (`Words.reportDidNothing`), so two wait behind the one in front.
+            // (`ReportWords.reportDidNothing`), so two wait behind the one in front.
             for (const kind of ["half-rename", "half-rename", "pre-push", "pre-push"])
                 page.showReport({ "kind": kind, "remote": "origin", "name": "main", "fact": "" })
             noticeStackTimer.start()

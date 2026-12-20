@@ -676,7 +676,7 @@ Item {
     readonly property alias barrierWrite: writeBarrier
     /// The bar a write that did not happen comes down in, waited on until fully down (`NoticeBar.settled`): a picture
     /// taken on the answer catches the words written and the height still nothing. One barrier for every kind of
-    /// report (`Words.writeReported`) — each run claims the same things, read off one line (`noticeLine`).
+    /// report (`ReportWords.writeReported`) — each run claims the same things, read off one line (`noticeLine`).
     PageStage {
         id: noticeBarrier
         name: "notice_barrier"

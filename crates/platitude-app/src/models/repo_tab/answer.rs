@@ -122,7 +122,7 @@ impl WriteAnswer {
 /// first report of HEAD after it, `WorktreeModel.headSeq`), `report` (who
 /// refused it — left out where no kind of report names the failure), and
 /// for those what the notice says under the write's name (`tellFailure`):
-/// `unreached` (what kept the remote out of reach, `Words.writeFailedWhy`),
+/// `unreached` (what kept the remote out of reach, `ReportWords.writeFailedWhy`),
 /// `ownWords` (this application's own words, no row of the log having any),
 /// each empty where it has nothing to say.
 ///

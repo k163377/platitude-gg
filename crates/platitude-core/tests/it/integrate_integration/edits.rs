@@ -157,7 +157,7 @@ async fn the_root_commit_rewords_through_root_mode_and_has_nothing_to_fold_into(
     .await
     .expect_err("there is nothing before the first commit to fold it into");
     // The kind, not just a refusal: the reader's sentence and heading are
-    // picked off it (`Words.rewriteRefusedWhy`).
+    // picked off it (`ReportWords.rewriteRefusedWhy`).
     assert_eq!(
         err.report().map(|report| report.kind),
         Some(ReportKind::FoldFirstCommit),

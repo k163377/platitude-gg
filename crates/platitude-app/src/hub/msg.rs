@@ -372,7 +372,7 @@ impl TabMsg {
 
     /// The word a failure's notice is written from where the remote could
     /// not be reached ([`platitude_core::remote::unreached`],
-    /// `Words.writeFailedWhy`), empty for any other failure.
+    /// `ReportWords.writeFailedWhy`), empty for any other failure.
     pub fn unreached_word(said: &str) -> String {
         platitude_core::remote::unreached(said)
             .map_or("", |why| why.word())

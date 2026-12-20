@@ -18,20 +18,20 @@ import platitude.ui.words
 Rectangle {
     id: bar
 
-    /// The heading, in this application's words: what did not happen (`Words.writeReported`), or for a report that
-    /// is no refusal, what came out (デザイン規約 §答えの要らない報せ).
+    /// The heading, in this application's words: what did not happen (`ReportWords.writeReported`), or for a report
+    /// that is no refusal, what came out (デザイン規約 §答えの要らない報せ).
     property string label: ""
     /// Why, in this application's words too — for a refusal, who said no and where their own words are
-    /// (`Words.writeReportedWhy`).
+    /// (`ReportWords.writeReportedWhy`).
     property string detail: ""
     /// The hairline's state colour, `danger` or `warning`, off what the report says
-    /// (デザイン規約 §状態「何に当てるか」): `Words.reportTone` for a refusal core recorded (`RepoPage.showReport`), and
+    /// (デザイン規約 §状態「何に当てるか」): `ReportWords.reportTone` for a refusal core recorded (`RepoPage.showReport`), and
     /// named where it is raised for the rest. Empty only before the first report.
     property string tone: ""
     /// The names in the heading that wear their kind's mark in front of them (デザイン規約 §ref の種別「名前の印」) —
     /// a worktree's, a branch's, a tag's, the remote's — at the seat the heading's own sentence gives the name
-    /// (`Words.reportMarks`), so a translation that moves the name moves the mark with it (`CardText.marks`). Empty for
-    /// none.
+    /// (`ReportWords.reportMarks`), so a translation that moves the name moves the mark with it (`CardText.marks`).
+    /// Empty for none.
     property var marks: []
     /// The same for the line under it.
     property var detailMarks: []

@@ -66,10 +66,10 @@ Item {
     /// The field opens a room at each — the seat's no-break spaces (`seatRoom`, `roomedText`) — and draws the mark
     /// in its middle, so no line ends between a mark and its name. A copy leaves the rooms out (デザイン規約
     /// §アイコンの席「コピー」).
-    /// Made by `Words.marksOf` / `listMarks` / `reportMarks` / `reportWhyMarks`, seated by the sentence. A caller that
-    /// moves the seats (`RecoverBand`, `RecoverEntries.listMarksOf`, `AppMenuItem.tipMarks`) carries the colour and
-    /// the length along: without the length the name is not set as code, without the colour it loses where the
-    /// reader is.
+    /// Made by `Words.marksOf` / `listMarks` and `ReportWords.reportMarks` / `reportWhyMarks`, seated by the sentence.
+    /// A caller that moves the seats (`RecoverBand`, `RecoverEntries.listMarksOf`, `AppMenuItem.tipMarks`) carries the
+    /// colour and the length along: without the length the name is not set as code, without the colour it loses where
+    /// the reader is.
     property var marks: []
     /// Names past the name ceiling (`Theme.nameMaxChars`) cut in the middle — a remote's at its end (デザイン規約 §寸法
     /// 「upstream 名(remote-tracking 名)だけは末尾で切る」) — and the whole line given back by a hand on a cut name — a heading's

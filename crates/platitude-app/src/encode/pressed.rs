@@ -46,7 +46,7 @@ impl Record for MoveOver {
     }
 }
 
-/// A read that failed, `op` which (`Words.readFailed`), and what this
+/// A read that failed, `op` which (`ReportWords.readFailed`), and what this
 /// application says of it where the command log has no row that does, and
 /// the run of git whose row does otherwise (`TabMsg::ReadFailed`;
 /// `RepoPage.tellReadFailure`).

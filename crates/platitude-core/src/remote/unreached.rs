@@ -35,7 +35,7 @@ pub enum Unreached {
 }
 
 impl Unreached {
-    /// The word the screen picks its sentence by (`Words.writeFailedWhy`).
+    /// The word the screen picks its sentence by (`ReportWords.writeFailedWhy`).
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {

@@ -1,3 +1,4 @@
 module platitude.ui.words
 singleton OpenWords 1.0 OpenWords.qml
+singleton ReportWords 1.0 ReportWords.qml
 singleton Words 1.0 Words.qml

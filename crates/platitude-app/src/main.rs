@@ -121,6 +121,7 @@ fn main() {
     qrc::embed!("ui/Metrics.qml");
     qrc::embed!("ui/words/qmldir");
     qrc::embed!("ui/words/OpenWords.qml");
+    qrc::embed!("ui/words/ReportWords.qml");
     qrc::embed!("ui/words/Words.qml");
     qrc::embed!("ui/face/qmldir");
     qrc::embed!("ui/face/WordFace.qml");

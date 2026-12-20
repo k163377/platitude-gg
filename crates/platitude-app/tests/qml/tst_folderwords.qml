@@ -25,9 +25,9 @@ Item {
         }
 
         /// Where the second click opens no box, the notice bar says the folder cannot be renamed, then what the
-        /// worktree is (`Words.cannotRename`, `worktreeRenameWhy`).
+        /// worktree is (`ReportWords.cannotRename`, `Words.worktreeRenameWhy`).
         function test_a_worktree_the_click_cannot_rename_says_why() {
-            compare(Words.cannotRename("vaulted"), "vaulted cannot be renamed")
+            compare(ReportWords.cannotRename("vaulted"), "vaulted cannot be renamed")
             compare(Words.worktreeRenameWhy("locked"), "This worktree is locked")
             compare(Words.worktreeRenameWhy("gone"), "This worktree's folder is missing")
             compare(Words.worktreeRenameWhy("not-a-worktree"), "It is not a worktree now")

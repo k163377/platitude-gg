@@ -658,11 +658,11 @@ FocusScope {
     /// (`RepoTab.worktreeAnswer`, undefined for none).
     /// Made, the tab goes and stands in it, as the box and the row said it would: the worktree is where the reader went
     /// to work (デザイン規約 §worktree を作る). Refused, the yellow report comes down over the graph, the log left shut (user
-    /// decision — ask before changing; its lines: `Words.writeReported` `worktree-*`). A failed
+    /// decision — ask before changing; its lines: `ReportWords.writeReported` `worktree-*`). A failed
     /// `post-checkout` is both: git keeps the worktree, so the tab goes all the same, the report riding along — the bar
     /// is the page's, and the page is what stands anew. Both halves are user decisions (ask before changing): the tab
     /// stands in it as in any made worktree, since it is there and the reader made it to work in, and the report's
-    /// heading says the tab went there — "opened" says "made" (`Words.writeReported` `worktree-hook`).
+    /// heading says the tab went there — "opened" says "made" (`ReportWords.writeReported` `worktree-hook`).
     function absorbWorktreeAnswer() {
         const answer = repoTab.worktreeAnswer()
         if (!answer)
@@ -722,7 +722,8 @@ FocusScope {
                 commandsOwner.newsTakes()
             page.commandsOpen = true
         }
-        page.stackFailure(Words.writeFailed(answer.op), answer.ownWords, Words.writeFailedWhy(answer.unreached),
+        page.stackFailure(ReportWords.writeFailed(answer.op), answer.ownWords,
+                          ReportWords.writeFailedWhy(answer.unreached),
                           { "about": fetch ? "fetch" : "", "folds": fetch || answer.unreached !== "",
                             "href": Words.commandsAt("write", answer.id) })
     }
@@ -734,9 +735,9 @@ FocusScope {
     function tellReadFailure(failure) {
         if (failure.ownWords === "")
             commandsModel.noteReadFailed()
-        const heading = Words.readFailed(failure.op)
-        const standing = heading === Words.readFailed("")
-        page.stackFailure(heading, failure.ownWords, Words.writeFailedWhy(""),
+        const heading = ReportWords.readFailed(failure.op)
+        const standing = heading === ReportWords.readFailed("")
+        page.stackFailure(heading, failure.ownWords, ReportWords.writeFailedWhy(""),
                           { "once": standing ? heading : undefined,
                             "folds": !standing && failure.op !== "discard record",
                             "href": Words.commandsAt("run", failure.command) })
@@ -837,7 +838,7 @@ FocusScope {
     /// the press turned away. Headless: `doors-held base --preset replay`.
     function pressHeld(action, kind, name, local) {
         if (action !== "" && page.moveLanding !== local) {
-            const heading = shownName => Words.notSwitched(shownName)
+            const heading = shownName => ReportWords.notSwitched(shownName)
             page.stackNotice({ "label": heading(name), "detail": Words.otherCommandRunning, "tone": "danger",
                                "marks": Words.marksOf(heading, [[name, kind === "remote" ? "remote" : "branch"]]),
                                "folds": true })
@@ -1080,12 +1081,13 @@ FocusScope {
     }
     Connections {
         target: planModel
-        // Three ways a range cannot be replayed. The detail is the row menu's too (`Words.rewriteRefusedWhy`); the
-        // heading and `warning` are the plan's own (規約 §答えの要らない報せ): the row menu's report says one heading in `danger`,
-        // since its gesture is over, and the plan's door one heading per shape in `warning`, since the range is still
-        // being composed — two colours on purpose, 規約 §状態「何に当てるか」 (user decision — ask before changing).
+        // Three ways a range cannot be replayed. The detail is the row menu's too (`ReportWords.rewriteRefusedWhy`);
+        // the heading and `warning` are the plan's own (規約 §答えの要らない報せ): the row menu's report says one
+        // heading in `danger`, since its gesture is over, and the plan's door one heading per shape in `warning`, since
+        // the range is still being composed — two colours on purpose, 規約 §状態「何に当てるか」 (user decision — ask
+        // before changing).
         function onRefusedPlan(kind) {
-            page.stackNotice({ "label": Words.planRefused(kind), "detail": Words.rewriteRefusedWhy(kind),
+            page.stackNotice({ "label": ReportWords.planRefused(kind), "detail": ReportWords.rewriteRefusedWhy(kind),
                                "tone": "warning", "folds": true })
         }
         // A tip moved from outside put the plan away, and no press was turned down, so the hairline reads what happened
@@ -1214,8 +1216,8 @@ FocusScope {
     // and what it took the discard log brings back (user decision — ask before changing). That it went beyond what was
     // agreed to is the bar's coming down and the heading's `more` to say.
     function tellMoveOver(told) {
-        const heading = name => Words.branchRanOver(name, told.count)
-        page.showNotice(heading(told.local), Words.ranOverKept(told.count), "warning",
+        const heading = name => ReportWords.branchRanOver(name, told.count)
+        page.showNotice(heading(told.local), ReportWords.ranOverKept(told.count), "warning",
                         Words.marksOf(heading, [[told.local, "branch", Theme.textLink]]),
                         Words.discardsTitle, undefined, Words.discardsHref)
     }
@@ -1223,11 +1225,11 @@ FocusScope {
     // A merge or a rebase of a ref's row that landed on the row's commit with the ref pointing to another commit —
     // moved since the press (`SessionEvent::RowRefMoved`). The write went ahead and is told after (user decision —
     // ask before changing): nothing holds a ref still between a check and git, and a merge or a rebase here is undone
-    // by a reset. It happened, so the hairline is `warning`, as `tellMoveOver`'s; the heading names the ref behind
-    // its kind's mark, the line what went wrong (`Words.rowMovedLine`): the commit taken and the ref updated since.
+    // by a reset. It happened, so the hairline is `warning`, as `tellMoveOver`'s; the heading names the ref behind its
+    // kind's mark, the line what went wrong (`ReportWords.rowMovedLine`): the commit taken and the ref updated since.
     function tellRowMoved(told) {
-        const heading = name => Words.rowMovedHeading(name)
-        const line = (row, name) => Words.rowMovedLine(told.rebase, row, name)
+        const heading = name => ReportWords.rowMovedHeading(name)
+        const line = (row, name) => ReportWords.rowMovedLine(told.rebase, row, name)
         page.showNotice(heading(told.name), line(told.row, told.name), "warning",
                         Words.marksOf(heading, [[told.name, told.space]]), undefined,
                         Words.marksOf(line, [[told.row, Words.unmarked], [told.name, told.space]]))
@@ -1249,7 +1251,8 @@ FocusScope {
         // A stash's apply or pop that landed with something to tell (`SessionEvent::StashTold`): its new files left
         // out where something stood, a pop's entry kept on conflicts, or work staged for it left staged. The write went
         // in, so it answers as landed — a pop's name comes back to the box (`absorbPopLabel`) — and the report comes
-        // down as a refusal's does, its words and hairline the kind's (`Words.writeReported`, `Words.reportTone`).
+        // down as a refusal's does, its words and hairline the kind's (`ReportWords.writeReported`,
+        // `ReportWords.reportTone`).
         for (const told of repoTab.stashTold())
             page.showReport(told.report, Words.commandsAt("write", told.id))
         for (const failure of repoTab.readsFailed())
@@ -1262,7 +1265,7 @@ FocusScope {
     // there to work on; what it lacks is said under it in the words the menu greys the delete over there with
     // (`menu::Why::branch_there`), naming the remote branch behind its cloud.
     function tellNotTracking(told) {
-        const heading = local => Words.upstreamNotSet(local)
+        const heading = local => ReportWords.upstreamNotSet(local)
         const names = { "reading": told.reading, "fetchers": told.fetchers }
         const why = told.why === "" ? "" : Words.menuWhy(told.why, names)
         page.showNotice(heading(told.local), why, "warning",
@@ -1675,14 +1678,14 @@ FocusScope {
     }
     /// The renames' own answers in this notify (`RepoTab.renameAnswers`), each told to its own box: landed, or refused
     /// for what the box cannot fix (a half-done rename), it comes down; refused for a lock or a name taken since, it
-    /// stays holding the name (`Words.renameStillOpen`). What a landed one carries over there (デザイン規約
+    /// stays holding the name (`ReportWords.renameStillOpen`). What a landed one carries over there (デザイン規約
     /// §手元の改名の後のリモート) is asked only then: the remote is still under the old name.
     function absorbRenameAnswers() {
         for (const answer of repoTab.renameAnswers()) {
             const report = answer.report
             // A box typed into again since waits on that press instead; this one's carry is still asked.
             if (answer.told) {
-                if (!answer.landed && report && Words.renameStillOpen(report.kind))
+                if (!answer.landed && report && ReportWords.renameStillOpen(report.kind))
                     page.noteRenameRefused(answer.graph)
                 else
                     page.noteRenameLanded(answer.graph)
@@ -2209,12 +2212,12 @@ FocusScope {
     /// A spaced second click on the remote branch `full` with no branch over there to rename — its reading no one
     /// remote's, or fetched from no branch (`NavSectionModel.branchThereWhy`, `why` its word): no box opens, for it
     /// would take a name and send nothing, and the notice bar says the branch cannot be renamed
-    /// (`Words.cannotRename`), under the words its menu greys the delete over there for — not on the chip or the row
-    /// (user decision — ask before changing). From the graph's chip (`startRename`) and the left panel's row
-    /// (`NavItemDelegate.renameNames`). Headless: `graph-reclick 4 --preset orphan`, `nav-reclick remote:1:gone
-    /// --preset orphan`.
+    /// (`ReportWords.cannotRename`), under the words its menu greys the delete over there for — not on the chip or the
+    /// row (user decision — ask before changing). From the graph's chip (`startRename`) and the left panel's row
+    /// (`NavItemDelegate.renameNames`). Headless: `graph-reclick 4 --preset orphan`,
+    /// `nav-reclick remote:1:gone --preset orphan`.
     function refuseRemoteRename(full, why) {
-        const heading = name => Words.cannotRename(name)
+        const heading = name => ReportWords.cannotRename(name)
         const names = { "reading": full, "fetchers": remotesModel.fetchedBy("remote", full),
                         "source": remotesModel.fetchedFrom("remote", full) }
         page.stackNotice({ "label": heading(full), "detail": Words.menuWhy(why, names), "tone": "danger",
@@ -2223,13 +2226,13 @@ FocusScope {
     }
     /// A spaced second click on the worktree `folder` git keeps where it is — locked, or its `.git` gone
     /// (`GitFacts.worktreeRename`'s `answer`): no box opens, and the notice bar says the folder cannot be renamed
-    /// (`Words.cannotRename`), then what the worktree is (`Words.worktreeRenameWhy`) — as a remote branch's
+    /// (`ReportWords.cannotRename`), then what the worktree is (`Words.worktreeRenameWhy`) — as a remote branch's
     /// (`refuseRemoteRename`), in the worktrees' one yellow (デザイン規約 §状態「worktree の報せは黄の 1 色に揃える」;
     /// user decision — ask before changing). From the graph's chip (`startFolderRename`) and the left panel's row
     /// (`NavItemDelegate.renameNames`). Headless: `worktree-rename-box vaulted --preset worktrees`, and
     /// `vaulted@graph`.
     function refuseWorktreeRename(folder, answer) {
-        const heading = name => Words.cannotRename(name)
+        const heading = name => ReportWords.cannotRename(name)
         page.stackNotice({ "label": heading(folder), "detail": Words.worktreeRenameWhy(answer), "tone": "warning",
                            "marks": Words.marksOf(heading, [[folder, "tree"]]), "folds": true })
     }
@@ -2495,7 +2498,7 @@ FocusScope {
     // `drop-commit-go` / `rename-stash` / `worktree-add` — each says the bar as `write_notice … place= says=`.
 
     /// The one door, so a headless run handing it a report enters the same body the answer does. Both lines are ours
-    /// (`Words.writeReported`, `Words.writeReportedWhy`), off core's record whole (an answer's `report`:
+    /// (`ReportWords.writeReported`, `ReportWords.writeReportedWhy`), off core's record whole (an answer's `report`:
     /// `kind`, `remote`, `name`, `fact`, the one thing core hands the second line besides the names, and `files`, the
     /// files it is about). A run's hand-made report may leave `files` out. `href` is the failure's own row of the log
     /// (`Words.commandsAt`), left out where no write is behind it.
@@ -2505,7 +2508,7 @@ FocusScope {
         const name = report.name
         const fact = report.fact
         const files = report.files || []
-        const names = Words.reportNamesWorktree(kind)
+        const names = ReportWords.reportNamesWorktree(kind)
         // The only reports that can name the repository's own worktree (it is never removed or made), which goes by
         // the branch it keeps (デザイン規約 §ref の種別「リポジトリ自身の worktree の呼び名」).
         const home = kind.startsWith("carried-") && page.appliedFrom !== undefined && page.appliedFrom.home
@@ -2513,14 +2516,14 @@ FocusScope {
         // Every name either line says wears its kind's mark (デザイン規約 §ref の種別「名前の印」): the worktree's tree
         // or house, the branch's, the tag's, the remote's cloud.
         const nameMark = names || kind === "restore-worktree-gone" ? (home ? "home" : "tree")
-                       : Words.reportNamesRef(kind) ? page.refMarkOf(kind, name) : ""
-        page.stackNotice({ "label": Words.writeReported(kind, remote, shown, files, fact),
-                           "detail": Words.writeReportedWhy(kind, remote, shown, fact, files),
-                           "tone": Words.reportTone(kind),
-                           "marks": Words.reportMarks(kind, remote, shown, nameMark, files, fact),
-                           "place": Words.reportPlace(kind),
-                           "detailMarks": Words.reportWhyMarks(kind, remote, shown, fact, nameMark, files),
-                           "href": href, "folds": Words.reportDidNothing(kind) })
+                       : ReportWords.reportNamesRef(kind) ? page.refMarkOf(kind, name) : ""
+        page.stackNotice({ "label": ReportWords.writeReported(kind, remote, shown, files, fact),
+                           "detail": ReportWords.writeReportedWhy(kind, remote, shown, fact, files),
+                           "tone": ReportWords.reportTone(kind),
+                           "marks": ReportWords.reportMarks(kind, remote, shown, nameMark, files, fact),
+                           "place": ReportWords.reportPlace(kind),
+                           "detailMarks": ReportWords.reportWhyMarks(kind, remote, shown, fact, nameMark, files),
+                           "href": href, "folds": ReportWords.reportDidNothing(kind) })
     }
     /// The mark a report's ref wears: the kind's where it says which — a tag's, a branch's —, else the tag where the
     /// repository holds a tag by that name, else the branch.
