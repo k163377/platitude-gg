@@ -537,13 +537,16 @@ fn interaction(kept: &[Reading], software: bool) {
 }
 
 /// What a later reader needs to tell it was the same run: the commit,
-/// the graphics device, the heap.
+/// the graphics device, the git, the heap.
 fn tail(kept: &[Reading]) {
     if let Some(oid) = kept.iter().find_map(|r| r.selected_oid.clone()) {
         println!("  selected    : {oid}");
     }
     if let Some(lines) = kept.iter().map(|r| &r.graphics).find(|g| !g.is_empty()) {
         println!("  graphics    : {}", lines.join(" | "));
+    }
+    if let Some(said) = kept.iter().find_map(|r| r.git.as_deref()) {
+        println!("  git         : from {said}");
     }
     if let Some(line) = kept
         .iter()

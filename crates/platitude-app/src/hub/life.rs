@@ -177,6 +177,7 @@ fn resolve_git(
 ) -> GitExecutor {
     if git_path.is_empty() {
         let executor = GitExecutor::new(path_git);
+        // `cargo xtask perf` reports which git a run started off this line and the one below.
         tracing::info!(program = %executor.program().display(), "git from PATH");
         return executor;
     }

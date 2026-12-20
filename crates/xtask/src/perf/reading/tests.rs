@@ -21,6 +21,30 @@ fn a_tracing_field_reads_up_to_the_next_space() {
     assert_eq!(field(line, "missing="), None);
 }
 
+/// A path with a space in it, to the end of the line, whichever of the two
+/// places the git was found in.
+#[test]
+fn the_git_a_run_started_is_kept_as_the_app_says_it() {
+    let mut found = Reading::default();
+    absorb(
+        r"INFO platitude_gg::hub::life: git from PATH program=C:\Program Files\Git\cmd\git.exe",
+        &mut found,
+    );
+    assert_eq!(
+        found.git.as_deref(),
+        Some(r"PATH program=C:\Program Files\Git\cmd\git.exe")
+    );
+    let mut found = Reading::default();
+    absorb(
+        r#"INFO platitude_gg::hub::life: git from settings program="/opt/git" version="2.55.0""#,
+        &mut found,
+    );
+    assert_eq!(
+        found.git.as_deref(),
+        Some(r#"settings program="/opt/git" version="2.55.0""#)
+    );
+}
+
 #[test]
 fn the_bench_line_gives_its_fps() {
     let mut found = Reading::default();

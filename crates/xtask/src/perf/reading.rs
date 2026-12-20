@@ -93,6 +93,14 @@ pub(super) struct Reading {
     /// Qt does not always take the same adapter
     /// (ci/baseline/perf-windows-x64.md §この記録の読み方 1).
     pub(super) graphics: Vec<String>,
+    /// Which git the application ran and where it found it, in its own
+    /// words (`hub::life::resolve_git`). The shell the run was started from
+    /// decides: where Git for Windows' launcher is the first on its PATH,
+    /// every git is two processes
+    /// (ci/baseline/perf-windows-x64.md §計測条件). The launcher answers
+    /// `--version` as the git behind it does, so git-version.txt does not
+    /// tell the two apart.
+    pub(super) git: Option<String>,
     /// What the machine around the process was doing while it ran.
     pub(super) conditions: super::sampler::Conditions,
     pub(super) failure: Option<String>,
@@ -467,6 +475,9 @@ pub(super) fn absorb(line: &str, found: &mut Reading) {
     }
     if let Some(said) = line.split("perf_method ").nth(1) {
         found.method = Some(said.trim().to_string());
+    }
+    if let Some(said) = line.split(": git from ").nth(1) {
+        found.git = Some(said.trim().to_string());
     }
     interaction_marks(line, found);
     if line.contains("perf_selection") {
