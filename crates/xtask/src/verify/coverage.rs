@@ -3,13 +3,16 @@
 //! chooses off them (verify-ui skill「gate が回す動詞は登録表
 //! `crates/xtask/verb-lines.txt` の行」).
 //!
-//! What it refuses, each a selection that would be short or a run that
-//! would wait out its ceiling saying nothing:
+//! What it refuses, each a selection that would be short, a run that would
+//! come to nothing or a claim nothing would hold:
 //!
 //! - a verb the harness answers with no registered line — a scenario no
 //!   change re-photographs, however it would be judged if it ran;
 //! - a registered line whose verb the harness no longer names — the gate
-//!   runs it, and the app ignores the name;
+//!   runs it, and the run ends red at its dispatch (`auto_act unknown=`,
+//!   [`super::child`]);
+//! - a verb of the claims table (`verify::verbs`' `claims`) the harness does
+//!   not answer — a claim no run owes;
 //! - a line spelled otherwise than `verify-ui` reads it back;
 //! - a judgment row (`verify::verbs`) no registered line reaches — a
 //!   state no gate puts the app in, whose runs pass on the picture alone;
@@ -108,8 +111,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     for verb in &gone {
         complaints.push(format!(
             "{} holds line(s) of `{verb}`, which the harness no longer names anywhere — the gate \
-             would run them and each would wait out its whole ceiling saying nothing. Drop the \
-             rows or restore the name",
+             would run them and each would end red at its dispatch (`auto_act unknown=`). Drop \
+             the rows or restore the name",
             crate::gate::LINES_FILE
         ));
     }

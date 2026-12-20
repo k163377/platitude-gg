@@ -108,19 +108,20 @@ pub(super) const ENTRIES: &str =
       (crates/platitude-app/src/auto, the names it compares _PGG_AUTO_ACT
       against) with no registered line — one no change re-photographs; a
       registered line whose verb the harness no longer names anywhere —
-      the gate would run it and the app ignore the name; a line spelled
-      otherwise than verify-ui reads it back; a judgment row of
-      verify/verbs no registered line reaches; a line run before every
-      merge that no judgment row answers for; a row naming what is no
-      component, or what every line shows already; the tier table
-      disagreeing with the lines, or giving a reason that names a test
-      crates/ does not hold; a harness file nothing loads; a verb the
-      window answers that the page's completion ledger
-      (AutoActCompletion.defersCompletion) does not defer; a family of
-      verbs the page's driver builds and never asks. The two halves
-      read the harness differently on purpose: the answered verbs are its
-      dispatches, the gone check reads every name it holds, since a verb
-      can be reached through a list too.
+      the gate would run it, red at its dispatch (auto_act unknown=); a
+      verb of the claims table (verify/verbs/claims.rs) the harness does
+      not answer — a claim no run owes; a line spelled otherwise than
+      verify-ui reads it back; a judgment row of verify/verbs no
+      registered line reaches; a line run before every merge that no
+      judgment row answers for; a row naming what is no component, or
+      what every line shows already; the tier table disagreeing with the
+      lines, or giving a reason that names a test crates/ does not hold;
+      a harness file nothing loads; a verb the window answers that the
+      page's completion ledger (AutoActCompletion.defersCompletion) does
+      not defer; a family of verbs the page's driver builds and never
+      asks. The two halves read the harness differently on purpose: the
+      answered verbs are its dispatches, the gone check reads every name
+      it holds, since a verb can be reached through a list too.
       Registering a line is one row: the line as typed, a tab, and what
       its run brings up beyond the window's core (or -). A run says what
       it met beside its row (`shown:` in verify-ui's output).
