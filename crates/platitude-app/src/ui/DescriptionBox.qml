@@ -33,6 +33,8 @@ Rectangle {
 
     property alias text: area.text
     property alias cursorPosition: area.cursorPosition
+    /// The flickable the words scroll in, which their `ScrollView` keeps to itself (`MessageEditor.rewrite`).
+    readonly property var flick: textView.contentItem
     /// The words as the document holds them this moment — `text` says an edit's words only once it is told.
     function documentText() { return area.getText(0, area.length) }
     property alias readOnly: area.readOnly
@@ -87,8 +89,7 @@ Rectangle {
         box.pullTo(box.height + dy)
     }
     /// Put the pull and the reading position back — called wherever the pane swaps in a different message (see the
-    /// header). The caret goes first: assigning `text` leaves it at the end and the `TextArea`
-    /// scrolls to it after layout, so setting `contentY` alone does not hold.
+    /// header). The view follows the caret, so the caret goes to the top with it.
     function resetForNewMessage() {
         box.extra = 0
         area.cursorPosition = 0
@@ -99,8 +100,9 @@ Rectangle {
         if (textView.contentItem)
             textView.contentItem.contentY = 0
     }
-    /// Held at the top until the reader moves it: one assignment loses to the caret's scroll, which lands later the
-    /// longer the text.
+    /// Held at the top until the reader moves it: Qt sends the caret to the end as `readOnly` flips
+    /// (`QQuickTextEdit::setReadOnly`) and the view follows it there, and the flip can come after a one-off reset — a
+    /// commit's message is put in and the card turns editable each on its own.
     property bool pinnedTop: false
     /// The reader took the box over: a wheel, a caret, or a pull.
     function unpin() {

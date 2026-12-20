@@ -19,9 +19,9 @@ import platitude.ui
 // number the layout splits: the description fills what the summary leaves (`fillHeight`). Two heights computed apart
 // and meant to add up would break the sum quietly on a line height's fraction, a layout's rounding or a clamp.
 //
-// A new message always opens from its first line: a text that overflows leaves the caret at its end and the box scrolls
-// there, so it would start mid-text with nobody having moved it. Held at the top until the reader moves it — a wheel,
-// a caret in the box, the grip (`setMessage`, `DescriptionBox.pinnedTop`).
+// A new message always opens from its first line: a box left to itself goes to the end of its text as `readOnly` flips
+// (`DescriptionBox.pinnedTop`), so one that overflows would start mid-text with nobody having moved it. Held at the top
+// until the reader moves it — a wheel, a caret in the box, the grip (`setMessage`).
 //
 // The `Co-authored-by:` lines stay inside the description: the box is the amend's editor, and taken out of it the box
 // and the saved message would disagree, with no way left to remove or fix a co-author.
@@ -244,9 +244,7 @@ ColumnLayout {
         editor.summaryToTop()
         descBox.resetForNewMessage()
     }
-    /// The summary held at its first line until the reader moves it (`DescriptionBox.pinnedTop`, same reason): the
-    /// caret a new `text` leaves at the end scrolls a long subject to its last line, and a one-off reset loses to a
-    /// late layout.
+    /// The summary held at its first line until the reader moves it (`DescriptionBox.pinnedTop`, same reason).
     property bool summaryPinned: false
     function unpinSummary() {
         editor.summaryPinned = false
@@ -263,14 +261,26 @@ ColumnLayout {
                 summaryView.contentItem.contentY = 0
         }
     }
-    /// Write the texts alone (a revert, a smoke hook): the caret, the scroll and the pull stay put.
+    /// Write the texts alone (the cut a caret coming in takes, a revert, a smoke hook): the carets, the scroll and the
+    /// pull stay put.
     function setTexts(subject, description) {
         editor.writingOwn = true
-        summaryArea.text = subject
-        descBox.text = description
+        editor.rewrite(summaryArea, summaryView.contentItem, subject)
+        editor.rewrite(descBox, descBox.flick, description)
         editor.writingOwn = false
         if (editor.holding)
             editor.noteHeld()
+    }
+    /// Writes `text` into `box` with the caret before the letter it stood before — a press that puts the caret in
+    /// turns the texts as it lands (`DetailsPane.startWriting`), and the cut may take an indent from ahead of it — and
+    /// `view`, the flickable the box scrolls in, where it stood. Assigning `text` sends the caret to the start, and the
+    /// view with it.
+    function rewrite(box, view, text) {
+        const at = box.cursorPosition - Math.max(0, box.text.indexOf(text))
+        const top = view.contentY
+        box.text = text
+        box.cursorPosition = Math.max(0, Math.min(at, text.length))
+        view.contentY = Math.max(0, Math.min(top, view.contentHeight - view.height))
     }
     /// Escape in one of the boxes: the caret goes, so the row that saves comes down. The text is the owner's to keep
     /// or drop — the details pane drops its draft (`DetailsPane.syncMessage`), the commit editor keeps it
