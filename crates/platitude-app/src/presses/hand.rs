@@ -32,10 +32,47 @@
 
 use std::time::Duration;
 
+use qtbridge::qtbridge_type_lib::QVariantMap;
 use qtbridge::{QmlElement, qobject};
+
+use crate::encode::{Fields, Optional, Record, field, optional_field};
+use crate::input_clock::known;
 
 /// `Qt::LeftButton`, the button the bare steps press.
 const LEFT: i32 = 1;
+
+/// The press a step was dealt as, by the numbers the app's clock has for
+/// it, read before the clock's record of it ends.
+#[derive(Debug, Clone)]
+pub struct Stepped {
+    /// The press's own number, carried by the double-click event after it
+    /// (`InputTimes.dealt`'s `press`).
+    press: f64,
+    /// The earlier press the clock paired it with as the hand's
+    /// double-click (`InputTimes.secondPress`).
+    partner: Option<f64>,
+    /// The earlier press the clock has it close a double-click with on the
+    /// parts that answer one (`InputTimes.closesDouble`).
+    closes: Option<f64>,
+}
+
+impl Record for Stepped {
+    fn to_map(&self) -> QVariantMap {
+        Fields::new()
+            .put("press", &self.press)
+            .put_some("partner", self.partner.as_ref())
+            .put_some("closes", self.closes.as_ref())
+            .done()
+    }
+
+    fn from_map(map: &QVariantMap) -> Option<Self> {
+        Some(Self {
+            press: field(map, "press")?,
+            partner: optional_field(map, "partner")?,
+            closes: optional_field(map, "closes")?,
+        })
+    }
+}
 
 /// The scene's hand. (`x`, `y`) is a point in the window's coordinates,
 /// as the scene names it — a mouse's goes in as it is, a finger's at the
@@ -150,27 +187,15 @@ impl PressHand {
         ffi::finger_doubles_sent()
     }
 
-    /// The press the latest step that pressed was dealt as (`InputTimes`'s
-    /// `press`: the press's own number, carried by the double-click event
-    /// after it), -1 before any.
+    /// The press the latest step that pressed was dealt as; nothing before
+    /// any.
     #[qslot]
-    fn step_press(&self) -> f64 {
-        ffi::step_press()
-    }
-
-    /// The earlier press the app's clock paired that press with as the
-    /// hand's double-click (`InputTimes.secondPress`), -1 for none.
-    #[qslot]
-    fn step_partner(&self) -> f64 {
-        ffi::step_partner()
-    }
-
-    /// The earlier press the app's clock has that press close a
-    /// double-click with on the parts that answer one
-    /// (`InputTimes.closesDouble`), -1 for none.
-    #[qslot]
-    fn step_closes(&self) -> f64 {
-        ffi::step_closes()
+    fn stepped(&self) -> Optional<Stepped> {
+        Optional::new(known(ffi::step_press()).map(|press| Stepped {
+            press,
+            partner: known(ffi::step_partner()),
+            closes: known(ffi::step_closes()),
+        }))
     }
 
     /// Holds the window still for `ms`, as a busy machine holds it: what is

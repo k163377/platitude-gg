@@ -126,9 +126,10 @@ Window {
             } else if (kind === "off") {
                 at = Qt.point(root.middle().x + step[2], root.middle().y)
                 root.press(c, at, stamp(step[1]))
-                if (hand.stepPartner() >= 0)
+                const dealt = hand.stepped()
+                if (dealt.partner !== undefined)
                     root.heard.push("pairs")
-                if (hand.stepCloses() >= 0)
+                if (dealt.closes !== undefined)
                     root.heard.push("closes")
             } else if (kind === "touch" || kind === "lift") {
                 hand.touch(kind === "touch", root.rest.x, root.rest.y, stamp(step[1]))

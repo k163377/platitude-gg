@@ -20,16 +20,19 @@ use std::pin::Pin;
 use cxx_qt_lib::QQmlEngine;
 use qtbridge::{QmlElement, qobject};
 
+use crate::encode::Optional;
+
 #[derive(Default)]
 pub struct SteppedBuilds;
 
 #[qobject(ConvertToCamelCase, NoQmlElement)]
 impl SteppedBuilds {
     /// Builds until a build stops them or none is left; answers how many
-    /// are left — -1 where the scene's test did not ask for stepped builds.
+    /// are left — nothing where the scene's test did not ask for stepped
+    /// builds.
     #[qslot]
-    fn run(&self) -> i32 {
-        ffi::run_builds()
+    fn run(&self) -> Optional<i32> {
+        counted(ffi::run_builds())
     }
 
     /// The build under way stops at the next point the builder checks: its
@@ -53,11 +56,17 @@ impl SteppedBuilds {
     }
 
     /// How many pixels of the `w` × `h` block at (ax, ay) differ from the
-    /// block at (bx, by), in one picture of the window; -1 off it.
+    /// block at (bx, by), in one picture of the window; nothing off it.
     #[qslot]
-    fn apart(&self, ax: i32, ay: i32, bx: i32, by: i32, w: i32, h: i32) -> i32 {
-        ffi::pixels_apart(ax, ay, bx, by, w, h)
+    fn apart(&self, ax: i32, ay: i32, bx: i32, by: i32, w: i32, h: i32) -> Optional<i32> {
+        counted(ffi::pixels_apart(ax, ay, bx, by, w, h))
     }
+}
+
+/// A count the C++ side answers: below 0 where there is none, as no
+/// `Option` crosses from there.
+fn counted(count: i32) -> Optional<i32> {
+    Optional::new((count >= 0).then_some(count))
 }
 
 impl QmlElement for SteppedBuilds {

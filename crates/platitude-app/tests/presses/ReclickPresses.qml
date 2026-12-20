@@ -75,7 +75,7 @@ Window {
     /// Where a hand's spot was last found: a spot on something the case takes away is pressed where it stood.
     property var spots: ({})
     /// The hand's presses in the case under way, each as a step put it in: the press it was dealt as, the earlier
-    /// press the app's clock paired it with (`PressHand.stepPartner`), and what had been answered as it went in.
+    /// press the app's clock paired it with (`PressHand.stepped`), and what had been answered as it went in.
     property var pressed: []
 
     readonly property bool shown: root.active && root.contentItem.width > 0 && root.contentItem.height > 0
@@ -378,8 +378,7 @@ Window {
     function pressing(put) {
         const before = root.answers()
         put()
-        root.pressed = root.pressed.concat([{ "before": before, "press": hand.stepPress(),
-                                              "partner": hand.stepPartner(), "closes": hand.stepCloses() }])
+        root.pressed = root.pressed.concat([{ "before": before, "dealt": hand.stepped() }])
     }
     /// Each press of the case: the press it was paired with (its place in the case, `-` for none) — and after a `/`
     /// the one it closes a double-click with on the parts, where that is another (`InputTimes.closesDouble`) — and
@@ -393,10 +392,11 @@ Window {
             const press = root.pressed[i]
             const after = i + 1 < root.pressed.length ? root.pressed[i + 1].before : end
             const placeOf = earlier => {
-                const at = root.pressed.findIndex(other => other.press === earlier)
-                return earlier < 0 ? "-" : at < 0 ? "?" : String(at + 1)
+                const at = root.pressed.findIndex(other => other.dealt.press === earlier)
+                return earlier === undefined ? "-" : at < 0 ? "?" : String(at + 1)
             }
-            const words = [placeOf(press.partner) + (press.closes === press.partner ? "" : "/" + placeOf(press.closes))]
+            const pair = press.dealt
+            const words = [placeOf(pair.partner) + (pair.closes === pair.partner ? "" : "/" + placeOf(pair.closes))]
             for (const what of ["selected", "switched", "opened", "picked", "chose", "followed", "nav", "navGone",
                                 "pin", "divider", "renameAsked"]) {
                 const made = after[what] - press.before[what]
