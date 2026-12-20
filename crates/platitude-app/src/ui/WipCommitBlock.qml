@@ -67,8 +67,7 @@ Flickable {
     /// A stopped merge takes the amend row away, as no first commit does (user decision — ask before changing): git
     /// will not amend in the middle of one (`You are in the middle of a merge -- cannot amend.`), and the button there
     /// is the merge's own `--continue`. **Hidden, not greyed**: a greyed move that is not in this flow reads as "wait
-    /// and it will press", and a disabled checkbox has no tooltip to say why (規約 §無効). A tick from before the merge
-    /// goes with the row, or the button would still send `--amend`.
+    /// and it will press". A tick from before the merge goes with the row, or the button would still send `--amend`.
     readonly property bool amendBarred: block.worktree.opMerging
     /// What is staged takes back all the last commit changed, so amending would leave it changing nothing — git refuses
     /// that amend (with terminal steps: `--allow-empty` / `git reset HEAD^`), so the button does first, dimmed with

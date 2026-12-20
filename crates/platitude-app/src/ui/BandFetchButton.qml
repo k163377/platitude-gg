@@ -101,8 +101,8 @@ ActionButton {
     tip: {
         if (fetchButton.curPage === null)
             return ""
-        // No tip while disabled (デザイン規約 §無効「ボタンや入力欄の無効はツールチップを持たない」), emptied by hand: a
-        // disabled control still opens its ToolTip (rules-refs/app-ui.md「押せないボタンを黙らせる」).
+        // No tip while disabled (user decision — ask before changing), emptied by hand: a disabled control still opens
+        // its ToolTip (rules-refs/app-ui.md「押せないボタンを黙らせる」).
         if (!fetchButton.enabled)
             return ""
         // The press on the first line, the failures on the second (`tipHead` / `tipNote`).

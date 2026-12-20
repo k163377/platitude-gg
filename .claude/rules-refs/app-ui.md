@@ -39,7 +39,7 @@
 - ボタンのフォーカスリングは `visualFocus` — `activeFocus` はクリックでも出て居座る(QQC2 のボタンは `StrongFocus`)。リングを出せるのはタブ順のボタンだけ(どのボタンを入れるかは `ActionButton.activeFocusOnTab`)
 - hover の検証は使い捨ての qmltestrunner シーン(hover はアプリへ注入できない)。`platitude.ui` はディレクトリ名が URI と食い違う — `-import` の先に `<tmp>/imports/platitude/ui` のリンク(Windows はジャンクション)を張ってから渡す。シーンには `font.family: Theme.uiFamily` を書く — 既定フォントの `/` は太くて広く、分数の印が `⫽` に化ける
 - `hoverEnabled: true` は手に応える `Control` が名乗る — `Control` の既定 hint(theme の `useHoverEffects`)は offscreen で false。行やセルの `HoverHandler` は hint を訊かないので、名乗らないと同じ帯で片方だけが手に応える(`HoverToolButton` は名乗る)
-- **`hoverEnabled: true` を名乗った `Control` は、無効(`enabled: false`)でも hover を受け、`hovered` で頼む tip が出る** — **押せないボタンを黙らせるには `tip` を空にする**(規約 §無効「ボタンや入力欄の無効はツールチップを持たない」。`HoverToolButton` での形はそのコメント)
+- **`hoverEnabled: true` を名乗った `Control` は、無効(`enabled: false`)でも hover を受け、`hovered` で頼む tip が出る** — **押せないボタンを黙らせるには `tip` を空にする**(いつ黙らせ、いつ理由を言わせるかは規約 §無効。`HoverToolButton` での形はそのコメント)
 - 画素の検証は qmltestrunner シーンの `mouseMove` → `grabImage`。Fusion の面を測るには palette が要る(`Item` に palette は無いので `Pane` で包んで `Main.qml` の値を写す — 無いと style 既定の白いボタンを測る)。Windows の qmltestrunner の出力は `QT_FORCE_STDERR_LOGGING=1` が無いと 1 行も出ない(OutputDebugString 行き)
 - **リモートへ届く削除は画面の oid を運ぶ**(lease — `remote::delete_remote_branch` / `delete_remote_tag` のコメント)。出所は入口ごとに 1 つ。**メニューの oid は開いた時に凍る**(`standOn`)ので、開いている間に背景の fetch が進めても押下は見ていた先端へ掛かる
 

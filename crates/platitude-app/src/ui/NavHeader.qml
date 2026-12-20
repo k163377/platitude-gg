@@ -205,7 +205,7 @@ Rectangle {
             mark: "plus"
             tone: header.addHeld ? Theme.textMuted : NavKinds.of(header.kind).tint
             // The dialog it opens is named by the `…`, the way the chooser's own row names it (デザイン規約 §回数押し の語彙).
-            // Held, it says nothing on hover, as the folded rail's `+` (`NavRail`'s `addTip`; 規約 §無効).
+            // Held, it says nothing on hover, as the folded rail's `+` (`NavRail`'s `addTip`).
             Accessible.name: Words.addRemote
             tip: addRemoteButton.enabled ? addRemoteButton.Accessible.name : ""
             onClicked: header.addRemoteRequested()

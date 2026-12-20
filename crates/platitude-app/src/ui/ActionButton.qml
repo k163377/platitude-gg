@@ -351,8 +351,8 @@ HoverToolButton {
         onLanded: actionBtn.landed()
     }
     // Presses dropped under the hand (`HoldDriver.spoiled`): the tip opens at once with the line saying so over its own
-    // sentence (`TipAsk.lead`), and the button shakes. Disabled, it says no line, as it says no tip (規約 §無効「ボタン
-    // や入力欄の無効はツールチップを持たない」): a button that cannot be pressed has no "try again" to offer.
+    // sentence (`TipAsk.lead`), and the button shakes. Disabled, it says no line: a button that cannot be pressed has
+    // no "try again" to offer.
     tipLead: holdDrive.spoiled && actionBtn.enabled ? Words.pressesCancelled : ""
     transform: Translate {
         x: holdDrive.spoilShift

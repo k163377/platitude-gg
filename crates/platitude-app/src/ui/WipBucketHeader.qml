@@ -135,8 +135,8 @@ Rectangle {
             // As in NavHeader: a `ToolButton`'s own height is taller than the `rowHeight` band, and the whole row then
             // sinks through the band's floor.
             implicitHeight: Theme.iconLg
-            // Disabled, it says only a refusal (§無効): a wait's reason is the ring of what runs, an empty bucket's
-            // its own empty list. `HoverToolButton` asks for one whatever its state.
+            // Disabled, it says only a refusal (§無効): the rows its press moved say the wait, an empty bucket's list
+            // says itself. `HoverToolButton` asks for one whatever its state.
             tip: moveAllButton.refusedWhy !== ""
                  ? moveAllButton.refusedWhy
                  : !moveAllButton.enabled

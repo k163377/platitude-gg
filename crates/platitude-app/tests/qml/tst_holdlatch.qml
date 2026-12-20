@@ -534,7 +534,7 @@ Item {
             drive.letUp()
         }
 
-        /// Disabled, the button says no line over its tip, as it says no tip: it has no "try again" to offer.
+        /// Disabled, the button says no line over its tip: it has no "try again" to offer.
         function test_a_disabled_button_says_no_line() {
             button.premise = "here"
             mouseClick(button, 10, 10)

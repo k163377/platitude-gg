@@ -11,8 +11,9 @@ import platitude.ui.words
 // its shape (規約 §暗く落とした段, `NavEye`'s `eye-off`).
 //
 // Disabled, it still takes hover (it says `hoverEnabled: true`) and `TipAsk.asked` reads only `tip`, `tipLead` and
-// `lit`: a button that cannot be pressed is silenced by an empty `tip` and `tipLead` (規約 §無効「ボタンや入力欄の無効は
-// ツールチップを持たない」) — `TopBar`'s fetch is that shape (headless: the `fetch-tip` pair), `ActionButton`'s lead too.
+// `lit`: a button is silenced while it cannot be pressed by an empty `tip` and `tipLead` — `BandFetchButton`'s tip is
+// that shape (headless: the `fetch-tip` pair), `ActionButton`'s lead too. When to be silent and when to say why: 規約
+// §無効.
 //
 // Its words are `words`, drawn here as written; Qt's `text` holds the access key alone (`Words.keyMark`), and this
 // root is its one writer (rules-refs/app-ui.md の `&` の行).

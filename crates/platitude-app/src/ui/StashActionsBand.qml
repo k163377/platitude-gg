@@ -29,8 +29,8 @@ Rectangle {
     /// A write out may change what `apply` and `pop` take — the tree, the entry they bring back
     /// (`RepoTab.doorWaits("stash-entry", <its commit>)`, `doors::Door::StashEntry`): both go down until it has been
     /// read, so a second `pop` is never out beside the first (`ops::Asked::Pop`) and neither lands on a tree moving
-    /// under it. A drop or a rename of another entry does not take them down. Down, they say nothing on hover, as
-    /// every button that cannot be pressed (規約 §無効); their names stay.
+    /// under it. A drop or a rename of another entry does not take them down. Down, they say nothing on hover; their
+    /// names stay.
     property bool held: false
 
     signal applyRequested()
