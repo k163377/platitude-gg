@@ -86,7 +86,7 @@ pub(super) struct Listed {
 }
 
 /// The worktrees a listing names that can be read: every one but this
-/// window's own, a bare entry and a prunable one (the directory is gone).
+/// window's own, a bare entry and a prunable one (its `.git` is gone).
 pub(super) fn listed(worktrees: &[WorktreeEntry], here: &Path) -> Vec<Listed> {
     // git prints its own separators and case: compare keys
     // (`joins::same_path_key`).

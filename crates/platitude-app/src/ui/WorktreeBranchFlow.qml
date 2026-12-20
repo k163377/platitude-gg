@@ -23,8 +23,8 @@ import platitude.ui.words
 // paths, and mid-bisect moves the worktree off under the bisect with a warning; hanging HEAD on a new branch under a
 // stopped pick (`branch` + `symbolic-ref`, which keeps it) was turned down, as what is done outside meanwhile would
 // catch it half-way — and the page lands on its ways out (`landOnTreeRequested`). The worktree the tab stands in, one
-// the list no longer holds and one whose folder is gone go as asked: where git will not open it, the page says so and
-// the tab stays (`RepoPage.refuseWorktree`). Draws nothing: the bar belongs to the graph.
+// the list no longer holds and one listed without its `.git` go as asked: where git will not open it, the page says so
+// and the tab stays (`RepoPage.refuseWorktree`). Draws nothing: the bar belongs to the graph.
 // Headless: `worktree-branch` (the question, `--preset worktree-taken`) / `worktree-branch-cleared` / `-branched` /
 // `-gone` (the question following outside) / `worktree-branch-go` (the tab there, on the branch, asked or not) /
 // `worktree-stand` (by the WORKTREES row) / `worktree-branch-stopped` (entered only, on the ways out: a rebase,
@@ -190,8 +190,8 @@ Item {
     /// branch to land on — out, or kept by a stopped operation — or an operation stands there, else there on a new
     /// branch under its folder's name, or the question where that name is turned down. What stands there is settled
     /// again on arrival (`arrived`): the listing read it earlier, and unmerged paths are not in it. The worktree the tab
-    /// stands in, one the list does not hold and one whose folder is gone (`PRUNABLE`) go as asked, git saying what
-    /// is there.
+    /// stands in, one the list does not hold and one listed without its `.git` (`PRUNABLE`) go as asked, git saying
+    /// what is there.
     function enter(path) {
         if (path === "")
             return

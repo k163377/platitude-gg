@@ -72,11 +72,11 @@ pub const FOLDED: &str = "FOLDED";
 /// drawn by `NavStateMark` ahead of the row, where the worktree opens: one
 /// that will not wears the `!` over any of them (`Role::WontOpen`).
 ///
-/// Locked wins over prunable when git reports both: the lock is what
-/// somebody chose, so it is the one a reader can act on. Its words (the
-/// lock's reason, git's for a prune) ride `orig_path`. A reader asks
-/// `kindHint === "worktree"` first: a shared slot is guarded by the kind
-/// alone.
+/// git calls no locked worktree prunable (`WorktreeEntry::prunable`), so one
+/// that will not open keeps the lock here, which is what a reader can act on.
+/// The state's words (the lock's reason, git's for a prune) ride `orig_path`.
+/// A reader asks `kindHint === "worktree"` first: a shared slot is guarded by
+/// the kind alone.
 pub const LOCKED: &str = "LOCKED";
 /// `git worktree prune` would drop this entry — the `.git` in the folder it
 /// names is gone, most often with the folder

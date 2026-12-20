@@ -514,8 +514,6 @@ fn a_worktree_row_wears_the_state_of_its_checkout() {
                 entry("C:/work/held", true, "release run", false),
                 entry("C:/work/quiet", true, "", false),
                 entry("C:/work/gone", false, "", true),
-                // git can report both; the lock wins (`item::LOCKED`).
-                entry("C:/work/both", true, "release run", true),
                 platitude_core::worktrees::WorktreeEntry {
                     folder_gone: false,
                     ..entry("C:/work/bared", false, "", true)
@@ -540,14 +538,12 @@ fn a_worktree_row_wears_the_state_of_its_checkout() {
         says(&model, 4, Role::OrigPath),
         "gitdir file points to non-existent location"
     );
-    assert_eq!(says(&model, 5, Role::Change), "LOCKED");
-    assert_eq!(says(&model, 5, Role::OrigPath), "release run");
     // Unasked, only a `.git` gone says the worktree will not open — with the
     // folder, or out of one that stands.
     let wont = |row: usize| says(&model, row, Role::WontOpen);
     assert_eq!([0, 1, 2, 3].map(wont), ["", "", "", ""]);
     assert_eq!(wont(4), "gone");
-    assert_eq!(wont(6), "not-a-worktree");
+    assert_eq!(wont(5), "not-a-worktree");
 }
 
 /// The reading a branch names carries the branch's pair back, for the
