@@ -13,8 +13,9 @@ use tokio_util::sync::CancellationToken;
 use crate::error::GitError;
 use crate::process::{GitCommand, GitExecutor};
 
-/// Whether renaming tag `from` to `to` changes only the letters' case —
-/// what [`rename`] refuses, and what a name box asks before the press.
+/// Whether names `from` and `to` differ only in the letters' case: what
+/// [`rename`] refuses of a tag, and what a name box asks before the press —
+/// a tag's of its own name, a new remote's of each one there.
 pub fn changes_case_only(from: &str, to: &str) -> bool {
     from != to && from.to_lowercase() == to.to_lowercase()
 }

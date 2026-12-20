@@ -791,14 +791,13 @@ impl GitFacts {
     /// refuses a name its neighbour differs from only in case.
     #[qslot]
     fn case_twin(&self, name: String, taken: Vec<String>) -> String {
-        let lower = name.to_lowercase();
         taken
             .into_iter()
-            .find(|other| *other != name && other.to_lowercase() == lower)
+            .find(|other| platitude_core::tag::changes_case_only(other, &name))
             .unwrap_or_default()
     }
 
-    /// The same for a stash's label: free text on one line.
+    /// Whether `message` can be a stash's label: free text on one line.
     #[qslot]
     fn valid_stash_message(&self, message: String) -> bool {
         platitude_core::stash::is_valid_message(&message)
