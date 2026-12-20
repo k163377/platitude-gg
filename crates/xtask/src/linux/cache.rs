@@ -9,7 +9,7 @@ use super::engine;
 /// counts or prunes a record an image shares (code-costs-windows-x64.md
 /// §コンテナのイメージと build cache), so this is not what keeps a checkout
 /// that is behind from building cold — the keep set of
-/// [`super::housekeeping::forget_older_images`] is.
+/// `super::housekeeping::forget_older_images` is.
 ///
 /// Every stage is tagged, so unshared cache is dead generations and
 /// context snapshots: hoard none. Not zero, which reads as no ceiling at
@@ -17,8 +17,8 @@ use super::engine;
 const CACHE_CEILING: u64 = 64 * 1024 * 1024;
 
 /// Set when this line moved what the build cache is shared with: it
-/// built an image ([`super::image::build_image`]) or took one away
-/// ([`super::housekeeping::forget_older_images`]). Removing is the one that
+/// built an image (`super::image::build_image`) or took one away
+/// (`super::housekeeping::forget_older_images`). Removing is the one that
 /// usually fires: it leaves a generation's records nobody's, on a line that
 /// built nothing.
 pub(super) static SHARING_MOVED: AtomicBool = AtomicBool::new(false);
@@ -30,7 +30,7 @@ pub(super) static SHARING_MOVED: AtomicBool = AtomicBool::new(false);
 /// previous one's cache, so a trim in [`super::image::ensure_image`] would
 /// take what the next stage asks for. A guard, so it runs on every road
 /// out; declared under the ticket, so its engine command is counted. Held
-/// by [`super::run`] and by [`super::sweep_the_volume`], whose housekeeping
+/// by [`super::run()`] and by [`super::sweep_the_volume`], whose housekeeping
 /// can move the sharing too.
 pub(super) struct TrimTheCache;
 

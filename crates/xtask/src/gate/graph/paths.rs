@@ -7,7 +7,7 @@ use super::text::is_ident;
 
 /// Every path in `code` that starts from a root this graph knows: the
 /// keyword roots, the crates another crate can name, and the words
-/// `bare` says stand for a path ([`super::named::bare_roots`]). Braced
+/// `bare` says stand for a path (`super::named::bare_roots`). Braced
 /// groups are split into one path each; a `self` or `*` item is the
 /// group's base.
 pub(super) fn paths_in(

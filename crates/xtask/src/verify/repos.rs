@@ -120,7 +120,7 @@ pub(super) const DEFAULT_PRESET: &str = "basic";
 
 /// The presets the run's fixture is built from: the ones typed, or the
 /// default where the route has one and none was named — what a judgment
-/// row keyed on a preset (`verbs::Arg::WithPreset`) is held against, so
+/// row keyed on a preset (`verbs::row::Arg::WithPreset`) is held against, so
 /// `corner 1` is judged as the run on `basic` it is.
 pub(super) fn presets_as_built(opts: &super::options::Options) -> Vec<String> {
     if opts.preset.is_empty()

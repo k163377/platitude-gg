@@ -68,7 +68,7 @@ pub(in crate::perf) struct Desktop {
     pub(in crate::perf) minimized: bool,
     pub(in crate::perf) windowed: bool,
     /// Milliseconds since the last input event of any kind, including the
-    /// zero-pixel move [`Awake`](host::Awake) injects every `WAKE_SECS` —
+    /// zero-pixel move [`Awake`](super::host::Awake) injects every `WAKE_SECS` —
     /// so it says not whether a person was here, only whether the wake
     /// helper still runs (a value past one interval says it does not).
     pub(in crate::perf) away_ms: u64,

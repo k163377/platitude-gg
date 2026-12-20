@@ -13,7 +13,7 @@ pub(super) const IMAGE: &str = "pgg-linux";
 
 /// Every stage ci/linux/Dockerfile builds (a test holds the two together).
 /// A stage missing here is one whose images
-/// [`super::housekeeping::forget_older_images`] takes away from the
+/// `super::housekeeping::forget_older_images` takes away from the
 /// checkout using them.
 pub(super) const STAGES: [&str; 5] = ["core", "git-build", "app", "bare", "runtime"];
 
@@ -184,7 +184,7 @@ pub(super) fn image_tags(listing: &str) -> String {
 
 /// Every stage's tag for each of `trees`, each tree asked by the formula
 /// its own runner has ([`tag_named_by`]), beside the trees that would not
-/// say and why. Apart from [`super::housekeeping::alive`], so a test
+/// say and why. Apart from `super::housekeeping::alive`, so a test
 /// holds that a tree from before the pin file is asked the former way.
 pub(super) fn tags_named_by_all<'a>(
     trees: &[&'a Path],
