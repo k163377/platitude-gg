@@ -44,13 +44,13 @@ Item {
             return "stash_landed wip=" + page.wipShown
                    + " follows=" + (page.selectedOid === worktree.headOid)
                    + " onscreen=" + graphPane.rowOnScreen(row)
+                   // A box filled by a standing merge (`absorbOpMessage`) holds the merge's words, which must not name
+                   // the entry (`WipPane.stashName`).
+                   + " label=" + driver.stashLabel()
                    + " lit=" + (graphPane.view.currentIndex === row)
                    + " head=" + worktree.headOid.substring(0, 8)
                    + " selected=" + page.selectedOid.substring(0, 8)
                    + " row=" + row + " rows=" + graphModel.rowTotal
-                   // Last because it has spaces. A box filled by a standing merge (`absorbOpMessage`) holds the
-                   // merge's words, which must not name the entry (`WipPane.stashName`).
-                   + " entry=" + stashesModel.nameAt(0)
         }
         onTriggered: stashLandTimer.complete({
             "name": "stash_land_ready",

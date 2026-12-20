@@ -328,16 +328,16 @@ mod tests {
     #[test]
     fn the_narrow_row_answers_before_the_plain_one() {
         assert_eq!(
-            must_say("stash", "named", &[]),
-            Some("graph_settled gone=true top=stash named=true")
+            must_say("remote-menu", "origin:marked", &[]),
+            Some("remote_menu open=true rows=4 greyed=1")
         );
         assert_eq!(
-            must_say("stash", "anything else", &[]),
-            Some("graph_settled gone=true top=stash")
+            must_say("remote-menu", "anything else", &[]),
+            Some("remote_menu open=true rows=4 greyed=0")
         );
         assert_eq!(
-            must_say("stash", "", &[]),
-            must_say("stash", "anything else", &[])
+            must_say("remote-menu", "", &[]),
+            must_say("remote-menu", "anything else", &[])
         );
     }
 

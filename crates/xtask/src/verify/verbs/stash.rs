@@ -14,26 +14,28 @@ pub(super) const TABLE: &[Verb] = &[
     // popped. `gone=` is the row the write took away, and the run waits on
     // it; without it the shot is the graph at the write barrier, as it was.
     //
-    // `named=` is the new entry's reflog subject, read off the sidebar's
-    // model, held against the summary `stash named` typed first. Only the
-    // `named` run says it: the bare run types nothing
-    // (`AutoActDriver.settledLine`).
+    // `label=` is the name the new entry wears, read off the sidebar's
+    // model: the summary `stash named` typed first, and none where the
+    // commit box was empty — a button that named every entry alike would
+    // pass either run alone.
     Verb {
         name: "stash",
         when: &[(
             Arg::Is("named"),
-            "graph_settled gone=true top=stash named=true",
+            "graph_settled gone=true top=stash label=feat: write the summary",
         )],
-        plain: "graph_settled gone=true top=stash",
+        plain: "graph_settled gone=true top=stash label=",
     },
     // The same press from the working tree's own row with its pane open,
     // so the row taken away is the one the reader stands on; where they
     // are put instead is the claim. The highlight left on the vacated
-    // index lights the new entry, a row like any other at this width.
+    // index lights the new entry, a row like any other at this width. The
+    // box held the stopped merge's own words, which name no entry
+    // (`label=`).
     Verb {
         name: "stash-lands",
         when: &[],
-        plain: "stash_landed wip=false follows=true onscreen=true",
+        plain: "stash_landed wip=false follows=true onscreen=true label=",
     },
     // A stash rename git turned down, as a branch's is: before the new
     // entry went in (another git's lock — the box stays open, the gesture
@@ -69,7 +71,7 @@ pub(super) const TABLE: &[Verb] = &[
         plain: "write_barrier mine=true",
     },
     // `back=`: the popped entry's name is back in the commit box, read off
-    // the box. No `named=`: the pop types no summary.
+    // the box.
     Verb {
         name: "stash-pop-row",
         when: &[

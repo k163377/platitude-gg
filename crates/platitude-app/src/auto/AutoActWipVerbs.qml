@@ -165,11 +165,9 @@ Item {
             // (デザイン規約 §変更を退避する). `stash-lands` opens it: where the reader stands is its subject, shot on
             // `--preset conflict-staged` — a stopped merge, the one shape whose commit box git filled. The worktree
             // row going is the rebuild's edge (`graphGoneKey`). `named` leaves a summary in the commit box to name the
-            // entry; the words are the driver's, as the argument cannot carry spaces.
-            if (arg === "named") {
-                driver.expectStashNamed("feat: write the summary")
-                wipPane.setMessage(driver.stashWanted, "")
-            }
+            // entry; the words are this file's, as the argument cannot carry spaces.
+            if (arg === "named")
+                wipPane.setMessage("feat: write the summary", "")
             // Armed now, ticks before the press, so a fetch answering in between is not taken for it.
             driver.beginWrite(act)
             stashPressTimer.fromWip = act === "stash-lands"

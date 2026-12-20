@@ -785,9 +785,9 @@ ColumnLayout {
     /// entry's name, only into an empty box (`RepoPage.absorbPopLabel`).
     ///
     /// Valid by the rename box's own pure rule (`stash::is_valid_message`); a renamed entry (`stash store -m`) carries
-    /// no prefix, so the two read differently in the list. Headless: `stash` and `stash named`, read as a pair —
-    /// `graph_settled … named=` is the newest entry's name ending in the summary (`stashesModel.nameAt(0)`), so it
-    /// stands only for a name that reached git, never for words left in the box.
+    /// no prefix, so the two read differently in the list. Headless: `stash` and `stash named`, and `stash-lands` over
+    /// a standing merge — `label=` is the newest entry's label (`AutoActDriver.stashLabel`), so it says only a name
+    /// that reached git, never words left in the box.
     readonly property string stashName:
         !wipPane.amending && commitBlock.subjectText !== wipPane.standingSubject
         && GitFacts.validStashMessage(commitBlock.subjectText)

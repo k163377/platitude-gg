@@ -340,9 +340,6 @@ Item {
     /// How many entries the stash list held before that write. The list is read after the rebuild, so a shot taken
     /// when the graph settles can frame a sidebar still counting the old entries.
     property int stashTotalBefore: -1
-    /// The summary this run put in the commit box before the write, or "" — what the entry the write makes has to
-    /// carry when the list settles (`named=`, said only by a run that typed one).
-    property string stashWanted: ""
     /// The name the entry this run pops was carrying, or "" — what the commit box has to be holding once the pop has
     /// landed (`back=`, said only by a run that read one). Read before the press, because the entry is gone by the
     /// time the answer is.
@@ -361,10 +358,6 @@ Item {
     // reach(beat, press)
     function menuLeaving(menu) {
         driver.menuGoing = menu
-    }
-    // reach(beat, press)
-    function expectStashNamed(summary) {
-        driver.stashWanted = summary
     }
     // reach(beat, press)
     function expectPopBack(label) {
@@ -401,15 +394,14 @@ Item {
         driver.treeGoneRow = ""
         driver.graphGoneKey = undefined
         driver.stashTotalBefore = stashesModel.total
-        driver.stashWanted = ""
         driver.popWanted = ""
         driver.owedReport = null
     }
 
-    /// Whether the top stash entry wears the summary this run typed, read off the reflog subject git wrote. A tail
-    /// match: git puts `On <branch>: ` in front of a named entry.
-    function stashNamed() {
-        return driver.stashWanted !== "" && stashesModel.nameAt(0).endsWith(driver.stashWanted)
+    /// The name somebody gave the newest stash entry, out of the reflog subject git wrote — empty for git's own
+    /// `WIP on …` (`stash::label_in`).
+    function stashLabel() {
+        return GitFacts.stashLabel(stashesModel.nameAt(0))
     }
 
     function stashCameBack() {
@@ -743,11 +735,13 @@ Item {
     PageStage {
         id: graphBarrier
         name: "graph_barrier"
-        /// `named=` and `back=` only where this run set up what they read (`stashWanted`, `popWanted`): unset, each
-        /// says `false` whatever the write did, a claim no run could fail.
+        /// `label=` only where a stash leads the graph: the newest entry's, the one a stash just made or the one a drop
+        /// left leading. `back=` only where this run set up what it reads (`popWanted`): unset, it says `false`
+        /// whatever the write did, a claim no run could fail.
         function settledLine() {
-            return "graph_settled gone=true top=" + driver.graphTopKind()
-                   + (driver.stashWanted === "" ? "" : " named=" + driver.stashNamed())
+            const top = driver.graphTopKind()
+            return "graph_settled gone=true top=" + top
+                   + (top === "stash" ? " label=" + driver.stashLabel() : "")
                    + (driver.popWanted === "" ? "" : " back=" + driver.stashCameBack())
                    + " rows=" + graphModel.rowTotal
                    + " stashes=" + stashesModel.total
