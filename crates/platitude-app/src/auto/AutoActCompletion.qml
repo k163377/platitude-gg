@@ -77,11 +77,13 @@ QtObject {
     /// Whether the page hands this verb's completion to somebody else (its own sampler, or the window).
     ///
     /// **A page verb that completes from a sampler of its own goes in here** (or says so from its `run()`,
-    /// `AutoActDriver.deferCompletion`): left out, the page completes the run as the dispatch ends
-    /// (`AutoActDriver.dispatchFinished`), and the shot runs ahead of the verb — a picture of nothing. That run fails
-    /// where the verb has a judged row (`xtask::verify::verbs`: a row reads the completion's own report or a picture's
-    /// line, and the sampler's report comes after as neither), and where, before the app quits, the sampler completes
-    /// too (`CompletionRoute.finishFrom`) or goes on past the completion — a stage, a generation, a witness
+    /// `AutoActDriver.deferCompletion`): left out, the page would complete the run as the dispatch ends, and the shot
+    /// run ahead of the verb — a picture of nothing —, so the dispatch that finds the sampler going ends the run on a
+    /// breach (`AutoActDriver.dispatchFinished`). It cannot find a sampler started later, and a verb of `isWriteAct`'s
+    /// is the write barrier's to complete, which asks nothing of the kind. That run fails where the verb has a judged
+    /// row (`xtask::verify::verbs`: a row reads the completion's own report or a picture's line, and the sampler's
+    /// report comes after as neither), and where, before the app quits, the sampler completes too
+    /// (`CompletionRoute.finishFrom`) or goes on past the completion — a stage, a generation, a witness
     /// (`xtask::verify::stages`). With no row and a sampler still waiting by then it is green, so a pass is no proof
     /// the entry is there.
     ///
