@@ -232,7 +232,7 @@
 - `revert-stops`(引数は `revert-commit` と同じ、**`--preset revert-clashes` + `row:1` 必須** — 詳細は同上)
 - `rebase-onto`(引数は `merge-branch` と同じ)
 - `replay-running`(引数はブランチ名、**`base --preset replay` 必須**。走行中の replay の画面 = `REBASING n/m` のバッジ・下りた扉・ポインタ脇のリング — 詳細は `AutoActHistoryVerbs.qml` の `replayRunningTimer`)
-- `rebase-stops`(**`main --preset rebase-clashes` 必須**。押した rebase が止まった着地 — 詳細は `AutoActHistoryVerbs.qml` の `opStoppedTimer`)
+- `rebase-stops`(**`main --preset rebase-clashes` 必須**。押した rebase が止まった着地。`main:drawn` は同じ着地を、git の答えより先に poll が止まった木を描いた順で — 詳細は `AutoActHistoryVerbs.qml` の `opStoppedTimer`)
 - `revert-commit`(引数は**完全な oid** か **`row:<n>`**、省略で HEAD。先端に答えが立つ着地 — 視界の側を試す背の高い履歴の作り方と罠は `AutoActHistoryVerbs.qml` の revert の枝、完了は `tipLandedTimer`)
 - `integrate-menu`(**引数はブランチ名、`<タグ>:tag`、または `<リモートの枝>:remote`**。`--preset basic` の `feature/topic-a`(書き換えに push 済みが入る)と `origin/feature/remote-only:remote`(入らない)の **2 本で 1 組**、`v0.2:tag` は HEAD の履歴に在る ref(merge / rebase が灰)。ref メニューを立てたまま `rebase` 行の push 済みの警告と灰色の行を報告行で読む — 詳細は `AutoActHistoryVerbs.qml` の `openIntegrateMenu`、判定は `verify/verbs/sequencer.rs`)
 - `squash`(引数は `drop-commit-go` と同じ形 — 完全な oid か `row:<n>`、省略で HEAD。`row:1 --preset squash-hooked --allow-write-failure` は `prepare-commit-msg` が断る側 — 詳細は `AutoActHistoryVerbs.qml`、判定は `verify/verbs/sequencer.rs`)
@@ -468,7 +468,7 @@
 
 **先端に答えが立つ 4 つ(`merge-branch` / `cherry-pick` / `revert-commit` / `pull-go`)は 1 本の報告行を共有する** — `tip_landed follows= onscreen= op= head= selected= row=` で、**合格条件は `follows=` / `onscreen=` に `op=` を足した 3 つ**(`op=merge` / `op=cherry-pick` / `op=revert` / `op=pull`)。選択が新しい先端のコミットへ移り、その行が画面に在ることを言う(規約 §履歴を合流させる)。**merge / cherry-pick は `--preset diverged` の `origin/main`**(`--preset basic` は木が汚れていて `git cherry-pick` が落ちる)。**取り込み済みの merge も先端に着くのが正**(`merge-branch v0.1 --preset basic`)。完了の門と罠は `AutoActHistoryVerbs.qml` の `tipLandedTimer`、判定は `verify/verbs/sequencer.rs`。
 
-**「止まった側」の 4 動詞は 1 本の報告行を共有する** — `cherry-pick-stops` / `revert-stops` / `rebase-stops` / `drop-stops`(merge だけは `merge-stops` = 出口の形が違うので報告行も別)。共有する 1 本は `write_stopped wip= conflicts= error= log= cont= home= stashes= op= files=` で、**合格条件は `wip=true conflicts=true error=false log=false cont=true`**(`rebase-stops` / `drop-stops` は `home=repo` まで、`drop-stops` はさらに `stashes=1`)。**preset は「まだ止まっていない木」でなければならない**・**失敗した run の木は捨てる**。各値の意味・待ち・preset は `AutoActHistoryVerbs.qml` の `opStoppedTimer`、判定は `verify/verbs/sequencer.rs`。
+**「止まった側」の 4 動詞は 1 本の報告行を共有する** — `cherry-pick-stops` / `revert-stops` / `rebase-stops` / `drop-stops`(merge だけは `merge-stops` = 出口の形が違うので報告行も別)。共有する 1 本は `write_stopped wip= conflicts= notice= log= cont= home= stashes= op= files=` で、**合格条件は `wip=true conflicts=true notice=false log=false cont=true`**(`rebase-stops` / `drop-stops` は `home=repo` まで、`drop-stops` はさらに `stashes=1`)。**preset は「まだ止まっていない木」でなければならない**・**失敗した run の木は捨てる**。各値の意味・待ち・preset は `AutoActHistoryVerbs.qml` の `opStoppedTimer`、判定は `verify/verbs/sequencer.rs`。
 
 **判定する所は報告行に隣り合わせで並べる** — `must_say` は報告行の続いた 1 か所だけを**語の単位**で読む(`verify::contract::says` — `rows=2` は `rows=20` に、行末の `why=` は理由の入った行に当たらない。語の頭までしか言えない行は `*` で終える)ので、間に別の読みが挟まると同じ run が落ちる。
 

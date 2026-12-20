@@ -4095,7 +4095,7 @@ FocusScope {
     // a replay (`RepoSession::begin_poll`) and can draw the stopped tree before git's answer drains, and the write's own
     // walk then finds that picture on screen and sends no pass (`RepoSession::install_off_screen`).
     // Headless: `merge-stops` / `cherry-pick-stops` / `revert-stops` / `rebase-stops` / `drop-stops`; the poll's pass
-    // first, `menu-wait replay-stop-ref` with `--slow-git "rev-list -1:30000:head=step 7"`.
+    // first, `rebase-stops main:drawn`.
     property bool pendingWipSelect: false
     /// The first report of HEAD after the stop (the answer's `headSeq`), as `pendingHeadFromSeq`: a tree dirty
     /// before the write already has its row, and the status in hand is still the one from before.

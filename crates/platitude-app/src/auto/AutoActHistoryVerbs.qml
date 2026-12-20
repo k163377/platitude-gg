@@ -234,15 +234,17 @@ Item {
                 // write takes the row's commit, and tells where a branch or a remote branch stands once it landed
                 // (`RepoPage.tellRowMoved`; a tag, or a name not here, is not told). The state a race between the
                 // screen and git leaves, which no run can time. A whole argument that names a ref is that name, `@`
-                // and all (`feature@2`).
-                const named = branchesModel.oidOfName(arg) !== "" || remotesModel.oidOfName(arg) !== ""
-                              || tagsModel.oidOfName(arg) !== ""
-                const cut = named ? -1 : arg.lastIndexOf("@")
-                const name = cut > 0 ? arg.substring(0, cut) : arg
+                // and all (`feature@2`). `:drawn` behind `rebase-stops`' is the run's form (`opStoppedTimer`), no
+                // part of the name: no ref's holds a `:`.
+                const ref = opStoppedTimer.drawnFirst ? arg.substring(0, arg.lastIndexOf(":")) : arg
+                const named = branchesModel.oidOfName(ref) !== "" || remotesModel.oidOfName(ref) !== ""
+                              || tagsModel.oidOfName(ref) !== ""
+                const cut = named ? -1 : ref.lastIndexOf("@")
+                const name = cut > 0 ? ref.substring(0, cut) : ref
                 const local = branchesModel.oidOfName(name)
                 const remote = local === "" ? remotesModel.oidOfName(name) : ""
                 const kind = local !== "" ? "branch" : remote !== "" ? "remote" : "tag"
-                const at = cut > 0 ? driver.autoActOid(arg.substring(cut + 1))
+                const at = cut > 0 ? driver.autoActOid(ref.substring(cut + 1))
                          : local !== "" ? local : remote !== "" ? remote : tagsModel.oidOfName(name)
                 page.openRefMenu(kind, name, name, at)
                 if (act === "merge-branch" || act === "merge-stops") {
@@ -741,30 +743,59 @@ Item {
     // `drop-stops row:2 --preset drop-stops`. One built already stopped (`cherry-pick-conflict`, `rebase-conflict`)
     // cannot show what the press answers. A failed run's tree is thrown away: the stopped operation left in it fails
     // the next run for another reason.
+    //
+    // `rebase-stops main:drawn`: the same stop on screen before git's answer, as a poll under a replay can draw it
+    // (`RepoPage.tryPendingWipSelect`) — the replay's own walk then finds that picture standing and sends no pass, and
+    // the landing is paid by the answer and the status alone. The read the stop is answered behind is held
+    // (`verify::run::slow_git_for`) until the poll's read has drawn the worktree's row, then let go.
     PageStage {
         id: opStoppedTimer
         name: "op_stopped"
+        readonly property bool drawnFirst: Harness.autoActArg.endsWith(":drawn")
+        order: opStoppedTimer.drawnFirst ? ["drawn", "released"] : []
+        /// The stop as a poll draws it while the write is still out: its conflicts, and our row with its pass done.
+        function drawnEarly() {
+            return repoTab.busyCount > 0 && worktree.conflictCount > 0
+                && graphModel.rowOfKey(GitFacts.hereKey()) >= 0 && !graphModel.loading
+        }
         // The whole write barrier: the stash and worktree listings are reads of their own, landing apart from the
         // status that says the stop, and only the write's settle says both are in (`session::write::settle_after`).
-        onTriggered: opStoppedTimer.complete({
-            "name": "op_stopped_ready",
-            "when": () => ({
-                "written": driver.wroteAndSettled(),
-                "wip": page.wipShown,
-                "conflicts": worktree.conflictCount > 0 }),
-            "report": () => "write_stopped wip=" + page.wipShown
-                + " conflicts=" + (worktree.conflictCount > 0)
-                + " notice=" + page.noticeCard.open
-                + " log=" + page.commandsOpen
-                + " cont=" + wipPane.offersOpExit("--continue")
-                // A replay stops on no branch, and the main worktree's WORKTREES row is named by its folder
-                // (デザイン規約 §左メニューの所作); a pick or a revert stops on the branch.
-                + " home=" + driver.navProbe.homeWorktreeName()
-                // Where carried work went: git's words are not raised over the stop, so only the count and the
-                // stash row say it (規約 §未コミット変更がある状態で履歴を書き換える).
-                + " stashes=" + stashesModel.total
-                + " op=" + worktree.opText
-                + " files=" + worktree.conflictCount })
+        onTriggered: {
+            const op = opStoppedTimer
+            if (op.drawnFirst && op.at("start")) {
+                // Asked for each beat until it stands, as `AutoActDriver.askReplayRow` asks.
+                op.input("drawn", () => {
+                    if (op.drawnEarly())
+                        return true
+                    repoTab.pollNow()
+                    return false
+                })
+                return
+            }
+            if (op.at("drawn")) {
+                op.input("released", () => Harness.letHookGo(), why => why === "" ? "" : "op_stopped let go " + why)
+                return
+            }
+            op.complete({
+                "name": "op_stopped_ready",
+                "when": () => ({
+                    "written": driver.wroteAndSettled(),
+                    "wip": page.wipShown,
+                    "conflicts": worktree.conflictCount > 0 }),
+                "report": () => "write_stopped wip=" + page.wipShown
+                    + " conflicts=" + (worktree.conflictCount > 0)
+                    + " notice=" + page.noticeCard.open
+                    + " log=" + page.commandsOpen
+                    + " cont=" + wipPane.offersOpExit("--continue")
+                    // A replay stops on no branch, and the main worktree's WORKTREES row is named by its folder
+                    // (デザイン規約 §左メニューの所作); a pick or a revert stops on the branch.
+                    + " home=" + driver.navProbe.homeWorktreeName()
+                    // Where carried work went: git's words are not raised over the stop, so only the count and the
+                    // stash row say it (規約 §未コミット変更がある状態で履歴を書き換える).
+                    + " stashes=" + stashesModel.total
+                    + " op=" + worktree.opText
+                    + " files=" + worktree.conflictCount })
+        }
     }
     // The message has to arrive before it can be typed over; the boxes are read-only until then (`cardSettled`). The
     // inputs of each form go in in one beat.

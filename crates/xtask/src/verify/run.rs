@@ -52,7 +52,10 @@ const NO_LFS_VERBS: [&str; 4] = ["no-lfs", "no-lfs-card", "badges-all", "badges-
 /// in, which its read of the newest lines goes on from with a count — so
 /// the list is photographed on its first answer, the rest unread
 /// (`AutoActRecoverVerbs`), until the driver lets the whole land (`whole`)
-/// — inside that read's own timeout, which would answer the ask as failed.
+/// — inside that read's own timeout, which would answer the ask as failed;
+/// and the read a rewrite is answered behind (`rev-list -1`, the commits it
+/// left) for `rebase-stops <name>:drawn`, until the driver has seen a poll
+/// draw the stop the answer is still to bring (`AutoActHistoryVerbs`).
 fn slow_git_for(verb: &str, arg: &str) -> &'static str {
     match (verb, arg) {
         ("walk-silent", "landed") => "walk:3600000:head=silent:until=writes-joining",
@@ -63,6 +66,9 @@ fn slow_git_for(verb: &str, arg: &str) -> &'static str {
         ("menu-wait", "push" | "push-twice") => "push:3600000:until=writes-joining",
         ("menu-wait", "remote") => "remote:3600000:until=writes-joining",
         ("gate-checking", _) => "version:3600000:until=writes-joining",
+        ("rebase-stops", form) if form.ends_with(":drawn") => {
+            "rev-list -1:3600000:until=writes-joining"
+        }
         ("recover-open", looks) if looks.split(',').any(|look| look == "first") => {
             "log --walk-reflogs --ignore-missing --date=unix --format=%H%x1f%gD%x1f%gs \
              --branches:3600000:until=writes-joining"
