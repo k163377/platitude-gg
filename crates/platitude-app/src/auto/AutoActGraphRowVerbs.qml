@@ -88,10 +88,10 @@ AutoActPart {
             // is of the list out with the row asking behind it. No row given is HEAD's, the one commit sure to have a
             // chip (row 0 is the uncommitted row on a dirty preset).
             // The chip's end shows past the card where the front name is longer than the rest: `--preset tags` row 1
-            // and `--preset worktrees` row 1 (`worktree-b +1`) are that shape, for `covers=`. `-card` completes as the
-            // list opens, before a card's rest could be over: its picture is the list with the row asking under it, and
-            // that no card comes out there is `tst_graphhover.qml`'s to say, not its `open=false`. `--preset tags` row
-            // 0 holds a chip of three tiers.
+            // and `--preset worktrees` row 1 (`worktree-b +1`) are that shape, for `covers=`. `-card`'s picture is the
+            // list with the row asking under it, read with no card on its way — a rest being counted holds the
+            // completion (`PageSettled`'s `hover`); that the card gives way to the list is `tst_graphhover.qml`'s.
+            // `--preset tags` row 0 holds a chip of three tiers.
             refListOpenTimer.row = arg === "" ? -1 : Number(arg)
             refListOpenTimer.cards = act === "ref-list-card"
             refListOpenTimer.start()
@@ -569,7 +569,7 @@ AutoActPart {
                                           + " oid=" + op.witnessed("sameOid") })
         }
     }
-    // The card is opened synchronously; this just lets the layout settle before it is measured and photographed.
+    // The card opens once its rest is over (`RowHoverHost.cardSeat`), and is measured and photographed as it stands.
     // `open=` is the Popup's own `opened`; `lit=` the asked row's `GraphRowDelegate.lit` — the hover band is one step
     // off the ground, so a picture cannot tell a band gone from one never there. `credit=` is the width handed to the
     // credit line (0: nobody credited) and `cut=` its name elided: `CommitHoverCard`'s width rule is read off these

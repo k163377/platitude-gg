@@ -408,7 +408,7 @@
 - `amend-author [kept|ticked][:<幅>|:min]`(**`--preset authorship`**、mailmap の 3 場面は `--preset mailmapped` / `mailmapped-self` / `mailmapped-identity`。amend の著者引き継ぎ表示と commit ボタンの重ねた顔、`ticked` は Make me the author も付ける(`ticked:min` は一番長いチップを床の幅で)。幅は右ペインの幅 — 詳細は `AutoActWipVerbs.qml` の `amendAuthorTimer`、判定は `verify/verbs/panes.rs`)
 - `stash-menu`(stash 行の右クリック)
 - `name-box <行番号>[:<チップ列の幅>]`(グラフ行の名前入力欄を開いたまま止める。幅 `0` は列の床 — 詳細は `AutoActPaneVerbs.qml` の `name-box` の枝)
-- `menu-hover [<行番号>]`(コミット行メニューを開いてから、その行の hover カードを頼む。**`row-card` と対で読む** — 詳細は `AutoActRowMenuVerbs.qml` の `menuHoverTimer`、判定は `verify/verbs/graph.rs`)
+- `menu-hover [<oid>]`(コミット行メニューを開いてから、その行の hover カードを頼む。**`row-card` と対で読む** — 詳細は `AutoActRowMenuVerbs.qml` の `menuHoverTimer`、判定は `verify/verbs/graph.rs`)
 - `menu-list behind|under|own|swap`(チップの重なり一覧と、立っているメニュー(規約 §メニュー)。**`behind` は `ref-list` と対で読む** — 詳細は `AutoActRowMenuVerbs.qml` の `menuListTimer`、判定は `verify/verbs/graph.rs`)
 - `ref-list [<行>]` / `ref-list-card [<行>]`(チップ列の展開。`-card` は行がカードも頼んだまま開いた絵で、カードが一覧に譲ることは `tst_graphhover.qml` が持つ。引数を省くと HEAD の行 — 詳細は `AutoActGraphRowVerbs.qml` の `ref-list` の枝と `coverOf`、判定は `verify/verbs/graph.rs`)
 - `graph-head-list [click]`(**`--preset deep`**。HEAD の張り付き行のチップを hover で展開した姿。`click` はカードの 1 行目を押すところまで — 詳細は `AutoActGraphRowVerbs.qml` の `headListTimer`、判定は `verify/verbs/graph.rs`)

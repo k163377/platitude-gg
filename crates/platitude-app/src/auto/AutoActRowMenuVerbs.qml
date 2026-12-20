@@ -132,8 +132,9 @@ AutoActPart {
                 } })
         }
     }
-    // The row under a standing menu, asked for its card where the row's own ask goes in (`rowHoverRequested`). Asked
-    // once the menu is up, read a beat later: a card that was going to open opens synchronously.
+    // _PGG_AUTO_ACT=menu-hover. The row under a standing menu, asked for its card where the row's own ask goes in
+    // (`rowHoverRequested`), once the menu is up. A rest being counted holds the completion (`PageSettled`'s `hover`),
+    // so `card=false` is read with no card on its way: the menu holds the ask back (`RowHoverHost.cardSeat`).
     PageStage {
         id: menuHoverTimer
         name: "menu_hover"
