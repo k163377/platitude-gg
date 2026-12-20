@@ -12,8 +12,7 @@ use super::DemoRepo;
 /// `--no-detach` on `maintenance run --auto`.
 #[test]
 fn every_git_a_build_starts_runs_its_maintenance_before_it_answers() {
-    let root = crate::verify::claim_dir(&crate::temp::root().join("pgg-demo"), "maintenance")
-        .expect("a directory of its own");
+    let root = crate::yard::Yard::new("maintenance");
     let mut repo = DemoRepo::init(&root, "repo").expect("a repository");
     repo.add_origin().expect("an origin");
     let work = repo.work.clone();
@@ -64,13 +63,11 @@ fn every_git_a_build_starts_runs_its_maintenance_before_it_answers() {
         detached.is_empty(),
         "left running past its command: {detached:?}"
     );
-    std::fs::remove_dir_all(&root).expect("the directory, cleared");
 }
 
 #[test]
 fn a_commit_written_earlier_is_authored_exactly_that_long_before_it_is_committed() {
-    let root = crate::verify::claim_dir(&crate::temp::root().join("pgg-demo"), "earlier")
-        .expect("a directory of its own");
+    let root = crate::yard::Yard::new("earlier");
     let earlier = 2 * 24 * 3600;
     let mut repo = DemoRepo::init(&root, "repo").expect("a repository");
     repo.commit_written_earlier("a.txt", "x\n", "m", None, earlier)
@@ -78,7 +75,6 @@ fn a_commit_written_earlier_is_authored_exactly_that_long_before_it_is_committed
     let stamps = repo
         .git(&["log", "-1", "--format=%at %ct"])
         .expect("the commit's stamps");
-    std::fs::remove_dir_all(&root).expect("the directory, cleared");
     let [authored, committed] = [0, 1].map(|at| {
         stamps
             .split(' ')

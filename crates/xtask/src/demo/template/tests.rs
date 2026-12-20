@@ -2,9 +2,18 @@
 //! would. Every test here runs real git against a real preset: what is
 //! being checked is git's own reading of a tree that moved.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::{BUILT_BY, Entry, holds, keyed_beyond_sources, leaf, walk};
+use crate::yard::Yard;
+
+/// A run of `preset`: its root, gone when the test is, and the worktree
+/// in it.
+fn a_run(preset: &str) -> (Yard, PathBuf) {
+    let work = crate::demo::create(preset, None).expect("a run of the preset");
+    let root = Yard::over(work.parent().expect("a run's root"));
+    (root, work)
+}
 
 /// git's answer in `dir`; a test that cannot ask has failed.
 fn git(dir: &Path, arguments: &[&str]) -> String {
@@ -42,8 +51,8 @@ fn naming(dir: &Path, needle: &str) -> Vec<String> {
 /// unpushed, a commit past the last push.
 #[test]
 fn two_runs_of_a_preset_are_the_same_repository() {
-    let first = crate::demo::create("tags", None).expect("a run of the preset");
-    let second = crate::demo::create("tags", None).expect("a second run of it");
+    let (_one, first) = a_run("tags");
+    let (_other, second) = a_run("tags");
 
     for question in [
         &["log", "--format=%H %s", "--all"][..],
@@ -63,7 +72,7 @@ fn two_runs_of_a_preset_are_the_same_repository() {
 /// repository every later run is copied from.
 #[test]
 fn a_copy_pushes_to_its_own_origin() {
-    let work = crate::demo::create("tags", None).expect("a run of the preset");
+    let (_root, work) = a_run("tags");
     let url = git(&work, &["remote", "get-url", "origin"]);
     assert!(
         url.contains(&run_leaf(&work)),
@@ -81,7 +90,8 @@ fn a_copy_pushes_to_its_own_origin() {
 /// base) pushes to the copy's own origin, as a template's copy does.
 #[test]
 fn a_root_copied_beside_itself_pushes_to_its_own_origin() {
-    let dir = crate::demo::claim_root("copy-root").expect("a directory of this test's");
+    let dir =
+        Yard::over(&crate::demo::claim_root("copy-root").expect("a directory of this test's"));
     let base = dir.join("built-in-place");
     crate::demo::create("tags", Some(base.clone())).expect("the preset, built in place");
     let copy = dir.join("copied-beside");
@@ -106,8 +116,7 @@ fn a_root_copied_beside_itself_pushes_to_its_own_origin() {
 /// would have git answering about the template.
 #[test]
 fn a_copy_of_linked_worktrees_stands_on_its_own_paths() {
-    let work = crate::demo::create("worktrees", None).expect("a run of the preset");
-    let root = work.parent().expect("a run root");
+    let (root, work) = a_run("worktrees");
     let mine = run_leaf(&work);
     let template = leaf("worktrees", "repo");
 
@@ -118,7 +127,7 @@ fn a_copy_of_linked_worktrees_stands_on_its_own_paths() {
         "a worktree still stands in the template: {list}"
     );
 
-    let stragglers = naming(root, &template);
+    let stragglers = naming(&root, &template);
     assert!(
         stragglers.is_empty(),
         "these still name the template: {stragglers:?}"
@@ -139,11 +148,10 @@ fn only_gits_own_files_name_the_directory_they_were_built_in() {
         "stashes",
         "shallow",
     ] {
-        let work = crate::demo::create(preset, None).expect("a run of the preset");
-        let root = work.parent().expect("a run root");
-        for path in naming(root, &run_leaf(&work)) {
+        let (root, work) = a_run(preset);
+        for path in naming(&root, &run_leaf(&work)) {
             assert!(
-                super::under_git_metadata(root, Path::new(&path)),
+                super::under_git_metadata(&root, Path::new(&path)),
                 "{preset}: {path} names its own directory and git tracks it"
             );
         }
@@ -154,8 +162,8 @@ fn only_gits_own_files_name_the_directory_they_were_built_in() {
 /// that itself and still answer the same `status`.
 #[test]
 fn a_copy_of_an_unclean_tree_is_unclean_in_the_same_way() {
-    let first = crate::demo::create("dirty", None).expect("a run of the preset");
-    let second = crate::demo::create("dirty", None).expect("a second run of it");
+    let (_one, first) = a_run("dirty");
+    let (_other, second) = a_run("dirty");
     let status = git(&first, &["status", "--porcelain=v2"]);
     assert!(!status.is_empty(), "the preset is meant to be dirty");
     assert_eq!(status, git(&second, &["status", "--porcelain=v2"]));
@@ -176,7 +184,7 @@ fn runs_started_together_are_handed_one_template() {
             let start = start.clone();
             std::thread::spawn(move || {
                 start.wait();
-                crate::demo::create("one-commit", None).expect("a run of the preset")
+                a_run("one-commit")
             })
         })
         .collect();
@@ -185,11 +193,12 @@ fn runs_started_together_are_handed_one_template() {
         .map(|thread| thread.join().expect("a building thread"))
         .collect();
 
-    let roots: std::collections::BTreeSet<_> = runs.iter().map(|work| run_leaf(work)).collect();
+    let roots: std::collections::BTreeSet<_> =
+        runs.iter().map(|(_, work)| run_leaf(work)).collect();
     assert_eq!(roots.len(), runs.len(), "two runs shared a root");
     let commits: std::collections::BTreeSet<_> = runs
         .iter()
-        .map(|work| git(work, &["log", "--format=%H", "--all"]))
+        .map(|(_, work)| git(work, &["log", "--format=%H", "--all"]))
         .collect();
     assert_eq!(commits.len(), 1, "each run built its own repository");
 }
@@ -200,7 +209,7 @@ fn runs_started_together_are_handed_one_template() {
 /// as the template can be.
 #[test]
 fn the_third_newest_discard_is_under_a_day_old_however_old_its_template() {
-    let work = crate::demo::create("discards", None).expect("a run of the preset");
+    let (_root, work) = a_run("discards");
     let taken: Vec<u64> = git(
         &work,
         &["log", "--walk-reflogs", "--format=%ct", "refs/pgg/discards"],
@@ -222,17 +231,16 @@ fn the_third_newest_discard_is_under_a_day_old_however_old_its_template() {
 /// named root is built in place.
 #[test]
 fn a_named_root_is_built_where_it_was_named() {
-    let root = crate::verify::claim_dir(&crate::temp::root().join("pgg-demo"), "named-root")
-        .expect("a root of this test's own");
-    let work = crate::demo::create("one-commit", Some(root.clone())).expect("a run at the root");
+    let root = Yard::new("named-root");
+    let work =
+        crate::demo::create("one-commit", Some(root.to_path_buf())).expect("a run at the root");
     assert_eq!(work, root.join("repo"));
     assert!(git(&work, &["log", "--format=%H"]).len() >= 40);
 }
 
 #[test]
 fn a_bare_repository_is_gits_own_and_a_name_ending_in_git_is_not() {
-    let root = crate::verify::claim_dir(&crate::temp::root().join("pgg-demo"), "metadata")
-        .expect("a root of this test's own");
+    let root = Yard::new("metadata");
     let bare = root.join("origin.git");
     std::fs::create_dir_all(bare.join("objects")).expect("a bare repository's objects");
     std::fs::write(bare.join("HEAD"), "ref: refs/heads/main\n").expect("its HEAD");
@@ -251,7 +259,6 @@ fn a_bare_repository_is_gits_own_and_a_name_ending_in_git_is_not() {
         &root,
         &root.join("repo/src/app.txt")
     ));
-    std::fs::remove_dir_all(&root).expect("the root this test made");
 }
 
 #[test]

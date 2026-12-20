@@ -63,13 +63,12 @@ fn read(path: &Path) -> String {
 /// over).
 fn replayed(preset: &str, guard: &str) -> (std::process::Output, String, String) {
     let work = crate::demo::create(preset, None).expect("a run of the preset");
+    let _root = crate::yard::Yard::over(work.parent().expect("a run's root"));
     let log = work.with_file_name("post-commit.log");
     record_steps(&work, guard, &log);
     let out = rebase_onto_base(&work);
     let at = read(&work.join(".git").join("rebase-merge").join("msgnum"));
     let steps = read(&log);
-    let root = work.parent().expect("a run's root");
-    std::fs::remove_dir_all(root).expect("the run's root, cleared");
     (out, steps, at)
 }
 

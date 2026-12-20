@@ -1,5 +1,5 @@
 //! The tree a test stands its files in, and the one place every one of
-//! them stands.
+//! them stands, a preset's copies aside (`Yard::over`).
 //!
 //! One entry under the throwaway folder (`crate::temp::root`) for the
 //! whole suite: a pid-named entry flat in it is a name no later run
@@ -31,6 +31,14 @@ impl Yard {
     pub(crate) fn new(what: &str) -> Self {
         let base = crate::temp::root().join(BASE);
         Self(crate::verify::claim_dir(&base, what).expect("a tree of this test's own"))
+    }
+
+    /// `tree`, made for this test by something that puts its trees where
+    /// they have to stand (a preset's copy beside its template,
+    /// `demo::template`), taken away as [`Self::new`]'s is.
+    #[must_use]
+    pub(crate) fn over(tree: &std::path::Path) -> Self {
+        Self(tree.to_path_buf())
     }
 }
 
