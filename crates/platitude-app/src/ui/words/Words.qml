@@ -855,8 +855,9 @@ QtObject {
         }
     }
     /// The heading of the notice a failed read gives (`RepoPage.tellReadFailure`), from `op`, the name core fails it
-    /// under (`SessionEvent::OpFailed`), in `writeFailed`'s form. The reads the window keeps up on its own — the status,
-    /// the refs, the listings, the graph — share one: what broke is the repository, not a thing somebody asked for.
+    /// under (`SessionEvent::OpFailed`), in `writeFailed`'s form. The reads the window keeps up on its own — the
+    /// status, the refs, the listings, the graph — share one: what broke is the repository, not a thing somebody asked
+    /// for.
     function readFailed(op) {
         switch (op) {
         case "details": return qsTr("Reading the commit failed")

@@ -1193,8 +1193,8 @@ FocusScope {
     function tellMoveOver(told) {
         const heading = name => Words.branchRanOver(name, told.count)
         page.showNotice(heading(told.local), Words.ranOverKept(told.count), "warning",
-                        Words.marksOf(heading, [[told.local, "branch", Theme.textLink]]), Words.discardsTitle, undefined,
-                        Words.discardsHref)
+                        Words.marksOf(heading, [[told.local, "branch", Theme.textLink]]),
+                        Words.discardsTitle, undefined, Words.discardsHref)
     }
 
     // A merge or a rebase of a ref's row that landed on the row's commit with the ref pointing to another commit —

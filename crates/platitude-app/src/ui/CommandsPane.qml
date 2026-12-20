@@ -13,10 +13,10 @@ import platitude.ui.pixel
 // The band opens with that very row — the same mark, step and column (`CommandsToggle`) — and the panel's own tools
 // follow: the count, `Background reads`, `Clear`, the closing mark. No failure is worded here (user decision — ask
 // before changing): the notice says what failed (`RepoPage.tellFailure`), the failed row says it in git's words. The
-// count keeps the sections'
-// `spaceXs`: set further off, it reads as another kind of thing than `BRANCHES (2)` (user decision — ask before
-// changing). Nothing of the left menu's width stands at the panel's left: once the band lines up with that row, a
-// `railWidth` stub is an empty column with nothing left to line up with (user decision — ask before changing).
+// count keeps the sections' `spaceXs`: set further off, it reads as another kind of thing than `BRANCHES (2)` (user
+// decision — ask before changing). Nothing of the left menu's width stands at the panel's left: once the band lines up
+// with that row, a `railWidth` stub is an empty column with nothing left to line up with (user decision — ask before
+// changing).
 //
 // Copying is a drag and Ctrl+C, nothing else — the gestures of a terminal (user decision — ask before changing; the
 // hand is `CommandsTextSelect`, what is copied `models/commands/selection.rs`).
@@ -225,9 +225,9 @@ Rectangle {
             property bool follow: true
             onMovementEnded: list.follow = list.atYEnd
             onCountChanged: if (list.follow) list.positionViewAtEnd()
-            /// git's words came in under the newest row, after the row itself: they are what a failure's notice sends the
-            /// reader here for, so the end is followed to them too — once the list has laid them out (`contentHeight`),
-            /// since a place asked for before that is the end of the rows as they were.
+            /// git's words came in under the newest row, after the row itself: they are what a failure's notice sends
+            /// the reader here for, so the end is followed to them too — once the list has laid them out
+            /// (`contentHeight`), since a place asked for before that is the end of the rows as they were.
             property bool grew: false
             onContentHeightChanged: {
                 if (!list.grew)

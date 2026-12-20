@@ -513,9 +513,10 @@ AutoActPart {
     }
     /// The run of failed fetches asked for, off the argument: `fetch-fail` fails at least one, `fetch-hover` as many
     /// as named, `fetch-resume` enough to stop the timer.
-    readonly property int fetchFailRuns: Harness.autoAct === "fetch-fail" ? Math.max(1, parseInt(Harness.autoActArg) || 1)
-                                       : Harness.autoAct === "fetch-hover" ? Math.max(0, Number(Harness.autoActArg))
-                                       : Harness.autoAct === "fetch-resume" ? 3 : 0
+    readonly property int fetchFailRuns: Harness.autoAct === "fetch-fail"
+                                         ? Math.max(1, parseInt(Harness.autoActArg) || 1)
+                                         : Harness.autoAct === "fetch-hover" ? Math.max(0, Number(Harness.autoActArg))
+                                         : Harness.autoAct === "fetch-resume" ? 3 : 0
     /// What every beat of the run waits on: git not out and no fetch still to be read back, so the button's ring is
     /// down (the opening's fetch shows in `fetching` alone, a pressed one in `busyCount` too), and, where the run
     /// `asked` a fetch, that fetch through its boundaries — by the id its watch holds (`wroteAndSettled`): a fetch is

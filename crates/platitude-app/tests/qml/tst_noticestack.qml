@@ -2,8 +2,8 @@ import QtQuick
 import QtTest
 import platitude.ui
 
-// The notices nobody has read, walked through the orders they arrive, are read and are over in (`NoticeStack`): order is
-// the whole rule, and a picture holds the front one alone. That the page dresses the bar off them is the verbs'
+// The notices nobody has read, walked through the orders they arrive, are read and are over in (`NoticeStack`): order
+// is the whole rule, and a picture holds the front one alone. That the page dresses the bar off them is the verbs'
 // (`notice-stack`, `fetch-recover`).
 Item {
     id: root
