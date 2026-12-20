@@ -49,8 +49,16 @@ pub(super) const TABLE: &[Verb] = &[
                 Arg::Has("menu:tip"),
                 "named=true menu=true rows=4 offered=Create branch here|cherry-pick|WORKTREE|TAG",
             ),
-            // Its double-click asks for a new branch there, in the bar over the
-            // graph (`CommitBranchFlow`); it moves to none.
+            // The question a double-click raises in the bar over the graph
+            // taking the band's place, and the band the question's once it is
+            // walked away from; then a report and the band the same.
+            (
+                Arg::Has("away"),
+                "named=true dbl=true box=false ask=false swapped=true,true,true,true",
+            ),
+            // A double-click on the named row `menu:tip` stands on asks for a
+            // new branch there, in that bar (`CommitBranchFlow`); it moves to
+            // none.
             (
                 Arg::Has("dbl:tip"),
                 "named=true dbl=true box=false ask=true",

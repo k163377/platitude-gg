@@ -71,9 +71,15 @@ pub(super) const TABLE: &[Verb] = &[
     // shortcut's bar still goes up — it says one press moves one bar.
     // `waiting=question` is the fixture half: a question never raised
     // would make the rest of the line true and mean nothing.
+    // `:answered`: the report raised while the question's pill is pressed
+    // through waits for the presses and for the full fill's floor, then
+    // stands where the question stood.
     Verb {
         name: "ask-over-notice",
-        when: &[],
+        when: &[(
+            Arg::Ends(":answered"),
+            "ask_over_notice waits=true,true in_place=true then=notice",
+        )],
         plain: "ask_over_notice shown=notice waiting=question holds=notice went=notice then=question in_place=true",
     },
     // The move's question coming back while a name box or another

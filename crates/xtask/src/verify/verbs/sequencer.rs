@@ -24,7 +24,6 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "tip_landed follows=true onscreen=true op=cherry-pick",
     },
-    //
     // A row pressed as drawn on a commit its ref has left: the run waits out
     // the same landing, and what it says is the bar that tells of it. The
     // commit the row showed, which the rest of the line names, is the

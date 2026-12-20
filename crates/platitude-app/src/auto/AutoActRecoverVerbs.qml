@@ -45,6 +45,11 @@ Item {
     /// nothing, double-clicks it and puts the same two in from its chip's list; `dbl` double-clicks it; `again` clicks
     /// it twice, spaced as a rename's two clicks are, then a dim named row at once. `tip` is the entry's tip, `list` the
     /// same row from its chip's list (`dbl` only), `passed` the first row built that it leaves dim with a name on it.
+    /// `away`, with `dbl`, then walks away from the question the double-click raised over the band, and raises a report
+    /// over the band and reads it: `swapped=` is each of the four — the question, the band back, the report, the band
+    /// back — taking the place of the bar before it, at its height in the press's own frame (`RepoPage.startRowAsk`,
+    /// `askHandsOver`, `raiseNotice`, `hideNotice`), the graph's place kept where the question is one of the two: it
+    /// reaches the list in another pass than the page's bars (`PlaceKeep`).
     /// `floor` stands the window on its floor, both ways, with the log up once the entry is on the graph: the shortest
     /// column there is, and the graph at its narrowest. `notice` or `askform` raises there what comes over the band,
     /// the push refused or the first push's question, about a 49-character name with `long`: one bar stands at a time,
@@ -101,6 +106,9 @@ Item {
                    + " quick=" + recoverTimer.witnessed("quick") + box
         if (acts.gesture === "dbl")
             return named + " dbl=" + recoverTimer.witnessed("dbl") + box
+                   + (acts.awayWanted
+                      ? " swapped=" + ["asked", "askLeft", "told", "toldLeft"]
+                                      .map(swap => recoverTimer.witnessed(swap)).join(",") : "")
         const held = driver.commitRowMenu
         const standing = held !== null && held.showing
         const words = []
@@ -115,6 +123,16 @@ Item {
                + " dbl=" + recoverTimer.witnessed("dbl") + box
                + " stayed=" + (view.currentIndex === recoverTimer.witnessed("rowBefore"))
                + " moved=" + (recoverTimer.kept("moved") ? recoverTimer.witnessed("moved") : "-")
+    }
+    /// Whether this run walks away from the question its double-click raised.
+    readonly property bool awayWanted: acts.gesture === "dbl" && acts.looks.indexOf("away") >= 0
+    /// Whether `bar` stands at `height` with the one before it `gone`.
+    function swapped(bar, height, gone) {
+        return bar.visible && bar.implicitHeight === height && gone
+    }
+    /// Whether the graph's place is kept through the frame being drawn.
+    function graphKept() {
+        return acts.driver.graphPane.view.placeKeep.keeping
     }
     /// Whether this run frames the first answer, the whole read held — and whether it then lets the whole land.
     readonly property bool firstWanted: acts.opens && acts.looks.indexOf("first") >= 0
@@ -209,6 +227,7 @@ Item {
                     : acts.floorWanted ? ["floored"] : acts.scrollRows >= 0 ? ["scrolled"] : [])
             .concat(acts.gesture === "again" ? ["first_click", "second_click"]
                     : acts.gesture !== "" ? [acts.gesture] : [])
+            .concat(acts.awayWanted ? ["walked", "reported", "read"] : [])
         recoverTimer.start()
         return true
     }
@@ -318,11 +337,13 @@ Item {
             return acts.firstWanted && !acts.wholeWanted ? { "first": page.recoverRestUnread }
                                                          : { "answered": !(page.recoverOpen && !page.recoverAnswered) }
         }
-        /// A question a gesture raised has come all the way down (`AskBar.settled`); nothing to wait for where none
-        /// stands.
+        /// A question a gesture raised has come all the way down (`AskBar.settled`), and the band it gave the middle
+        /// back to is at its own height again; nothing to wait for where neither stands.
         function askStood() {
             const pane = acts.driver.graphPane
-            return { "asked": !pane.asking || pane.askCard.settled }
+            const band = page.pageLayout.recoverBand
+            return { "asked": !pane.asking || pane.askCard.settled,
+                     "band": !page.recoverBandStands || band.implicitHeight === band.ownHeight }
         }
         onTriggered: {
             const op = recoverTimer
@@ -457,7 +478,10 @@ Item {
                         const fromList = acts.hand[1] === "list"
                         if (fromList)
                             driver.refList.picked(item.nameChip, item.oid_hex)
+                        const height = page.pageLayout.recoverBand.height
                         op.witness("dbl", fromList ? "-" : item.doubleClick())
+                        op.witness("asked", acts.swapped(acts.driver.graphPane.askCard, height,
+                                                         !page.recoverBandStands) && acts.graphKept())
                         return
                     }
                     // Where the keyboard stands, as a right-click finds it: the press may leave it, or not.
@@ -479,6 +503,37 @@ Item {
                 })
                 if (!went)
                     return
+            }
+            // Each bar is left once it has come to its own height; a dismissal is what Escape runs on the bar holding
+            // it (`AskBar.escapes` / `NoticeBar.escapes`).
+            if (acts.awayWanted && !op.at("read")) {
+                const ask = acts.driver.graphPane.askCard
+                const notice = page.noticeCard
+                const band = page.pageLayout.recoverBand
+                if (!Awaited.all("recover_swaps", Object.assign(op.askStood(), {
+                        "notice": !notice.open || notice.settled,
+                        "drawn": !acts.graphKept() })))
+                    return
+                if (op.at("dbl")) {
+                    op.input("walked", () => {
+                        const height = ask.implicitHeight
+                        ask.dismiss()
+                        op.witness("askLeft", acts.swapped(band, height, ask.shut) && acts.graphKept())
+                    })
+                } else if (op.at("walked")) {
+                    op.input("reported", () => {
+                        const height = band.height
+                        page.showReport({ "kind": "outdated", "remote": "origin", "name": "main", "fact": "" })
+                        op.witness("told", acts.swapped(notice, height, !page.recoverBandStands))
+                    })
+                } else {
+                    op.input("read", () => {
+                        const height = notice.height
+                        notice.dismiss()
+                        op.witness("toldLeft", acts.swapped(band, height, notice.shut))
+                    })
+                }
+                return
             }
             if (acts.gesture === "again" && op.at("first_click")) {
                 const item = acts.handItem()

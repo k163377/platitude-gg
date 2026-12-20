@@ -45,6 +45,10 @@ Item {
             // `dbl-remote` completes before the bar has opened.
             page.switchToRef("remote", arg)
             moveAskTimer.start()
+        } else if (act === "ask-over-notice" && arg.endsWith(":answered")) {
+            // `<remote ref>:answered`: the other way round — the report comes while the question is being answered.
+            page.switchToRef("remote", arg.substring(0, arg.lastIndexOf(":")))
+            askAnsweredTimer.start()
         } else if (act === "ask-over-notice") {
             // A question asked while a report stands (デザイン規約 §答えの要らない報せ): it waits its turn behind the report, which
             // keeps Escape, and takes its place once the report is gone (`AskBar.held`, `BarTravel`). The report goes
@@ -325,6 +329,60 @@ Item {
                 "name": "ask_over_notice_still",
                 "when": () => ({ "question": !op.moving(graphPane.askCard), "notice": !op.moving(page.noticeCard) }),
                 "report": () => op.line() })
+        }
+    }
+    /// `ask-over-notice <remote ref>:answered`: the question's pill pressed through as a hand presses it — counted, its
+    /// full fill standing for its floor (`HoldDriver`; a run's `completeHold` waits out none) — with a report raised
+    /// at the first press. `waits=` says it is not on screen at that press, nor on the full fill; `in_place=` that it
+    /// comes as the floor passes, in the frame the question goes, at its height and over a graph kept where it was;
+    /// and `then=` which of the two is left standing once the move has landed.
+    PageStage {
+        id: askAnsweredTimer
+        name: "ask_answered"
+        order: ["pressed"]
+        /// The report dressed and kept off screen by the answer under way.
+        function waiting() {
+            return page.noticeWaits && !page.noticeCard.open && graphPane.askCard.standing
+        }
+        onTriggered: {
+            const op = askAnsweredTimer
+            const card = graphPane.askCard
+            if (op.at("start")) {
+                if (Awaited.all("ask_answered_question", { "question": card.settled, "counted": card.holdPresses > 1,
+                                                           "live": driver.menusLive() }))
+                    op.input("pressed", () => driver.pressWrite("hold", () => {
+                        const hold = card.holdDrive
+                        const presses = card.holdPresses
+                        for (let i = 0; i < presses; i++) {
+                            hold.begin()
+                            hold.letUp()
+                            if (i === 0) {
+                                page.showReport({ "kind": "update-rule", "remote": "origin", "name": "main",
+                                                  "fact": "" })
+                                op.witness("counting", op.waiting())
+                            }
+                        }
+                        op.witness("filled", op.waiting() && card.onFloor)
+                        return true
+                    }))
+                return
+            }
+            op.complete({
+                "name": "ask_answered_landed",
+                "when": () => ({ "handed": op.kept("inPlace"), "notice": page.noticeCard.settled,
+                                 "written": driver.wroteAndSettled(), "page": PageSettled.settled(page) }),
+                "report": () => "ask_over_notice waits=" + op.witnessed("counting") + "," + op.witnessed("filled")
+                                + " in_place=" + op.witnessed("inPlace")
+                                + " then=" + askOverNoticeTimer.naming(card.shown, page.noticeCard.open) })
+        }
+    }
+    Connections {
+        target: askAnsweredTimer.running ? acts.graphPane.askCard : null
+        // After the page's own handler, which brings the report in (`RepoPage.askHandsOver`).
+        function onHandingOver(height) {
+            askAnsweredTimer.witness("inPlace", acts.page.noticeCard.open
+                                                && acts.page.noticeCard.implicitHeight === height
+                                                && acts.graphPane.view.placeKeep.keeping)
         }
     }
     /// Three beats: what stands — a name box or a question — open with a name typed in it; the move pressed and its
