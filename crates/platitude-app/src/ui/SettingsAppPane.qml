@@ -68,6 +68,8 @@ ColumnLayout {
     readonly property bool autoChooseAvatarFocused: chooseAvatar.activeFocus
     /// `visible`, not `opened`: a `FileDialog` is a platform window, not a `Popup` — and it is in neither PNG.
     readonly property bool autoAvatarPickerOpen: avatarPicker.visible
+    /// Why the last file was not taken, as the chapter says it — nothing while it says nothing.
+    readonly property string autoAvatarRefusal: avatarRefusal.visible ? avatarRefusal.text : ""
     /// Runs the row's hold to its end. False where the list has no such row yet, or its button takes no press yet,
     /// so the caller waits for it.
     function autoAvatarHoldRemove(at) {
@@ -805,6 +807,7 @@ ColumnLayout {
             }
         }
         CardText {
+            id: avatarRefusal
             Layout.fillWidth: true
             visible: AppBackend.avatarErrorKind !== ""
             color: Theme.danger

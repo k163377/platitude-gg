@@ -402,16 +402,21 @@ pub(super) fn folder_for(
         // a URL spells differently from a path — a space, a non-ASCII
         // letter, `#`, a `%` before hex digits and, where a name may hold
         // one, a backslash — and the card's verbs wait on the picture
-        // loading; `avatar-assign` says whether it was filed.
+        // loading; `avatar-assign` says whether it was filed. The file
+        // `avatar-refused` hands over carries a picture's name and is none.
         "avatar-assign" | "avatar-settings" | "avatar-combo" | "avatar-row-lit"
-        | "avatar-remove" => {
+        | "avatar-remove" | "avatar-refused" => {
             std::fs::create_dir_all(&made).map_err(|e| e.to_string())?;
             let name = match cfg!(windows) {
                 true => "face 顔 #1 %41.png",
                 false => "face 顔 #1 %41\\x.png",
             };
             let picture = made.join(name);
-            std::fs::write(&picture, tiny_png()).map_err(|e| e.to_string())?;
+            let holds = match verb {
+                "avatar-refused" => b"no picture\n".to_vec(),
+                _ => tiny_png(),
+            };
+            std::fs::write(&picture, holds).map_err(|e| e.to_string())?;
             Ok(picture.display().to_string())
         }
         _ => Ok(String::new()),

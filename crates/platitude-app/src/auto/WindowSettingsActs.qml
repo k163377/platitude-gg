@@ -951,6 +951,34 @@ Item {
         }
     }
 
+    // _PGG_AUTO_ACT=avatar-refused: a file that is no picture, filed as the picker's answer is (`AutoActFindVerbs`): the
+    // sentence under the candidate box, the chapter's last line (`said=`, read while it shows), and no row in the list.
+    WindowStage {
+        id: avatarRefusedTimer
+        name: "avatar_refused"
+        order: ["foot"]
+        after: ["page/act/dispatched"]
+        running: Harness.autoAct === "avatar-refused"
+        onTriggered: {
+            const op = avatarRefusedTimer
+            if (op.at("start")) {
+                if (!Awaited.all("avatar_refused_ready", { "joined": op.joined(), "opened": settingsDialog.opened,
+                                                           "said": acts.appPane.autoAvatarRefusal !== "" }))
+                    return
+                if (!acts.chaptersStill(op) || !op.input("foot", () => acts.sendChaptersToFoot()))
+                    return
+            }
+            op.complete({
+                "name": "avatar_refused_shown",
+                "when": () => ({ "said": acts.appPane.autoAvatarRefusal !== "",
+                                 "foot": settingsDialog.autoAtChapterFoot(),
+                                 "page": PageSettled.windowSettled(window) }),
+                "report": () => "avatar_refused kind=" + AppBackend.avatarErrorKind
+                                + " rows=" + acts.appPane.autoAvatarRows
+                                + " said=" + acts.appPane.autoAvatarRefusal })
+        }
+    }
+
     // _PGG_AUTO_ACT=settings-hand <chapters|tools>: the middle button's hand on the chapters or the merge editor's
     // card, pressed and left drifting for the shot (the page's `middle-hand` on this screen); waited for is the surface
     // having gone. `tools` wants `--preset mergetools`: most machines name fewer editors than the card's eight rows,

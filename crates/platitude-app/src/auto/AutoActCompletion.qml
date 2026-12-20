@@ -392,6 +392,6 @@ QtObject {
                 "settings-git-leave", "settings-processes", "settings-refresh", "settings-refresh-leave",
                 "settings-narrow",
                 "avatar-settings", "avatar-combo", "avatar-row-lit", "avatar-remove",
-                "avatar-enter"].indexOf(act) >= 0
+                "avatar-refused", "avatar-enter"].indexOf(act) >= 0
     }
 }

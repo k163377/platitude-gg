@@ -393,6 +393,14 @@ pub(super) const TABLE: &[Verb] = &[
         when: &[],
         plain: "details=true",
     },
+    // A file that is no picture, handed over as the picker's answer: the
+    // chapter says why under the box, and files nothing.
+    Verb {
+        name: "avatar-refused",
+        when: &[],
+        plain: "avatar_refused kind=unreadable rows=0 \
+                said=This file is not a PNG or a JPEG that can be read.",
+    },
     // Enter in that box opens the file picker (the app's `SettingsAppPane`),
     // the platform's own window and in neither PNG (as `open-picker`).
     // `who=` is the guard the button beside the box wears: a picker opened

@@ -56,7 +56,7 @@ Item {
             }
         } else if (act === "avatar-settings" || act === "avatar-combo"
                    || act === "avatar-row-lit" || act === "avatar-remove"
-                   || act === "avatar-enter") {
+                   || act === "avatar-refused" || act === "avatar-enter") {
             // The store starts empty each run, so the argument is filed first. The card and its completion are the
             // window's (`WindowAutoActDriver`).
             //
