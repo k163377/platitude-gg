@@ -9,7 +9,7 @@ use super::super::ops_tree::moved_by;
 use super::super::page_reads::PageRead;
 use super::*;
 use crate::discards;
-use crate::report::ReportKind;
+use crate::report::{ReportKind, StopPress};
 use crate::worktrees::WorktreeOn;
 
 /// A write to the index, the files, HEAD, or the worktrees.
@@ -82,10 +82,15 @@ pub enum TreeWrite {
     /// lands on whatever HEAD is on. An amend holds to the commit on a
     /// branch too — it replaces whichever commit HEAD is on, and the box
     /// showed that one's message.
+    ///
+    /// Where `stop` saw an operation standing, under that one or not at all
+    /// ([`integrate::StopSeen`]): git finishes whichever merge stands, and
+    /// the message was typed for the one the box showed.
     Commit {
         message: String,
         options: CommitOptions,
         head: HeadSeen,
+        stop: integrate::StopSeen,
     },
     /// Moves HEAD, taking uncommitted work along (デザイン規約
     /// §未コミット変更がある状態での移動).
@@ -368,7 +373,8 @@ impl TreeWrite {
                 message,
                 options,
                 head,
-            } => commit(s, message, options, head),
+                stop,
+            } => commit(s, message, options, head, stop),
             Self::Checkout { target } => checkout(s, target, None),
             Self::CheckoutLeavingOperation { target, stop } => checkout(s, target, Some(stop)),
             Self::CheckoutMovingBranch {
@@ -422,17 +428,23 @@ fn discard_part(
     )
 }
 
-fn commit(s: Arc<RepoSession>, message: String, options: CommitOptions, seen: HeadSeen) -> Planned {
+fn commit(
+    s: Arc<RepoSession>,
+    message: String,
+    options: CommitOptions,
+    seen: HeadSeen,
+    stop: integrate::StopSeen,
+) -> Planned {
     use super::head::{Asked, Holds, head_stands};
     Planned::new(
         OperationKind::Commit,
         AfterWrite::Graph,
         moving_head(),
         task(move |exec, repo, cancel| async move {
-            let (holds, asked) = if options.amend {
-                (Holds::Tip, Asked::Amend)
+            let (holds, asked, press) = if options.amend {
+                (Holds::Tip, Asked::Amend, StopPress::Amend)
             } else {
-                (Holds::Branch, Asked::Commit)
+                (Holds::Branch, Asked::Commit, StopPress::Commit)
             };
             head_stands(&exec, &repo, &seen, holds, asked, &cancel).await?;
             let before = if options.amend {
@@ -440,6 +452,8 @@ fn commit(s: Arc<RepoSession>, message: String, options: CommitOptions, seen: He
             } else {
                 Vec::new()
             };
+            let standing = opstate::detect_at(&repo.git_dir);
+            stop.holds(press, "", &standing, &repo.git_dir)?;
             commit::commit(&exec, &repo, &message, options, &cancel).await?;
             s.note_index_committed();
             s.owe_page(PageRead::LeftBehind(before));

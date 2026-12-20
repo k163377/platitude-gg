@@ -424,6 +424,7 @@ async fn commit_held(
     let id = session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(session),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "held".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })

@@ -295,6 +295,7 @@ async fn the_quit_gate_lets_a_write_go_at_its_answer() {
     session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&session),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "answered".into(),
             options: CommitOptions::default(),
         })
@@ -328,6 +329,7 @@ async fn a_close_lets_an_asked_push_run_out() {
     session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&session),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "held in its hook".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -404,6 +406,7 @@ async fn a_close_waits_out_the_running_write_and_the_queue() {
     session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&session),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "survives the close".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -497,6 +500,7 @@ async fn each_ask_is_answered_under_the_id_it_was_given() {
     let held = session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&session),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "held by the hook".into(),
             options: CommitOptions::default(),
         })
@@ -544,6 +548,7 @@ async fn a_waiting_unasked_fetch_yields_to_an_asked_write_behind_it() {
     let held = session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&session),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "held by the hook".into(),
             options: CommitOptions::default(),
         })
@@ -723,6 +728,7 @@ async fn a_reset_queued_behind_a_commit_is_refused_and_a_merge_is_not() {
     let commit = session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&session),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "two".into(),
             options: CommitOptions::default(),
         })
@@ -820,6 +826,7 @@ mod periodic {
         session
             .submit(TreeWrite::Commit {
                 head: crate::support::seen::head(&session),
+                stop: platitude_core::integrate::StopSeen::default(),
                 message: "add new file".into(),
                 options: CommitOptions::default(),
             })

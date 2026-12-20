@@ -829,6 +829,8 @@ fn stop_press_word(press: StopPress) -> &'static str {
     match press {
         StopPress::WayOut => "",
         StopPress::Leave => "move-",
+        StopPress::Commit => "commit-",
+        StopPress::Amend => "amend-",
     }
 }
 

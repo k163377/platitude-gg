@@ -50,6 +50,7 @@ fn held(session: &Arc<RepoSession>) -> OperationId {
     session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(session),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "held by the hook".into(),
             options: CommitOptions::default(),
         })

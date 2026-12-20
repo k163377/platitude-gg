@@ -29,6 +29,7 @@ async fn a_write_rebuilds_the_graph_once() {
     let commit = session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&session),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "add new file".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })

@@ -179,6 +179,7 @@ fn commit(session: &Arc<RepoSession>, message: &str, options: CommitOptions) -> 
     session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(session),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: message.into(),
             options,
         })

@@ -673,6 +673,7 @@ impl RepoTab {
                 message,
                 options,
                 head,
+                stop: self.stop_seen(),
             },
         );
         self.answers.asked(asked, press);

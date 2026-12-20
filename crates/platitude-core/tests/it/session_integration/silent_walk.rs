@@ -36,6 +36,7 @@ async fn a_silent_walk_lets_the_write_settle_and_lands_after() {
     session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&session),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "after a silent walk".into(),
             options: CommitOptions::default(),
         })

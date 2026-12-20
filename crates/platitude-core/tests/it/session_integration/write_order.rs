@@ -49,6 +49,7 @@ async fn a_reopened_tab_writes_behind_the_close_it_found_running() {
     let commit = closing
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&closing),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "held by the hook".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -196,6 +197,7 @@ async fn a_reopened_tab_keeps_out_of_the_tree_and_is_told_when_it_is_free() {
     let commit = closing
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&closing),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "held by the hook".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -284,6 +286,7 @@ async fn a_close_lets_go_of_the_screens_copy_while_its_write_runs() {
     let commit = session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&session),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "held by the hook".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -600,6 +603,7 @@ async fn a_read_in_flight_at_the_close_does_not_refill_what_it_gave_back() {
     let commit = session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&session),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "held by the hook".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -700,6 +704,7 @@ async fn a_worktree_being_removed_is_out_of_a_reopened_tab_s_listing_until_git_a
     let commit = closing
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&closing),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "held by the hook".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -778,6 +783,7 @@ async fn a_rename_a_closed_tab_let_run_on_takes_its_rule_along() {
     let commit = closing
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&closing),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "held by the hook".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -914,6 +920,7 @@ async fn a_tab_in_another_worktree_lists_a_refused_removal_again() {
     let commit = writer
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&writer),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "held by the hook".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })
@@ -991,6 +998,7 @@ async fn a_composite_delete_takes_its_turn_for_the_half_that_is_here() {
     let commit = closing
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&closing),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "held by the hook".into(),
             options: platitude_core::commit::CommitOptions::default(),
         })

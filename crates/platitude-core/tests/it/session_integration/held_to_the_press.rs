@@ -289,6 +289,16 @@ async fn a_tag_the_remote_holds_elsewhere_is_deleted_by_each_sides_own_commit() 
 }
 
 fn commit_of(message: &str, amend: bool, head: platitude_core::session::HeadSeen) -> TreeWrite {
+    commit_under(&StopSeen::default(), message, amend, head)
+}
+
+/// [`commit_of`], pressed on a box that showed `stop` standing.
+fn commit_under(
+    stop: &StopSeen,
+    message: &str,
+    amend: bool,
+    head: platitude_core::session::HeadSeen,
+) -> TreeWrite {
     TreeWrite::Commit {
         message: message.into(),
         options: CommitOptions {
@@ -296,6 +306,7 @@ fn commit_of(message: &str, amend: bool, head: platitude_core::session::HeadSeen
             ..CommitOptions::default()
         },
         head,
+        stop: stop.clone(),
     }
 }
 
@@ -977,4 +988,100 @@ async fn a_move_asked_over_conflicts_alone_puts_no_operation_down() {
         said(ReportKind::MoveWhileStanding, "other", "rebase"),
     )
     .await;
+}
+
+/// `f.txt`, left unmerged by the stop, settled and staged.
+fn settle_the_conflict(repo: &mut TestRepo) {
+    repo.write_file("f.txt", "settled\n");
+    repo.git(&["add", "f.txt"]);
+}
+
+/// git finishes whichever merge stands with whatever message it is handed. A
+/// commit pressed on one, with another merge — settled and staged — standing
+/// by its turn, is refused and leaves that one to be finished; so is one
+/// whose merge is gone with none in its place. Pressed on the merge that
+/// stands, it finishes it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_commit_finishes_only_the_merge_its_box_showed() {
+    let mut repo = four_branches_over_one_line();
+    let tip = repo.git(&["rev-parse", "HEAD"]);
+    repo.git_expect_failure(&["merge", "side"]);
+    let (sink, session) = opened(&repo).await;
+    let side = stop_shown(&sink, &session).await;
+    let ended = said(ReportKind::StopEnded(StopPress::Commit), "", "merge");
+
+    repo.git(&["merge", "--abort"]);
+    repo.git_expect_failure(&["merge", "other"]);
+    settle_the_conflict(&mut repo);
+    let head = repo.head_seen();
+    let id = session
+        .submit(commit_under(&side, "take side in", false, head.clone()))
+        .expect("accepted")
+        .id;
+    assert_eq!(refused_as(&sink, id).await, ended, "another merge stands");
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), tip);
+    let other = repo.git(&["rev-parse", "other"]);
+    assert_eq!(repo.git(&["rev-parse", "MERGE_HEAD"]), other);
+
+    let shown = stop_shown(&sink, &session).await;
+    let id = session
+        .submit(commit_under(&shown, "take other in", false, head.clone()))
+        .expect("accepted")
+        .id;
+    assert_eq!(write_answer(&sink, id).await, None);
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%s %P"]),
+        format!("take other in {tip} {other}")
+    );
+
+    repo.write_file("c.txt", "c\n");
+    repo.git(&["add", "c.txt"]);
+    let finished = repo.git(&["rev-parse", "HEAD"]);
+    let id = session
+        .submit(commit_under(&shown, "take other in", false, head))
+        .expect("accepted")
+        .id;
+    assert_eq!(refused_as(&sink, id).await, ended, "none stands");
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), finished);
+    session.close_and_wait().await;
+}
+
+/// A rebase carried on from where it stopped to the next conflict leaves HEAD
+/// on the commit it stood on, so HEAD tells the two stops apart by nothing: a
+/// commit or an amend pressed on the first is refused, not given the next
+/// commit's changes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_commit_pressed_on_a_step_the_rebase_has_left_takes_no_other_steps_changes() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("f.txt", "base\n", "root");
+    repo.git(&["switch", "-q", "-c", "side"]);
+    repo.commit_file("a.txt", "a\n", "side a");
+    repo.commit_file("f.txt", "side\n", "side f");
+    repo.git(&["switch", "-q", "main"]);
+    repo.commit_file("f.txt", "main\n", "main f");
+    repo.git(&["switch", "-q", "side"]);
+    // Stops behind the first commit, on the command that fails there.
+    repo.git_expect_failure(&["rebase", "--exec", "false", "main"]);
+    let (sink, session) = opened(&repo).await;
+    let shown = stop_shown(&sink, &session).await;
+    let head = repo.head_seen();
+
+    repo.git_expect_failure(&["rebase", "--continue"]);
+    settle_the_conflict(&mut repo);
+    assert_eq!(repo.head_seen(), head, "HEAD stayed");
+    let step = rebase_step(&repo);
+    for (amend, press) in [(false, StopPress::Commit), (true, StopPress::Amend)] {
+        let id = session
+            .submit(commit_under(&shown, "side a", amend, head.clone()))
+            .expect("accepted")
+            .id;
+        assert_eq!(
+            refused_as(&sink, id).await,
+            said(ReportKind::StopMoved(press), "", "rebase")
+        );
+        assert_eq!(repo.head_seen(), head);
+        assert_eq!(repo.git(&["diff", "--cached", "--name-only"]), "f.txt");
+        assert_eq!(rebase_step(&repo), step);
+    }
+    session.close_and_wait().await;
 }

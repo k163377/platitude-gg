@@ -318,6 +318,7 @@ async fn work_brought_back_into_another_worktree_waits_for_its_commit() {
     let commit = side
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&side),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "g alone".into(),
             options: CommitOptions::default(),
         })
@@ -574,6 +575,7 @@ async fn writes_that_leave_commits_behind_tell_the_log() {
     let id = session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&session),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "held".to_string(),
             options: amend(),
         })
@@ -584,6 +586,7 @@ async fn writes_that_leave_commits_behind_tell_the_log() {
     let id = session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&session),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "left".to_string(),
             options: amend(),
         })

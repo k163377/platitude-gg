@@ -105,13 +105,20 @@ fn a_press_on_a_stop_is_named_by_what_it_was_and_what_became_of_the_stop() {
     let asked = |press: StopPress| match press {
         StopPress::WayOut => ("", ""),
         StopPress::Leave => ("move-", "topic"),
+        StopPress::Commit => ("commit-", ""),
+        StopPress::Amend => ("amend-", ""),
     };
     let mut cases = vec![(
         report::move_while_standing("topic", "rebase"),
         "move-standing".to_string(),
         "topic",
     )];
-    for press in [StopPress::WayOut, StopPress::Leave] {
+    for press in [
+        StopPress::WayOut,
+        StopPress::Leave,
+        StopPress::Commit,
+        StopPress::Amend,
+    ] {
         let (asked, landing) = asked(press);
         cases.push((
             report::stop_moved(press, landing, "rebase"),

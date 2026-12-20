@@ -224,7 +224,8 @@ Item {
                                 "rewrite-unsigned", "rewrite-commit-hook", "rewrite-locked", "rewrite-untracked",
                                 "head-left", "head-moved", "branch-moved", "branch-gone", "tag-moved",
                                 "tag-gone", "stop-moved", "stop-ended", "move-stop-moved", "move-stop-ended",
-                                "move-standing", "pull-untracked",
+                                "move-standing", "commit-stop-moved", "commit-stop-ended", "amend-stop-moved",
+                                "amend-stop-ended", "pull-untracked",
                                 "restore-remote-taken", "restore-worktree-gone"])
                 compare(Words.reportTone(kind), "danger", kind)
             compare(Words.reportTone(""), "danger", "a kind nobody spelled still says so in colour")
@@ -415,7 +416,7 @@ Item {
             for (const kind of ["pre-push", "update-rule", "delete-rule", "outdated", "commit-hook", "stage-locked",
                                 "rename", "stash-gone", "worktree-kept", "worktree-not-added", "carried-in-the-way",
                                 "across-merge", "head-left", "branch-moved", "stop-ended", "move-stop-ended", "move-standing",
-                                "pull-untracked",
+                                "commit-stop-ended", "pull-untracked",
                                 "restore-remote-taken"])
                 verify(Words.reportDidNothing(kind), kind)
         }
@@ -469,6 +470,22 @@ Item {
                         [[heading.indexOf("topic"), "branch"]], kind)
                 compare(Words.reportWhyMarks(kind, "", "topic", op, "branch", []), [], kind)
                 compare(Words.rewriteRefusedWhy(kind), "", kind + ": not the plan's")
+            }
+        }
+
+        /// A commit held to the stop its box showed is told as one held to HEAD is, over what became of that stop.
+        function test_a_commit_held_to_its_stop_says_it_was_not_made_and_what_became_of_the_stop() {
+            const undone = { "commit": "The commit was not made", "amend": "The commit was not amended" }
+            for (const asked in undone) {
+                const lines = { "-stop-ended": ["merge", "The merge is no longer in progress."],
+                                "-stop-moved": ["rebase", "The rebase is on another commit now."] }
+                for (const became in lines) {
+                    const [op, why] = lines[became]
+                    const kind = asked + became
+                    compare(Words.writeReported(kind, "", "", [], op), undone[asked], kind)
+                    compare(Words.writeReportedWhy(kind, "", "", op), why, kind)
+                    verify(!Words.reportNamesRef(kind), kind)
+                }
             }
         }
 

@@ -748,6 +748,11 @@ QtObject {
         case "move-stop-moved":
         case "move-stop-ended":
         case "move-standing": return Words.notSwitched(name)
+        // A commit held to the stop its box showed (`StopPress::Commit` / `Amend`), as one held to HEAD says it.
+        case "commit-stop-moved":
+        case "commit-stop-ended": return Words.heldUndone("commit")
+        case "amend-stop-moved":
+        case "amend-stop-ended": return Words.heldUndone("amend")
         // Turned down before git ran: the heading any failure of the gesture has, the line says why.
         case "pull-untracked": return Words.writeFailed("pull")
         case "restore-remote-taken":
@@ -1032,11 +1037,15 @@ QtObject {
         // commit the rebase stood on, which stands on another.
         case "stop-moved":
         case "move-stop-moved":
+        case "commit-stop-moved":
+        case "amend-stop-moved":
             return qsTr("The rebase is on another commit now.")
         // The operation the press was made on is over (`ReportKind::StopEnded`), in git's own word for one standing
         // (`no cherry-pick or revert in progress`). `fact` is that operation.
         case "stop-ended":
         case "move-stop-ended":
+        case "commit-stop-ended":
+        case "amend-stop-ended":
             switch (fact) {
             case "merge": return qsTr("The merge is no longer in progress.")
             case "cherry-pick": return qsTr("The cherry-pick is no longer in progress.")

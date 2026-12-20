@@ -616,6 +616,7 @@ witnessed! {
         };
         commit: Write::Tree(TreeWrite::Commit { .. }) => staged, |scene| TreeWrite::Commit {
             head: scene.work.head_seen(),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "more".into(),
             options: CommitOptions::default(),
         }, leaves [

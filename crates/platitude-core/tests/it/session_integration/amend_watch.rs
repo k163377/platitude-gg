@@ -225,6 +225,7 @@ async fn the_index_a_commit_leaves_is_asked_about_at_its_answer() {
     let id = session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&session),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "one again".into(),
             options: CommitOptions::default(),
         })

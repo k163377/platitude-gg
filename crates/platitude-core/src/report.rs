@@ -402,6 +402,11 @@ pub enum StopPress {
     /// A move to another branch, which puts the operation down first. The
     /// report's `name` is the branch it was to land on.
     Leave,
+    /// The commit that finishes a stopped merge, or is made where a rebase
+    /// stopped to have one edited.
+    Commit,
+    /// [`Self::Commit`], amending HEAD.
+    Amend,
 }
 
 /// What the far side said no for, as far as its answer tells — the reason

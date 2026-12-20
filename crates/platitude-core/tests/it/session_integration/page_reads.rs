@@ -118,6 +118,7 @@ fn amend(session: &Arc<RepoSession>, message: &str) -> Write {
             ..Default::default()
         },
         head: seen::head(session),
+        stop: platitude_core::integrate::StopSeen::default(),
     }
     .into()
 }

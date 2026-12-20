@@ -53,6 +53,7 @@ fn held_commit(session: &Arc<RepoSession>) -> OperationId {
     session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(session),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "held by the hook".into(),
             options: CommitOptions::default(),
         })
@@ -773,6 +774,7 @@ async fn a_status_a_fetch_fenced_off_asks_again_behind_a_burst_already_read() {
     let commit = session
         .submit(TreeWrite::Commit {
             head: crate::support::seen::head(&session),
+            stop: platitude_core::integrate::StopSeen::default(),
             message: "read behind in full".into(),
             options: CommitOptions::default(),
         })
