@@ -48,9 +48,10 @@ pub fn path_leaf(path: &str) -> &str {
 /// Called where a path comes in, not where it is shown: folded near the
 /// screen, one path would be spelled differently in each place it shows.
 /// The roads a native spelling can come in by: the tab strip
-/// (`TabsModel` — a folder asked for, a restored tab, which would
-/// otherwise lean on the file holding `repo_key`'s `/`, and the refused
-/// folder's row), the settings directory the OS names
+/// (`TabsModel` — a folder asked for, the places git answered for it, a
+/// restored tab, which would otherwise lean on the file holding
+/// `repo_key`'s `/`, the refused folder's row, and a worktree's new
+/// folder), the settings directory the OS names
 /// (`main::claim_store` → `heldElsewhere`), and the settings screen's two
 /// git path values (`app_backend::start` — `git_path`, a file a person
 /// may have written, and `git_on_path`, the git `PATH` names). Readers

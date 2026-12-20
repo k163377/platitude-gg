@@ -151,7 +151,7 @@ impl TabsModel {
     /// reader's hands; one still there but no longer a repository keeps
     /// its tab and shows its failure — worth showing.
     #[qslot]
-    fn restore_tabs(&mut self) {
+    pub(super) fn restore_tabs(&mut self) {
         let Some(saved) = Hub::with(|hub| hub.state().tabs.clone()) else {
             return;
         };

@@ -200,6 +200,41 @@ fn worktrees(model: &TabsModel) -> Vec<&str> {
         .collect()
 }
 
+/// A state file a person has written may hold the platform's own spelling:
+/// the tab it brings back keeps `/` in both its paths, the hover's and the
+/// one the strip names it by (デザイン規約 §パスの区切り). Windows only:
+/// elsewhere a backslash is a letter of the name.
+#[test]
+#[cfg(windows)]
+fn a_restored_tab_is_spelled_for_the_screen() {
+    use platitude_core::settings::{TabRecord, TabsState};
+
+    let repo = env!("CARGO_MANIFEST_DIR");
+    let path = format!(r"{repo}\src");
+    assert!(repo.contains('\\'), "a native spelling: {repo}");
+    testkit::installed_tab();
+    Hub::with(|hub| {
+        hub.set_tabs_state(TabsState {
+            tabs: vec![TabRecord {
+                path,
+                repo: repo.into(),
+            }],
+            active: 0,
+        });
+    });
+    let mut model = TabsModel::default();
+
+    model.restore_tabs();
+
+    let [tab] = model.items.as_slice() else {
+        panic!("one tab: {:?}", worktrees(&model));
+    };
+    let shown = repo.replace('\\', "/");
+    assert_eq!(tab.repo_path, shown);
+    assert_eq!(tab.worktree_path, format!("{shown}/src"));
+    assert_eq!(model.current_tab, Some(tab.tab_id));
+}
+
 fn refused(path: &str) -> OpenMsg {
     OpenMsg::Refused {
         path: path.into(),
