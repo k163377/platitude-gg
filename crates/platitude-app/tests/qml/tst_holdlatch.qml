@@ -69,8 +69,11 @@ Item {
         property bool canForcePush: true
         property string pushFailReason: ""
         property QtObject pageTab: QtObject { property bool pushing: false }
+        /// Whether the status has read what that branch's push stands on (`WorktreeModel.headPush`).
+        property bool settled: true
         property QtObject pageWorktree: QtObject {
             property string branch: tab.branch
+            property var headPush: ({ "settled": tab.settled })
         }
         function forcePush() { tab.sent++; tab.sentBranch = tab.branch }
         function pushNow() { tab.sent++; tab.sentBranch = tab.branch }
@@ -208,6 +211,8 @@ Item {
             holds.clear()
             band.curPage = root.here
             root.here.branch = "main"
+            root.here.settled = true
+            root.here.target = "origin/main"
             root.here.lease = "aaaa"
             root.here.sent = 0
             root.here.sentBranch = ""
@@ -582,6 +587,56 @@ Item {
             tryVerify(() => drive.spoilSettled)
             drive.premise = "elsewhere"
             verify(!drive.spoiled, "pointed elsewhere, it is no longer said")
+        }
+
+        /// Everything asked for a turn later so far has come (`TurnLater`).
+        function aTurnGoes() {
+            let gone = false
+            Qt.callLater(() => { gone = true })
+            tryVerify(() => gone)
+        }
+
+        function test_a_drop_onto_nothing_is_told_past_what_comes_in_data() {
+            return [{ "tag": "hand gone", "held": false }, { "tag": "hand down", "held": true }]
+        }
+        /// What a control points at next can come in two reads, nothing known of it in between: the second is the rest
+        /// of the change that dropped the presses, and where it points after that is elsewhere again.
+        function test_a_drop_onto_nothing_is_told_past_what_comes_in(data) {
+            drive.premise = "here"
+            drive.begin()
+            if (!data.held)
+                drive.letUp()
+            drive.premise = ""
+            verify(drive.spoiled)
+            aTurnGoes()
+            drive.premise = "there"
+            drive.holdPresses = root.presses - 1
+            verify(drive.spoiled, "what it points at came in")
+            drive.letUp()
+            tryVerify(() => drive.spoilSettled)
+            drive.premise = "elsewhere"
+            verify(!drive.spoiled, "pointed elsewhere, it is no longer said")
+        }
+
+        /// HEAD moved outside under the presses: the branch comes with HEAD's own report, where its push goes with the
+        /// status behind that (`WorktreeModel.headPush`), and the drop is told through both.
+        function test_a_band_drop_is_told_past_the_status_behind_a_moved_head() {
+            band.forceActiveFocus()
+            keyClickSpace(1)
+            tryVerify(() => band.holdProgress > 0)
+            root.here.settled = false
+            root.here.branch = "topic"
+            root.here.target = ""
+            root.here.lease = ""
+            verify(band.alertShown)
+            aTurnGoes()
+            root.here.settled = true
+            root.here.target = "origin/topic"
+            root.here.lease = "cccc"
+            verify(band.alertShown, "the status behind it says nothing new")
+            tryVerify(() => band.holdDrive.spoilSettled)
+            band.curPage = root.there
+            verify(!band.alertShown)
         }
 
         /// A count that lapsed under a hand still down was given up on: its target moving says nothing.

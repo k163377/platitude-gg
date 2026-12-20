@@ -53,6 +53,7 @@ Item {
         property QtObject pageWorktree: QtObject {
             property string branch: "main"
             property int readingRevision: 0
+            property var headPush: ({ "settled": true })
         }
         property var pushFacts: ({ "state": "ready", "overwrites": false, "sendsPlain": true, "target": "origin/main",
                                    "ahead": 1, "behind": 0, "lease": "" })

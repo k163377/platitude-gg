@@ -95,7 +95,7 @@ QtObject {
     }
     /// What the presses are aimed at besides their count (tab, branch, destination, list row). A control whose target
     /// can be swapped out between presses must set it, or the last press fires at the new target. Empty: nothing can
-    /// re-point this control.
+    /// re-point this control — or, on one that sets it, what it points at is not read yet.
     property string premise: ""
     property string armedPremise: drive.premise
     readonly property Binding armTarget: Binding {
@@ -116,10 +116,12 @@ QtObject {
     function noteSpoiled() {
         if (drive.done)
             return
+        // A part of the change that dropped the presses: whole a turn after the last of them.
+        if (drive.spoiled && !drive.spoilSettled)
+            spoilSettle.restart()
         if (!drive.gesturing) {
             // Pointed elsewhere with nothing pressed — another tab's push, a pooled row taken for another: what was
-            // told was about where it pointed. Not within the change that dropped the presses, whose other parts land
-            // in the same turn ([`spoilSettled`]).
+            // told was about where it pointed. Not by what the drop's own change still brings ([`spoilSettled`]).
             if (drive.spoiled && drive.spoilSettled)
                 drive.unspoil()
             return
@@ -132,8 +134,10 @@ QtObject {
             drive.stale = true
             // Told before the presses go: an owner that builds this driver only while a gesture is under way keeps it
             // for the telling (`AppMenuItem.holdSeat`), and the gesture ends with the drop.
-            if (pressedFor)
+            if (pressedFor) {
+                drive.spoilPointed = drive.armedPremise !== ""
                 drive.spoil(drive.progress)
+            }
             drive.drop()
         }
     }
@@ -150,8 +154,13 @@ QtObject {
     /// drop. Presses given up on (the hand or the focus leaving, the idle reset) slide back unsaid: the person knows
     /// why.
     property bool spoiled: false
-    /// A turn has passed since the presses were dropped: the change that dropped them has landed whole.
+    /// The change that dropped the presses has landed whole: a turn has passed since the last of its parts, and what
+    /// the control points at now is read. Presses dropped off a target onto none (`premise` gone empty) wait for what
+    /// comes in with a read behind the change — a branch switched outside is HEAD's report first, and where its push
+    /// goes with the status after (`BandPushButton`).
     property bool spoilSettled: false
+    /// The presses dropped were aimed at something by name ([`premise`]).
+    property bool spoilPointed: false
     /// How long ago the presses were dropped, while the drop's motion runs; -1 at rest. The shake, the red and the fill
     /// it pushes back are all read off this one clock: a driver stands in every confirmed row of a card.
     property real spoiledMs: -1
@@ -494,7 +503,7 @@ QtObject {
         onTriggered: drive.cancel()
     }
     readonly property TurnLater spoilSettle: TurnLater {
-        onTriggered: drive.spoilSettled = true
+        onTriggered: drive.spoilSettled = drive.premise !== "" || !drive.spoilPointed
     }
     readonly property Timer spoilTold: Timer {
         interval: Metrics.tipReadMs

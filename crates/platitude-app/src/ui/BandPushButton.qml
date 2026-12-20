@@ -72,8 +72,10 @@ ActionButton {
     // outlives the page, so a tab switch between presses would aim the last press at another repository
     // (`tst_holdlatch`); two local branches can track one remote branch, so the destination alone does not name what
     // is sent; and a fetch between presses that moves the far side changes what the overwrite drops — the presses were
-    // made for the commits the tip named (the drop is told: `HoldDriver.spoiled`). `:` cannot occur in a ref name.
-    premise: pushButton.curPage === null
+    // made for the commits the tip named (the drop is told: `HoldDriver.spoiled`). Empty while the branch HEAD moved to
+    // has no push read yet (`WorktreeModel.headPush`): its name comes ahead of where it goes, and taken as it came the
+    // button would point elsewhere twice. `:` cannot occur in a ref name.
+    premise: pushButton.curPage === null || !pushButton.curPage.pageWorktree.headPush.settled
              ? ""
              : pushButton.curPage.tab_id + ":" + pushButton.curPage.pageWorktree.branch
                + ":" + pushButton.facts.target + ":" + pushButton.facts.lease
