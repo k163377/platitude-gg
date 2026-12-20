@@ -157,7 +157,7 @@ pub async fn available_tools(
 
 /// Names from the installed group of `git mergetool --tool-help`, keeping
 /// only the ones git marks as windowed.
-pub(crate) fn parse_tool_help(text: &str) -> Vec<String> {
+fn parse_tool_help(text: &str) -> Vec<String> {
     const GROUP: &str = "may be set to one of the following:";
     const WINDOWED: &str = "(requires a graphical session)";
 
@@ -251,7 +251,7 @@ pub async fn set_merge_tool(
 mod tests {
     use std::path::Path;
 
-    use super::{installed_by, mergetool_command};
+    use super::{installed_by, mergetool_command, parse_tool_help};
 
     /// The launch names the tool `--gui` resolved, asks no question on the
     /// closed stdin and keeps the tool's scratch out of the working tree.
@@ -281,5 +281,43 @@ mod tests {
         let other = installed_by("tool-list/other".as_ref());
         assert!(std::sync::Arc::ptr_eq(&one, &same));
         assert!(!std::sync::Arc::ptr_eq(&one, &other));
+    }
+
+    /// Real `git mergetool --tool-help` output (2.51.0.windows.1), cut down.
+    /// The not-available group is indented like the installed one, so its
+    /// heading is what has to stop the read.
+    const TOOL_HELP: &str = "\
+'git mergetool --tool=<tool>' may be set to one of the following:
+\t\tvimdiff          Use Vim with a custom layout (see `git help mergetool`'s `BACKEND SPECIFIC HINTS` section)
+\t\tvimdiff1         Use Vim with a 2 panes layout (LOCAL and REMOTE)
+\t\tvscode           Use Visual Studio Code (requires a graphical session)
+
+\tuser-defined:
+\t\tmytool.cmd true
+
+The following tools are valid, but not currently available:
+\t\twinmerge         Use WinMerge (requires a graphical session)
+
+Some of the tools listed above only work in a windowed
+environment. If run in a terminal-only session, they will fail.
+";
+
+    #[test]
+    fn tool_help_lists_only_what_is_installed_and_windowed() {
+        // vimdiff is installed but draws in a terminal, winmerge is
+        // windowed but not installed, mytool is read from config instead.
+        assert_eq!(parse_tool_help(TOOL_HELP), vec!["vscode".to_string()]);
+    }
+
+    #[test]
+    fn tool_help_without_a_user_defined_block_still_stops_at_the_next_group() {
+        let text = TOOL_HELP.replace("\tuser-defined:\n\t\tmytool.cmd true\n", "");
+        assert_eq!(parse_tool_help(&text), vec!["vscode".to_string()]);
+    }
+
+    #[test]
+    fn tool_help_that_found_nothing_offers_nothing() {
+        assert!(parse_tool_help("No suitable tool for 'git mergetool' found.").is_empty());
+        assert!(parse_tool_help("").is_empty());
     }
 }
