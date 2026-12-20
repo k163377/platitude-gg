@@ -3,7 +3,10 @@
 //! of (internal-docs/性能.md「perf の判定行は net で読む」). The corpus asks
 //! during the scroll, where the walk's bytes and the bench's arrive in the
 //! same ticks, so the calibration run asks before `perf_done` instead,
-//! idle either side, and says when ([`mark`]).
+//! idle either side, and says when ([`mark`]). An app whose start asks — it
+//! measures the code face on characters that face has no glyph for
+//! (`WordFace.codeProbe`) — has walked before any run can ask, and its
+//! calibration run weighs no walk ([`FontWalk::charge`]).
 
 use super::Options;
 
@@ -27,6 +30,11 @@ pub(super) struct FontWalk {
     /// The last tick before the app said it had settled after asking.
     pub(super) after: Option<Tick>,
 }
+
+/// The least added working set that is taken for a walk: one that maps the
+/// font files adds tens of MB, where an idle process drifts by a few
+/// between two ticks.
+const LEAST_WALK: u64 = 10 << 20;
 
 /// Which line of the three, in the order they come.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,8 +89,8 @@ impl FontWalk {
         self.said() && self.before.is_some() && self.after.is_some()
     }
 
-    /// What the walk added to the working set, signed: a walk that had
-    /// already been paid before the app asked reads as noise around zero.
+    /// What the process added to its working set over the asking, signed:
+    /// where it did not walk, an idle process's drift, either way.
     pub(super) fn working_set(&self) -> Option<i64> {
         Some(delta(self.after?.working_set, self.before?.working_set))
     }
@@ -92,12 +100,13 @@ impl FontWalk {
     }
 
     /// What the budget line is read net of: the working set the walk
-    /// added, never negative — a walk paid before the app asked is in
-    /// every reading already.
-    pub(super) fn charge(&self) -> u64 {
-        self.working_set()
-            .and_then(|added| u64::try_from(added).ok())
-            .unwrap_or(0)
+    /// added. `None` where no walk was weighed: nothing sampled it, or the
+    /// process added less than one ([`LEAST_WALK`]) — its start had walked
+    /// and every reading holds the walk already, or populating the database
+    /// costs this machine less than that.
+    pub(super) fn charge(&self) -> Option<u64> {
+        let added = u64::try_from(self.working_set()?).ok()?;
+        (added >= LEAST_WALK).then_some(added)
     }
 
     pub(super) fn line(&self) -> String {
@@ -215,7 +224,7 @@ mod tests {
         assert_eq!(walk.after.map(|t| t.at_us), Some(6_000_000));
         assert_eq!(walk.working_set(), Some(55 << 20));
         assert_eq!(walk.private(), Some(53 << 20));
-        assert_eq!(walk.charge(), 55 << 20);
+        assert_eq!(walk.charge(), Some(55 << 20));
         assert_eq!(
             walk.line(),
             " font-walk: ws +55.0MB private +53.0MB (before 200.0 → after 255.0MB)"
@@ -247,7 +256,7 @@ mod tests {
     }
 
     #[test]
-    fn a_walk_nobody_sampled_or_that_added_nothing_charges_nothing() {
+    fn a_walk_nobody_sampled_or_that_was_paid_before_charges_nothing() {
         let late: Vec<Tick> = series()
             .into_iter()
             .filter(|t| t.at_us > 2_050_000)
@@ -255,19 +264,16 @@ mod tests {
         let walk = said().weigh(&late);
         assert!(!walk.weighed());
         assert_eq!(walk.working_set(), None);
-        assert_eq!(walk.charge(), 0);
-        let flat: Vec<Tick> = (0..=70)
-            .map(|n| tick(n * 100_000, 255 << 20, 203 << 20))
-            .collect();
-        let paid = said().weigh(&flat);
-        assert!(paid.weighed());
-        assert_eq!(paid.working_set(), Some(0));
-        assert_eq!(paid.charge(), 0);
-        let noisy: Vec<Tick> = (0..=70)
-            .map(|n| tick(n * 100_000, if n < 21 { 256 << 20 } else { 255 << 20 }, 0))
-            .collect();
-        assert_eq!(said().weigh(&noisy).working_set(), Some(-(1 << 20)));
-        assert_eq!(said().weigh(&noisy).charge(), 0);
+        assert_eq!(walk.charge(), None);
+        for (after, drift) in [(253, -2), (255, 0), (257, 2)] {
+            let idle: Vec<Tick> = (0..=70)
+                .map(|n| tick(n * 100_000, if n < 21 { 255 << 20 } else { after << 20 }, 0))
+                .collect();
+            let paid = said().weigh(&idle);
+            assert!(paid.weighed());
+            assert_eq!(paid.working_set(), Some(drift << 20));
+            assert_eq!(paid.charge(), None, "{drift}MB is no walk");
+        }
     }
 
     #[test]

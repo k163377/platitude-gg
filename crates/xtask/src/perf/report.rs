@@ -237,7 +237,8 @@ fn memory(opts: &Options, kept: &[Reading], context: &Context<'_>) {
     }
 }
 
-/// Whether the runs being reported walked the font database themselves.
+/// Whether the runs being reported walked the font database themselves,
+/// for an app whose start does not ([`FontWalk::charge`]).
 ///
 /// The corpus asks only during the scroll ([`super::fonts`]): the first
 /// screen carries no emoji subject. A run that never scrolled never paid
@@ -261,7 +262,9 @@ fn shape_of(opts: &Options) -> &'static str {
 
 /// The walk's weight, and the working set net of it — the line the
 /// budget is read against (ci/baseline/perf-windows-x64.md §判定). The
-/// working set above stays as sampled, walk included.
+/// working set above stays as sampled, walk included. No net line where the
+/// calibration run weighed no walk, or these runs did not pay it: what
+/// stood there would be read against the budget.
 fn font_walk_lines(kept: &[Reading], walk: &FontWalk, opts: &Options) -> Vec<String> {
     let settle_ms = opts.settle_ms;
     let (Some(working_set), Some(private)) = (walk.working_set(), walk.private()) else {
@@ -271,29 +274,38 @@ fn font_walk_lines(kept: &[Reading], walk: &FontWalk, opts: &Options) -> Vec<Str
                 .to_string(),
         ];
     };
-    let charge = walk.charge();
-    let unpaid = !paid_the_walk(opts);
-    let mut lines = vec![format!(
-        "  font walk   : {} working set, {} private — Qt populating its font database for the \
-         first glyph the UI family lacks, weighed by the calibration run (run-font-walk){}",
-        signed_mb(working_set),
-        signed_mb(private),
-        if charge == 0 {
-            "; nothing to take off — the walk had already been paid before that run asked"
-        } else if unpaid {
-            "; not taken off below — these runs never reached the rows that ask"
-        } else {
-            ", and taken off the working set below"
-        }
-    )];
-    if unpaid {
-        lines.push(format!(
-            "  net         : - (no net line: {} never scrolls the window, so nothing here paid \
-             the walk — read the working set above as it stands)",
-            shape_of(opts)
-        ));
-        return lines;
+    let weighed = |taken: &str| {
+        format!(
+            "  font walk   : {} working set, {} private — Qt populating its font database for the \
+             first glyph that needs a fallback face, weighed by the calibration run \
+             (run-font-walk){taken}",
+            signed_mb(working_set),
+            signed_mb(private),
+        )
+    };
+    let Some(charge) = walk.charge() else {
+        return vec![
+            weighed(
+                "; too little to be a walk — this app's start had paid it before that run asked, \
+                 or the fonts of this machine cost none",
+            ),
+            "  net         : - (no net line: nothing was weighed to take off; a walk paid at the \
+             start stands in every reading above, at what an app that does not walk at its start \
+             is charged in the same sitting)"
+                .to_string(),
+        ];
+    };
+    if !paid_the_walk(opts) {
+        return vec![
+            weighed("; not taken off below — these runs never reached the rows that ask"),
+            format!(
+                "  net         : - (no net line: {} never scrolls the window, so nothing here \
+                 paid the walk — read the working set above as it stands)",
+                shape_of(opts)
+            ),
+        ];
     }
+    let mut lines = vec![weighed(", and taken off the working set below")];
     let net: Vec<f64> = kept
         .iter()
         .map(|r| mb(r.peak_working_set.saturating_sub(charge)))
@@ -700,8 +712,7 @@ mod tests {
         opts
     }
 
-    /// Settled too, where the runs settled. A walk that added nothing
-    /// takes nothing off.
+    /// Settled too, where the runs settled.
     #[test]
     fn the_budget_line_is_read_net_of_the_font_walk() {
         let kept = [
@@ -737,20 +748,51 @@ mod tests {
         assert!(text.contains("net         : 245.0–249.0"), "{text}");
         assert!(text.contains("settled net : 241.0–243.0"), "{text}");
         assert!(text.contains("8000ms"), "{text}");
-        let paid = FontWalk {
-            after: walk.before,
-            ..walk.clone()
-        };
-        let text = font_walk_lines(&kept, &paid, &full).join("\n");
-        assert!(text.contains("+0.0MB working set"), "{text}");
-        assert!(text.contains("net         : 300.0–304.0"), "{text}");
-        assert!(text.contains("settled net : 296.0–298.0"), "{text}");
         let unweighed = FontWalk {
             after: None,
             ..walk
         };
         let text = font_walk_lines(&kept, &unweighed, &full).join("\n");
         assert!(!text.contains("net         :"), "{text}");
+    }
+
+    /// An app whose start walks leaves the calibration run an idle
+    /// process's drift, either way. What it read is still said; no shape
+    /// of run is read net of it, as the gross would stand under the name
+    /// the budget is read by.
+    #[test]
+    fn an_app_that_walks_at_its_start_has_no_net_line() {
+        let kept = [Reading {
+            peak_working_set: 344 << 20,
+            settled_working_set: 341 << 20,
+            ..Reading::default()
+        }];
+        let tick = |at_us, working_set: u64| Tick {
+            at_us,
+            working_set: working_set << 20,
+            private: 150 << 20,
+        };
+        for (after, read) in [(248, "-2.0MB"), (250, "+0.0MB"), (252, "+2.0MB")] {
+            let walk = FontWalk {
+                begin_us: Some(1),
+                done_us: Some(2),
+                settled_us: Some(3),
+                before: Some(tick(0, 250)),
+                after: Some(tick(3, after)),
+            };
+            for words in [vec![], vec!["--no-scroll"], vec!["--no-open"]] {
+                let text = font_walk_lines(&kept, &walk, &shaped(&words)).join("\n");
+                assert!(
+                    text.contains(&format!("{read} working set")),
+                    "{words:?}: {text}"
+                );
+                assert!(text.contains("net         : - "), "{words:?}: {text}");
+                assert!(
+                    !text.contains("settled net") && !text.contains("off below"),
+                    "{words:?}: {text}"
+                );
+            }
+        }
     }
 
     /// The weight is still printed, because the calibration run did weigh
