@@ -105,8 +105,8 @@ fn heads_own_row_greys_what_would_move_nothing() {
 /// and stays live. A `cherry-pick` stays live either way — what git makes of
 /// it is in the lines since: a commit again where they undid it, a
 /// conflict where they wrote over it. `reset` takes the branch back to it
-/// and the rewrites reach it; where the drawn rows cannot tell, git answers
-/// at the press.
+/// and the rewrites reach it; where the commits read for the graph cannot
+/// tell, git answers at the press.
 #[test]
 fn a_commit_the_branch_has_already_greys_what_would_bring_it_in() {
     let tree = on_main();

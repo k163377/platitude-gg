@@ -161,8 +161,8 @@ AppMenu {
         property string askedAs: ""
         /// What the push row stands on, whole (`NavSectionModel.branchPushFacts` — the toolbar's record,
         /// `encode::PushRecord`: its standing, where it goes, the commit an overwrite is leased to, the upstream the
-        /// first push's question opens on, and what a press does there); `undefined` where the row has no seat (core's
-        /// `offered`).
+        /// first push's question opens on, and what a press does there); `undefined` where core's answer has no `push`
+        /// row (`standOn`).
         property var push: undefined
         /// The menu stood again on a reading where the push's far side has moved from the commit the row is leased to
         /// or names another place: the row keeps what it showed and greys asking for the menu to be opened again
@@ -245,11 +245,12 @@ AppMenu {
         const farSideThen = state.push !== undefined ? state.push.target + "\n" + state.push.lease : ""
         const pushMoved = pushHeld && (state.pushMoved || farSide !== farSideThen
                                        || (push !== undefined && push.state === "closed"))
-        // Whether the plain delete would be refused, answered at open so the row wears `-D` from the start: the drawn
-        // rows answer first (規約 §行が読む答えはどこから来るか), git only where they cannot (→ `checkedMerged`).
+        // Whether the plain delete would be refused, answered at open so the row wears `-D` from the start: the
+        // commits read for the graph answer first (規約 §行が読む答えはどこから来るか), git only where they cannot
+        // (→ `checkedMerged`).
         const asks = kind === "branch" && lines.live("delete-branch")
-        const drawn = asks && facts.merged !== ""
-        const keeps = asks && !drawn && answersHold && state.deleteAsked
+        const told = asks && facts.merged !== ""
+        const keeps = asks && !told && answersHold && state.deleteAsked
         state.kind = kind
         state.refName = name
         state.refId = full
@@ -267,11 +268,11 @@ AppMenu {
         state.readingNow = card.remoteCounterpart
         state.pushMoved = pushMoved
         state.push = pushMoved ? state.push : push
-        state.deleteMerged = drawn ? facts.merged === "yes" : keeps ? state.deleteMerged : true
-        state.deleteAnswered = drawn || (keeps && state.deleteAnswered)
+        state.deleteMerged = told ? facts.merged === "yes" : keeps ? state.deleteMerged : true
+        state.deleteAnswered = told || (keeps && state.deleteAnswered)
         state.deleteAsked = asks
-        state.askedAs = keeps ? state.askedAs : asks && !drawn ? full : ""
-        if (asks && !drawn && !keeps)
+        state.askedAs = keeps ? state.askedAs : asks && !told ? full : ""
+        if (asks && !told && !keeps)
             branchCard.checkDeleteRequested(full)
     }
 

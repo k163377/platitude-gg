@@ -877,8 +877,8 @@ fn an_unborn_head_greys_what_needs_its_history() {
 /// nothing a rewrite can take: squash, drop and `rebase --interactive`
 /// grey, while revert and cherry-pick — which act on top of HEAD — stay
 /// live. Past a merge they grey too: core turns the range down before
-/// anything runs. Where the drawn rows cannot say, the rows stay live and
-/// git answers.
+/// anything runs. Where the commits read for the graph cannot say, the rows
+/// stay live and git answers.
 #[test]
 fn a_rewrite_greys_on_a_commit_off_heads_history() {
     let tree = on_main();

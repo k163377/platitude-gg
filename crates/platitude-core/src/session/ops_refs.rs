@@ -46,7 +46,7 @@ impl RepoSession {
 
     /// Asks whether `branch --delete` would go through for this branch
     /// (merged into its reference point) or be refused, for a menu opened
-    /// over a branch the drawn rows could not answer for
+    /// over a branch the commits read for the graph could not answer for
     /// (`GraphModel.branchDeleteMerged`), so its delete row can wear `-D`
     /// from the start. The reference point is git's own rule, read off the
     /// snapshot (`BranchItem::upstream_oid`: the upstream where the listing

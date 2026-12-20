@@ -705,8 +705,8 @@ pub struct BranchItem {
     /// branch here); `None` where there is none or it is not in the
     /// listing. The reference point `branch --delete` measures the tip
     /// against (git's `branch_merged`: the upstream where it resolves, HEAD
-    /// otherwise), so a menu answers that check off the drawn rows
-    /// (`publish::reaches`).
+    /// otherwise), so a menu answers that check off the commits read for the
+    /// graph (`publish::reaches`).
     pub upstream_oid: Option<Oid>,
     /// That reading stands on another commit, so the pair is two rows on
     /// the graph ([`crate::refs::RemoteBranches::level_counterpart`]).

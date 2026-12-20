@@ -162,10 +162,12 @@ impl GraphModel {
             .unwrap_or_default()
     }
 
-    /// What the drawn rows say of commit `oid` as a menu stands on it,
-    /// beside HEAD's `head` — the parents whole even where one lies past the
-    /// window. Whether it only moves HEAD's branch forward is another walk
-    /// over the rows, made where `forward` asks for it.
+    /// What the commits read for the graph say of commit `oid` as a menu
+    /// stands on it, beside HEAD's `head` — the parents off its own row,
+    /// whole even where one lies past the window, and how HEAD's branch has
+    /// it off the rows asked ([`Self::asked_rows`]). Whether it only moves
+    /// that branch forward is another walk over those, made where `forward`
+    /// asks for it.
     pub(super) fn stand_of(&self, oid: Oid, head: Option<Oid>, forward: bool) -> CommitStand {
         let counted = |row: Option<usize>| {
             row.map(|row| u32::try_from(self.parents_of(row).len()).unwrap_or(u32::MAX))
@@ -534,7 +536,7 @@ mod tests {
         let off = Some(History::Off);
         assert_eq!(model.asked_history(oid(4), oid(3)), off, "4 forked off 1");
         assert_eq!(model.asked_history(oid(3), oid(4)), off, "nor is 3 in 4's");
-        assert_eq!(model.asked_history(oid(9), oid(3)), None, "not drawn");
+        assert_eq!(model.asked_history(oid(9), oid(3)), None, "on no row");
     }
 
     /// 4 on a hidden branch forked off 2, which no row draws: it answers off

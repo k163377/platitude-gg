@@ -406,8 +406,9 @@ pub enum Why {
     /// branch again, and a cherry-pick is no part of it: git makes the
     /// commit again where the branch undid it since, stops on a conflict
     /// where its lines were written over since, and comes out empty only
-    /// where nothing touched them (measured on 2.55). Said where the drawn
-    /// rows tell ([`State::history`]); elsewhere git answers at the press.
+    /// where nothing touched them (measured on 2.55). Said where the commits
+    /// read for the graph tell ([`State::history`]); elsewhere git answers at
+    /// the press.
     InHistory,
     /// The row stands on HEAD's commit, where the branch the tab is on
     /// already is: the RESET card takes it nowhere. `--mixed` and `--hard`

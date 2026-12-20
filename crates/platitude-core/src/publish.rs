@@ -9,10 +9,10 @@
 //! fresh as the last fetch.
 //!
 //! [`state_of`] asks git (a process away); [`range_rewrites_published`],
-//! [`reaches`] and [`holders`] read rows already walked — the graph's
-//! (`session::published`), and ahead of them what only a hidden branch
-//! reaches (`session::Undrawn`) —, in the frame a menu opens in
-//! (デザイン規約 §行が読む答えはどこから来るか).
+//! [`reaches`], [`straight_down`] and [`holders`] read rows already walked
+//! — the graph's (`session::published`), and ahead of them what only a
+//! hidden branch reaches (`session::Undrawn`) —, in the frame a menu opens
+//! in (デザイン規約 §行が読む答えはどこから来るか).
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -113,7 +113,7 @@ pub fn delete_reference(upstream: Option<Oid>, head: Option<Oid>) -> Option<Oid>
 }
 
 /// Whether `from` reaches `to` (`to` is `from` or its ancestor), off rows
-/// already on screen so the delete row can wear `-D` in the frame the menu
+/// already walked so the delete row can wear `-D` in the frame the menu
 /// opens in: `branch --delete` asks it of [`delete_reference`], and
 /// [`crate::branch::is_merged_into`] asks it the slow way.
 ///
@@ -121,8 +121,8 @@ pub fn delete_reference(upstream: Option<Oid>, head: Option<Oid>) -> Option<Oid>
 /// pass down from `from` is enough.
 ///
 /// **`None` where the window cannot say** — `from` or `to` on no row.
-/// `Some(false)` only when both are drawn and `to` was reached without
-/// the colour (a `from` drawn after `to` cannot be above it).
+/// `Some(false)` only when both are among them and `to` was met unreached (a
+/// `from` after `to` in the order cannot be above it).
 pub fn reaches<'a>(
     rows: impl IntoIterator<Item = WalkedRow<'a>>,
     from: Oid,
@@ -132,44 +132,44 @@ pub fn reaches<'a>(
         return Some(true);
     }
     let mut pending: HashSet<Oid> = HashSet::from([from]);
-    let mut from_drawn = false;
-    let mut to_drawn = false;
+    let mut from_met = false;
+    let mut to_met = false;
     for row in rows {
         if row.oid == to {
-            to_drawn = true;
+            to_met = true;
             if pending.contains(&to) {
                 return Some(true);
             }
             // A `from` later in the order is not above `to`: what is left
-            // is whether it is drawn.
-            if from_drawn {
+            // is whether it is among the rows.
+            if from_met {
                 return Some(false);
             }
             continue;
         }
         if row.oid == from {
-            from_drawn = true;
+            from_met = true;
         }
         if pending.remove(&row.oid) {
             pending.extend(row.parents.iter().copied());
         }
-        if to_drawn && from_drawn {
+        if to_met && from_met {
             return Some(false);
         }
     }
-    (from_drawn && to_drawn).then_some(false)
+    (from_met && to_met).then_some(false)
 }
 
 /// Whether `to` lies down `from`'s first parents with no merge on the way —
 /// git's `is_linear_history(to, from)`, which decides whether a rebase onto
 /// `to` has anything to move (builtin/rebase.c `can_fast_forward`) —, off
-/// rows already on screen, so the `rebase` row greys in the frame the menu
+/// rows already walked, so the `rebase` row greys in the frame the menu
 /// opens in. `from` itself counts as on the way: a merge at the tip lays
 /// the branch again too.
 ///
 /// `rows` in walk order, children before every parent, so one pass down
 /// from `from` follows the line. `None` where the window cannot say: the
-/// line runs off the drawn rows, or ends at a root, before it meets `to` or
+/// line runs off the rows, or ends at a root, before it meets `to` or
 /// a merge — never where [`reaches`] answers `Some(true)`, since the first
 /// step off the line that reaches `to` is a merge's.
 pub fn straight_down<'a>(
@@ -195,7 +195,7 @@ pub fn straight_down<'a>(
     None
 }
 
-/// Which remotes already have `target`, off rows already on screen, so a
+/// Which remotes already have `target`, off rows already walked, so a
 /// menu offering a link on a remote can leave out the remotes without the
 /// commit as it opens (デザイン規約 §行が読む答えはどこから来るか). `tips`
 /// pairs each remote-tracking branch's commit with its remote — an index
@@ -488,18 +488,14 @@ mod tests {
         );
     }
 
-    /// The line run off the drawn rows, or to a root, before `to`: the
-    /// window cannot say.
+    /// The line run off the rows, or to a root, before `to`: the window
+    /// cannot say.
     #[test]
     fn a_line_off_the_window_cannot_say() {
         let cut = Window(vec![(1, vec![2], false), (2, vec![3], false)]);
         assert_eq!(cut.straight(1, 4), None);
         assert_eq!(a_local_stretch().straight(1, 9), None, "a root first");
-        assert_eq!(
-            a_local_stretch().straight(9, 1),
-            None,
-            "a start no row draws"
-        );
+        assert_eq!(a_local_stretch().straight(9, 1), None, "a start on no row");
     }
 
     #[test]
@@ -525,9 +521,9 @@ mod tests {
         );
     }
 
-    /// Both drawn, so `Some(false)` rather than the window's `None`.
+    /// Both among the rows, so `Some(false)` rather than the window's `None`.
     #[test]
-    fn two_drawn_commits_neither_above_the_other_answer_no() {
+    fn two_commits_neither_above_the_other_answer_no() {
         let window = Window(vec![
             (1, vec![3], false),
             (2, vec![3], false),
@@ -545,7 +541,7 @@ mod tests {
             None,
             "the branch is older than the window"
         );
-        assert_eq!(stretch.reaches(9, 4), None, "the reference is not drawn");
+        assert_eq!(stretch.reaches(9, 4), None, "the reference is on no row");
     }
 
     impl Window {

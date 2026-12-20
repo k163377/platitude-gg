@@ -89,7 +89,7 @@ fn a_merge_set_never_to_fast_forward_takes_the_identity() {
 /// With both people there, no row reads whether the commit only moves
 /// HEAD's branch forward (`Reading::no_identity_unless_forward`): every
 /// menu says the same whatever the window answered — what lets a menu stand
-/// without walking the drawn rows for it (`RefMenuFacts.stand`).
+/// without walking the graph's commits for it (`GraphModel.commitStand`).
 #[test]
 fn with_both_people_no_row_reads_whether_the_commit_fast_forwards() {
     let tree = on_main();

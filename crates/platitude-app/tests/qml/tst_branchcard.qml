@@ -83,8 +83,8 @@ Item {
     }
 
     /// `offers` is core's answer for the rows (`linesOf`), with the upstream standing `upstreamWhere`. `merged` is what
-    /// the drawn rows already say (`yes` / `no`, empty when only git can answer). The row stands on `abc123` and its
-    /// reading on `def456`, so a press says which commit it leased. `push` is the push row's answer
+    /// the graph's commits already say (`yes` / `no`, empty when only git can answer). The row stands on `abc123` and
+    /// its reading on `def456`, so a press says which commit it leased. `push` is the push row's answer
     /// (`NavSectionModel.branchPushFacts`), none by default; with one, a branch's rows hold `push` (`pushSeat`,
     /// unless named), greyed as core greys its standing (`pushWhy`, unless named). `again`:
     /// why the menu stands again with the card up (`RefBranchMenu.standOn`'s — `follow` / `wait`), none as it is
@@ -755,7 +755,7 @@ Item {
             compare(root.asked, "", "so the presses left over fire nothing")
         }
 
-        /// Where the drawn rows cannot answer, git is asked — by request, like any other.
+        /// Where the graph's commits cannot answer, git is asked — by request, like any other.
         function test_the_early_answer_comes_off_the_rows_or_is_asked_of_git() {
             root.standOn({ merged: "no" })
             verify(branchCard.deleteAnswered)

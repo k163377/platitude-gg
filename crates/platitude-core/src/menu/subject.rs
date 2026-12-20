@@ -73,8 +73,8 @@ pub struct Subject<'a> {
     /// off the walk's reading of it (`GraphModel.commitStand`).
     pub shallow: Shallow,
     /// The row's commit has HEAD's in its history, so a merge or a rebase
-    /// onto it only moves the branch forward — off the drawn rows
-    /// (`GraphModel.commitStand`); `None` where the window cannot say, and
+    /// onto it only moves the branch forward — off the commits read for the
+    /// graph (`GraphModel.commitStand`); `None` where they cannot say, and
     /// where it is not asked: a row reads it only where git lacks a person
     /// its press needs (`Reading::no_identity_unless_forward`).
     pub fast_forward: Option<bool>,
