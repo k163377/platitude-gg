@@ -33,6 +33,7 @@ Rectangle {
 
     property alias text: area.text
     property alias cursorPosition: area.cursorPosition
+    readonly property alias cursorRectangle: area.cursorRectangle
     /// The flickable the words scroll in, which their `ScrollView` keeps to itself (`MessageEditor.rewrite`).
     readonly property var flick: textView.contentItem
     /// The words as the document holds them this moment — `text` says an edit's words only once it is told.

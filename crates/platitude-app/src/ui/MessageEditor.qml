@@ -39,7 +39,8 @@ ColumnLayout {
     /// pane's save is out (`DetailsPane.keysHeld`), and its words are what the boxes show. Not `readOnly`: Qt sends a
     /// box's caret to its end and stops drawing it whenever that flips (`QQuickTextEdit::setReadOnly`). An edit that
     /// lands all the same — a key, the words an input method commits, a paste, a drop — is put back as it lands
-    /// (`keepHeld`); this editor's own writes (`setMessage` / `setTexts`) are what the boxes hold from then on.
+    /// (`keepHeld`); this editor's own writes (`setMessage` / `setTexts` / `takeCut`) are what the boxes hold from then
+    /// on.
     property bool holding: false
     onHoldingChanged: {
         if (editor.holding)
@@ -261,26 +262,46 @@ ColumnLayout {
                 summaryView.contentItem.contentY = 0
         }
     }
-    /// Write the texts alone (the cut a caret coming in takes, a revert, a smoke hook): the carets, the scroll and the
-    /// pull stay put.
+    /// Write other texts in place of the ones held (a revert, a smoke hook): the carets, the scroll and the pull stay
+    /// as they were.
     function setTexts(subject, description) {
+        editor.writeTexts(subject, description, false)
+    }
+    /// Write the cut of the texts held (`DetailsPane.startWriting`), each caret before the letter it stood before and
+    /// that letter as far down its box: the press that puts the caret in turns the texts as it lands, and the cut may
+    /// take an indent, blanks and empty lines from ahead of it. The caller says which write it makes: a text with lines
+    /// typed into it holds its resting text whole, as it would its cut.
+    function takeCut(subject, description) {
+        editor.writeTexts(subject, description, true)
+    }
+    function writeTexts(subject, description, cut) {
         editor.writingOwn = true
-        editor.rewrite(summaryArea, summaryView.contentItem, subject)
-        editor.rewrite(descBox, descBox.flick, description)
+        editor.rewrite(summaryArea, summaryView.contentItem, subject, cut)
+        editor.rewrite(descBox, descBox.flick, description, cut)
         editor.writingOwn = false
         if (editor.holding)
             editor.noteHeld()
     }
-    /// Writes `text` into `box` with the caret before the letter it stood before — a press that puts the caret in
-    /// turns the texts as it lands (`DetailsPane.startWriting`), and the cut may take an indent from ahead of it — and
-    /// `view`, the flickable the box scrolls in, where it stood. Assigning `text` sends the caret to the start, and the
-    /// view with it.
-    function rewrite(box, view, text) {
-        const at = box.cursorPosition - Math.max(0, box.text.indexOf(text))
+    /// Writes `text` into `box`, which scrolls in the flickable `view`: the `cut` of what it holds (`takeCut`), or
+    /// other words (`setTexts`). Assigning `text` sends the caret to the start, and the view with it.
+    function rewrite(box, view, text, cut) {
+        const at = cut ? text.length - editor.keptAtEnd(box.text.substring(box.cursorPosition), text)
+                       : Math.min(box.cursorPosition, text.length)
         const top = view.contentY
+        const line = box.cursorRectangle.y
         box.text = text
-        box.cursorPosition = Math.max(0, Math.min(at, text.length))
-        view.contentY = Math.max(0, Math.min(top, view.contentHeight - view.height))
+        box.cursorPosition = at
+        const sank = cut ? box.cursorRectangle.y - line : 0
+        view.contentY = Math.max(0, Math.min(top + sank, view.contentHeight - view.height))
+    }
+    /// How many letters at the end of `text` stand in `was` in that order. From the end, as the cut takes what ends a
+    /// line: read from the front, an empty line's own blanks would pass for the indent under it.
+    function keptAtEnd(was, text) {
+        let left = text.length
+        for (let i = was.length - 1; i >= 0 && left > 0; --i)
+            if (was[i] === text[left - 1])
+                --left
+        return text.length - left
     }
     /// Escape in one of the boxes: the caret goes, so the row that saves comes down. The text is the owner's to keep
     /// or drop — the details pane drops its draft (`DetailsPane.syncMessage`), the commit editor keeps it

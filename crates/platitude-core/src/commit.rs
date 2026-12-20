@@ -35,21 +35,41 @@ pub struct CommitOptions {
 /// summary is.
 pub fn join_message(subject: &str, body: &str) -> String {
     let subject = subject.trim();
+    let body = cleaned(body);
     if subject.is_empty() {
         return body.trim().to_string();
     }
-    let body = description(body);
     if body.is_empty() {
         return subject.to_string();
     }
     format!("{subject}\n\n{body}")
 }
 
-/// A description as a save writes it: the empty lines ahead of it and the
-/// blanks after it gone, its first line's indent kept — a list's or a code
-/// block's first line reads by it as the lines under it do.
-fn description(body: &str) -> &str {
-    body.trim_start_matches('\n').trim_end()
+/// What a save leaves of a text: what git's `--cleanup=whitespace` does
+/// (`strbuf_stripspace`) — the blanks at each line's end gone, git's alone,
+/// an ideographic space being a letter to it, and of the lines left empty
+/// only one between two that are not —, and at the text's very end any white
+/// space gone, which git would keep: an ideographic space slipped in there is
+/// no description, nor the end of one. An indent is kept, the first line's
+/// too: a list or a code block reads by it. The last line's break is left to
+/// [`normalized`].
+fn cleaned(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut parted = false;
+    for line in text.split('\n') {
+        let line = line.trim_end_matches([' ', '\t', '\r']);
+        if line.is_empty() {
+            parted = true;
+            continue;
+        }
+        if !out.is_empty() {
+            out.push_str(if parted { "\n\n" } else { "\n" });
+        }
+        parted = false;
+        out.push_str(line);
+    }
+    out.truncate(out.trim_end().len());
+    out
 }
 
 /// A message's line endings as the line breaks they are: `\r\n` and a lone
@@ -64,7 +84,7 @@ fn line_breaks(message: &str) -> String {
 /// blanks and blank lines kept (デザイン規約
 /// §リポジトリの文は原文で描く), its line endings alone read as line
 /// breaks. A field a caret comes into takes [`split_message`]'s cut
-/// instead, the one a save writes. Not git's `%s` / `%b`: those take the
+/// instead, the one a save leaves. Not git's `%s` / `%b`: those take the
 /// whole first paragraph as the subject, and the subject field holds one
 /// line.
 pub fn shown_message(message: &str) -> (String, String) {
@@ -76,13 +96,14 @@ pub fn shown_message(message: &str) -> (String, String) {
     )
 }
 
-/// Splits a commit message back into the editor's two fields, each in the
-/// cut [`join_message`] writes: the first line, and the rest without the
-/// separating blank line.
+/// Splits a commit message back into the editor's two fields, each as a save
+/// of them leaves it ([`join_message`], then git's own cleanup): the first
+/// line with anything on it, and the rest without the separating blank line.
 pub fn split_message(message: &str) -> (String, String) {
-    let message = line_breaks(message);
+    let message = cleaned(&line_breaks(message));
     let (subject, rest) = message.split_once('\n').unwrap_or((&message, ""));
-    (subject.trim().to_string(), description(rest).to_string())
+    let body = rest.strip_prefix('\n').unwrap_or(rest);
+    (subject.trim().to_string(), body.to_string())
 }
 
 /// Commits the staged content.
@@ -808,6 +829,39 @@ mod tests {
             ("subject".to_string(), "body\nmore".to_string()),
             "a lone CR is a line break too, as it is shown"
         );
+    }
+
+    /// git's `--cleanup=whitespace`, which every save goes through: the
+    /// blanks at a line's end, the empty lines around the message and all
+    /// but one of a run between two lines go, an indent stays. The blanks
+    /// are git's alone — an ideographic space is a letter to it — but at the
+    /// description's end, where any white space goes before git is handed it.
+    #[test]
+    fn a_message_is_taken_into_the_fields_as_a_save_leaves_it() {
+        let fields = |subject: &str, body: &str| (subject.to_string(), body.to_string());
+        assert_eq!(
+            split_message("s  \n\n \n  a \t\n\n\t\n\n  b\n\n"),
+            fields("s", "  a\n\n  b")
+        );
+        assert_eq!(
+            split_message("\n \ns\n\nb"),
+            fields("s", "b"),
+            "the summary is the first line with anything on it"
+        );
+        assert_eq!(
+            split_message("s\n\n一行目\u{3000}\n\u{3000}\n二行目"),
+            fields("s", "一行目\u{3000}\n\u{3000}\n二行目")
+        );
+        assert_eq!(join_message("s", "a  \n\n \n\nb"), "s\n\na\n\nb");
+        assert_eq!(join_message("", "\n  a  \n\n\nb"), "a\n\nb");
+
+        for ended in ["b\u{3000}", "b\u{a0}\n", "b\n\u{3000}\n\n"] {
+            assert_eq!(join_message("s", ended), "s\n\nb", "{ended:?}");
+            let recorded = format!("s\n\n{ended}");
+            assert_eq!(split_message(&recorded), fields("s", "b"), "{ended:?}");
+        }
+        assert_eq!(join_message("s", "\u{3000}"), "s", "no description");
+        assert_eq!(split_message("s\n\n\u{3000}"), fields("s", ""));
     }
 
     #[test]

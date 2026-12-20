@@ -270,6 +270,43 @@ async fn the_two_boxes_read_back_what_they_saved() {
     assert_eq!(commit::split_message(&message), boxes);
 }
 
+/// What the boxes take of a message is what saving them leaves, read off
+/// git: a message recorded with blanks a save strips — by
+/// `--cleanup=verbatim`, or by another tool — is saved as the boxes show it.
+#[tokio::test]
+async fn a_message_saved_as_the_boxes_took_it_is_the_one_they_showed() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "one\n", "subject");
+    let recorded = "s  \n\n \n  a \t\n\n\t\n\n  b\u{3000}\n\u{3000}\nc\u{3000}\n\n";
+    repo.git(&["commit", "--amend", "--cleanup=verbatim", "-m", recorded]);
+    let (exec, cancel) = env();
+    let repo_info = info(&repo).await;
+    let message = || commit::head_message(&exec, &repo.path, &cancel);
+    let read = message().await.expect("head message").expect("HEAD exists");
+    assert_eq!(
+        read,
+        recorded.trim_end_matches('\n'),
+        "kept as it was given"
+    );
+    let boxes = commit::split_message(&read);
+
+    commit::commit(
+        &exec,
+        &repo_info,
+        &commit::join_message(&boxes.0, &boxes.1),
+        CommitOptions {
+            amend: true,
+            ..CommitOptions::default()
+        },
+        &cancel,
+    )
+    .await
+    .expect("amend");
+
+    let left = message().await.expect("head message").expect("HEAD exists");
+    assert_eq!(left, format!("{}\n\n{}", boxes.0, boxes.1));
+}
+
 /// A reader's `i18n.logOutputEncoding` — set for a terminal that is not
 /// UTF-8 — would have git re-encode every message `log` prints; the
 /// executor pins it to UTF-8, which is what every reader here parses.

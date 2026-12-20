@@ -265,7 +265,7 @@ ColumnLayout {
                 || detailsPane.baseBody !== details.messageBody)
             return
         if (block.subjectText !== details.editSubject || block.bodyText !== details.editBody)
-            block.setTexts(details.editSubject, details.editBody)
+            block.takeCut(details.editSubject, details.editBody)
     }
     /// The plan's hold moved without the commit moving, which `syncMessage`'s guard misses (a row left `reword` —
     /// `RebasePlanModel::set_action` — or the draft for the row up arrived). A dropped draft left resting reads as

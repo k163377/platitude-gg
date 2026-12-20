@@ -127,6 +127,7 @@ Flickable {
     function showAuthor(on) { authorRow.showAuthor(on) }
     function setMessage(subject, body) { msgEditor.setMessage(subject, body) }
     function setTexts(subject, body) { msgEditor.setTexts(subject, body) }
+    function takeCut(subject, body) { msgEditor.takeCut(subject, body) }
     function callAttention() { msgEditor.callAttention() }
     function dropAttention() { msgEditor.dropAttention() }
     readonly property alias attention: msgEditor.attention
