@@ -3,11 +3,14 @@ import QtTest
 import platitude.ui
 import "chips.js" as Chips
 
-// HEAD's stand-in cuts its lanes at the node's edge with two clips, the row's own cell and the going-out
-// (`GraphHeadPin.nodeOutY`), and the cut stands on a whole device pixel of the window wherever the stand-in is put:
-// two clips meeting off one can both leave out the pixel there. Read through Qt's own mapping to the window, with the
-// list off a whole pixel and the pane under it moved after the stand-in has stood. The going-out's fade is read off
-// its canvas's own buffer, at the node's end where its box's clip cuts it.
+// HEAD's stand-in on its own, over a list cut down to what it reads there (`GraphHeadPin`).
+//
+// - It cuts its lanes at the node's edge with two clips, the row's own cell and the going-out
+//   (`GraphHeadPin.nodeOutY`), and the cut stands on a whole device pixel of the window wherever the stand-in is put:
+//   two clips meeting off one can both leave out the pixel there. Read through Qt's own mapping to the window, with the
+//   list off a whole pixel and the pane under it moved after the stand-in has stood. The going-out's fade is read off
+//   its canvas's own buffer, at the node's end where its box's clip cuts it.
+// - It wears the selection's ground where HEAD's own row would (`GraphRowDelegate.selected`).
 Item {
     id: root
     width: 600
@@ -68,6 +71,9 @@ Item {
             property real contentY: 0
             property real topMargin: Theme.spaceXs
             property int currentIndex: -1
+            property var chosenOids: ({})
+            property int chosenCount: 0
+            property bool stepsUnread: false
             property bool findOn: false
             property var dividers: columnDividers
         }
@@ -181,6 +187,49 @@ Item {
             verify(box.height !== boxHeight, "the cut moved")
             compare(ink.height, inkHeight, "the canvas's height as it was")
             tryVerify(() => paints.count > 0, undefined, "a paint for the moved cut")
+        }
+    }
+    TestCase {
+        name: "HeadPinGround"
+        when: windowShown
+
+        /// A commit other than HEAD's.
+        readonly property string other: "b".repeat(40)
+
+        function cleanup() {
+            view.chosenOids = ({})
+            view.chosenCount = 0
+            view.currentIndex = -1
+            view.stepsUnread = false
+        }
+
+        /// The choice is the whole highlight, and the list's current row only with nothing held or while a held arrow
+        /// runs ahead of the read: the current row is where the arrows go on from, which a press or a pass puts on
+        /// another commit of the choice.
+        function test_the_ground_is_the_one_heads_row_would_wear_data() {
+            const head = model.headRowOid
+            return [
+                { "tag": "held, the arrows on another", "held": [head, other], "current": 42, "unread": false,
+                  "picked": true },
+                { "tag": "taken out, the arrows on it", "held": [other, "c".repeat(40)], "current": 40,
+                  "unread": false, "picked": false },
+                { "tag": "an arrow run off it", "held": [head], "current": 42, "unread": true, "picked": false },
+                { "tag": "an arrow run onto it", "held": [other], "current": 40, "unread": true, "picked": true },
+                { "tag": "nothing held, on it", "held": [], "current": 40, "unread": false, "picked": true },
+                { "tag": "nothing held, elsewhere", "held": [], "current": 0, "unread": false, "picked": false },
+            ]
+        }
+        function test_the_ground_is_the_one_heads_row_would_wear(data) {
+            view.contentY = 50 * Theme.graphRowHeight
+            verify(pin.visible, "the stand-in stands")
+            const held = ({})
+            for (const oid of data.held)
+                held[oid] = true
+            view.chosenOids = held
+            view.chosenCount = data.held.length
+            view.currentIndex = data.current
+            view.stepsUnread = data.unread
+            compare(pin.picked, data.picked)
         }
     }
 }

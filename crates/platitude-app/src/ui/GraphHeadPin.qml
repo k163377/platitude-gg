@@ -144,9 +144,13 @@ Rectangle {
         const row = pin.graphModel.headRow
         return pin.wantedAt(row) && pin.view.originY + row * Theme.graphRowHeight < contentY
     }
-    /// The list's selection is on HEAD's row. The grounds read this, not each other's `visible` — that is the
-    /// effective one, false whenever the stand-in is hidden.
-    readonly property bool selected: pin.view.currentIndex === pin.headRow
+    /// HEAD's row would be drawn selected, by the row's own rule (`GraphRowDelegate.selected`): the choice says, and
+    /// the list's current row with nothing held or while a held arrow runs ahead of the read. The current row alone
+    /// is where the arrows go on from, which a press or a pass puts on another commit of the choice. The grounds read
+    /// this, not each other's `visible` — that is the effective one, false whenever the stand-in is hidden.
+    readonly property bool selected: pin.view.chosenCount > 0 && !pin.view.stepsUnread
+        ? pin.view.chosenOids[pin.standsFor] === true
+        : pin.view.currentIndex === pin.headRow
     /// Chips the window has already said are gone, left out as the rows leave them out (`encode::chips_shown`) —
     /// HEAD's own branch never is, but another on the same commit can be.
     readonly property var goneChips: pin.graphModel.goneChips
