@@ -10,7 +10,7 @@ use platitude_core::stash::{self, PushOptions};
 use platitude_core::status;
 
 #[tokio::test]
-async fn stash_push_drop_and_pop() {
+async fn a_pushed_stash_keeps_its_message_and_a_pop_puts_the_work_back() {
     let mut repo = TestRepo::init();
     repo.commit_file("a.txt", "one\n", "root");
     repo.write_file("a.txt", "edited\n");

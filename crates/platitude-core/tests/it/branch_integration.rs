@@ -9,7 +9,7 @@ use crate::support::exec::env;
 use platitude_core::branch::{self, CheckoutOutcome, CheckoutTarget, ResetMode};
 
 #[tokio::test]
-async fn branch_create_switch_rename_delete() {
+async fn a_branch_made_stands_by_until_it_is_switched_to() {
     let mut repo = TestRepo::init();
     repo.commit_file("a.txt", "one\n", "root");
     let (exec, cancel) = env();
@@ -19,37 +19,45 @@ async fn branch_create_switch_rename_delete() {
         .expect("create");
     assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "main");
 
-    branch::checkout(
-        &exec,
-        &repo.path,
-        &CheckoutTarget::Branch {
-            name: "feature".into(),
-        },
-        &cancel,
-    )
-    .await
-    .expect("switch");
+    let feature = CheckoutTarget::Branch {
+        name: "feature".into(),
+    };
+    branch::checkout(&exec, &repo.path, &feature, &cancel)
+        .await
+        .expect("switch");
     assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "feature");
+}
 
-    branch::rename(&exec, &repo.path, "feature", "renamed", false, &cancel)
+#[tokio::test]
+async fn renaming_the_branch_head_is_on_takes_head_along() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "one\n", "root");
+    let (exec, cancel) = env();
+
+    branch::rename(&exec, &repo.path, "main", "renamed", false, &cancel)
         .await
         .expect("rename");
-    assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "renamed");
 
-    branch::checkout(
-        &exec,
-        &repo.path,
-        &CheckoutTarget::Branch {
-            name: "main".into(),
-        },
-        &cancel,
-    )
-    .await
-    .expect("switch back");
-    branch::delete(&exec, &repo.path, "renamed", false, &cancel)
+    assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "renamed");
+    assert_eq!(
+        repo.git(&["branch", "--format=%(refname:short)"]),
+        "renamed",
+        "the old name is gone"
+    );
+}
+
+#[tokio::test]
+async fn a_merged_branch_is_deleted_without_force() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "one\n", "root");
+    repo.git(&["branch", "done"]);
+    let (exec, cancel) = env();
+
+    branch::delete(&exec, &repo.path, "done", false, &cancel)
         .await
         .expect("delete merged branch");
-    assert!(!repo.git(&["branch", "--list"]).contains("renamed"));
+
+    assert!(!repo.git_ok(&["rev-parse", "--verify", "--quiet", "refs/heads/done"]));
 }
 
 #[tokio::test]
