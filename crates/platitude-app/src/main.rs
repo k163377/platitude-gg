@@ -5,6 +5,7 @@
 
 mod encode;
 mod harness;
+mod held_escape;
 mod hub;
 mod inherited;
 mod input_clock;
@@ -105,6 +106,7 @@ fn main() {
     let mut app = QGuiApplication::new();
     // Before any window: the first press is heard with its time.
     input_clock::install();
+    held_escape::install();
     let mut engine = QQmlApplicationEngine::new();
     qml_engine::arm(engine.pin_mut());
     preview_images::install(engine.pin_mut());

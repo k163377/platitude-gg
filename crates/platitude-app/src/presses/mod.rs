@@ -18,6 +18,7 @@ mod builds;
 mod child;
 mod clock;
 mod double;
+mod escape;
 mod hand;
 mod hold;
 mod reclick;

@@ -69,8 +69,10 @@ fn qml_side() {
         return;
     };
     let mut app = QGuiApplication::new();
-    // As the app's `main` does: the scene's presses are heard with their times.
+    // As the app's `main` does: the scene's presses are heard with their
+    // times, and a held Escape is one press.
     crate::input_clock::install();
+    crate::held_escape::install();
     let mut engine = QQmlApplicationEngine::new();
     crate::qml_engine::arm(engine.pin_mut());
     // Before the scene loads: its window gives the engine a controller of its own only where it has none.

@@ -36,6 +36,8 @@ fn main() {
 const METATYPE_H: &str = "src/encode/metatype.h";
 /// The header of the input clock's event filter, named for the same graph.
 const INPUT_CLOCK_H: &str = "src/input_clock.h";
+/// The header of the held Escape's event filter, named for the same graph.
+const HELD_ESCAPE_H: &str = "src/held_escape.h";
 /// The headers of the harness's keys and mouse, named for the same graph.
 const KEYS_H: &str = "src/harness/keys.h";
 const MOUSE_H: &str = "src/harness/mouse.h";
@@ -50,11 +52,11 @@ const PRESS_TURNS_H: &str = "src/presses/turns.h";
 /// streams a picture through (`src/preview_decode.rs`): the C++ classes
 /// their bridges generate, against Qt Quick. The slot wires' metatypes
 /// (`src/encode/metatype.rs`, its header [`METATYPE_H`]). The input clock's
-/// event filter (`src/input_clock.rs`, its header [`INPUT_CLOCK_H`]). The
-/// harness's keys
-/// and mouse (`src/harness/keys.rs` / `mouse.rs`, their headers [`KEYS_H`] /
-/// [`MOUSE_H`]), with the `automation` feature alone: the modules are the
-/// harness's, out of the shipped build.
+/// event filter (`src/input_clock.rs`, its header [`INPUT_CLOCK_H`]) and
+/// the held Escape's (`src/held_escape.rs`, its header [`HELD_ESCAPE_H`]).
+/// The harness's keys and mouse (`src/harness/keys.rs` / `mouse.rs`, their
+/// headers [`KEYS_H`] / [`MOUSE_H`]), with the `automation` feature alone:
+/// the modules are the harness's, out of the shipped build.
 /// The presses tests' hand, clock and builds (`src/presses/hand.rs` /
 /// `clock.rs` / `builds.rs`, their headers [`PRESS_HAND_H`] /
 /// [`PRESS_CLOCK_H`] / [`PRESS_BUILDS_H`]), in the dev profile
@@ -63,6 +65,7 @@ const PRESS_TURNS_H: &str = "src/presses/turns.h";
 fn build_bridges() {
     println!("cargo:rerun-if-changed={METATYPE_H}");
     println!("cargo:rerun-if-changed={INPUT_CLOCK_H}");
+    println!("cargo:rerun-if-changed={HELD_ESCAPE_H}");
     println!("cargo:rerun-if-changed={KEYS_H}");
     println!("cargo:rerun-if-changed={MOUSE_H}");
     println!("cargo:rerun-if-changed={PRESS_HAND_H}");
@@ -74,7 +77,8 @@ fn build_bridges() {
         .file("src/preview_images.rs")
         .file("src/preview_decode.rs")
         .file("src/encode/metatype.rs")
-        .file("src/input_clock.rs");
+        .file("src/input_clock.rs")
+        .file("src/held_escape.rs");
     if std::env::var_os("CARGO_FEATURE_AUTOMATION").is_some() {
         bridges = bridges
             .file("src/harness/keys.rs")

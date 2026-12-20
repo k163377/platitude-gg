@@ -866,8 +866,6 @@ Rectangle {
         // `sequences`: Cancel is more than one key on some platforms, and `sequence` takes only the first (Qt warns).
         sequences: [StandardKey.Cancel]
         enabled: bar.shown
-        // The Escape that read the report over the question, held on, walks away from nothing (`NoticeBar`).
-        autoRepeat: false
         // The ✕'s own body (`dismiss`).
         onActivated: bar.dismiss()
     }
