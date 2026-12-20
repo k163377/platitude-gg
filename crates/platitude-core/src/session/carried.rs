@@ -902,26 +902,12 @@ mod tests {
         );
     }
 
-    /// A consumer that reads nothing it is told.
-    struct Unheard;
-
-    impl crate::session::SessionSink for Unheard {
-        fn event(&self, _: crate::session::SessionEvent) {}
-    }
-
     /// The listing that leaves the worktree out can be as far off as the
     /// removal's end: this tree's poll stands aside for the write. Every git
     /// here fails at its spawn; a read that began says so by what it answers.
     #[tokio::test]
     async fn the_pace_reads_no_worktree_git_is_deleting() {
-        let session = crate::session::RepoSession::open(
-            crate::refusing::git().0,
-            tokio::runtime::Handle::current(),
-            crate::refusing::nowhere(),
-            Arc::new(Unheard),
-            None,
-            crate::session::RuleBook::default(),
-        );
+        let session = crate::session::tests::refusing::session(Default::default());
         session.other_worktrees.list(listed_as(&["going"]));
         let going = key("going");
         let read = async || {

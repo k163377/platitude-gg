@@ -594,13 +594,6 @@ mod tests {
             .expect("the timer's task ended cleanly");
     }
 
-    /// A consumer that reads nothing it is told.
-    struct Unheard;
-
-    impl SessionSink for Unheard {
-        fn event(&self, _: SessionEvent) {}
-    }
-
     /// Off outranks hidden, and both are answered ahead of the slot and of a
     /// repository: this session's git cannot run and its path is none.
     #[tokio::test]
@@ -612,14 +605,8 @@ mod tests {
             (None, Hiding::from_keys([TAGS]), Disabled),
             (Some(ten_minutes), Hiding::from_keys([TAGS]), Hidden),
         ] {
-            let session = RepoSession::open(
-                crate::refusing::git().0,
-                tokio::runtime::Handle::current(),
-                crate::refusing::nowhere(),
-                Arc::new(Unheard),
-                None,
-                RuleBook::new(Arc::new(hidden.clone())),
-            );
+            let rules = RuleBook::new(Arc::new(hidden.clone()));
+            let session = crate::session::tests::refusing::session(rules);
             session.set_auto_fetch(interval);
             let asked = session.refresh_remote_tags_tracked().outcome();
             assert_eq!(
