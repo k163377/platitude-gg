@@ -188,7 +188,7 @@ Rectangle {
     readonly property real rowMidY: pin.rowY + Theme.graphRowHeight / 2
     /// A hairline past the node's edge: the row's own cell is cut here and the going-out takes over (user decision):
     /// from the row's bottom edge, the darkening would start late by the row's empty lower half. On a whole pixel of
-    /// the window (`onWindowPixel`): the two clips meet here (`tst_headpincut.qml`).
+    /// the window (`onWindowPixel`): the two clips meet here (`tst_headpin.qml`).
     readonly property real nodeOutY: pin.onWindowPixel(pin.rowMidY
         + (pin.rowAbove ? 1 : -1) * (Metrics.nodeIcon / 2 + Theme.borderWidth))
     /// The stand-in's top in the window as drawn (`WindowPixels.drawnY`): a band opening above the pane moves the pane,
