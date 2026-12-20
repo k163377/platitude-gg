@@ -63,7 +63,8 @@ AppMenu {
         property string lockReason: ""
         /// The making side (`standOn`): the commit a new worktree starts on, how the row's own branch goes out
         /// (`branch` / `track`), the branch, the commit a tracking one starts at and the remote branch it follows,
-        /// and where it goes — the path, the folder and what is in the way there.
+        /// and where it goes (`NavSectionModel.newWorktreeFor`) — the path, the folder, what is in the way there and
+        /// the part of the name the system keeps.
         property string oid: ""
         property string checkout: ""
         property string branch: ""
@@ -72,6 +73,7 @@ AppMenu {
         property string addPath: ""
         property string place: ""
         property string taken: ""
+        property string kept: ""
         /// What a greyed `worktree add` names: the local branch a remote row lands on, and the worktree holding the
         /// branch (`holderLeaf`, the repository's own wearing the house).
         property string local: ""
@@ -82,9 +84,8 @@ AppMenu {
     /// Stands the card on a row, off what the carrying menu read for it (`RefMenuFacts.stand`): the rows core
     /// answered (`menu` — which there are and why each greys, and `worktreeAdd`, how the row's own branch goes out);
     /// the worktree the row's lead names (`lead.card` — `NavSectionModel.leadOf`, undefined for none); the row's
-    /// commit `oid`; where a new worktree goes (`lead.place` — its path, its folder and what is in the way there,
-    /// undefined for nowhere); and the row and where it leads (`lead` — the branch it takes out, and the worktree
-    /// holding it).
+    /// commit `oid`; where a new worktree goes (`lead.place`, undefined for nowhere); and the row and where it leads
+    /// (`lead` — the branch it takes out, and the worktree holding it).
     function standOn(facts) {
         const lead = facts.lead
         const worktree = lead.card
@@ -106,6 +107,7 @@ AppMenu {
         state.addPath = place === undefined ? "" : place.path
         state.place = place === undefined ? "" : place.name
         state.taken = place === undefined ? "" : place.taken
+        state.kept = place === undefined ? "" : place.kept
         state.local = lead.local
         state.holderLeaf = lead.called
         state.holderHome = lead.home
@@ -127,21 +129,21 @@ AppMenu {
     }
     // Names the folder it makes, as `worktree remove` names the one it takes (デザイン規約 §ref の種別「名前の印」);
     // greyed with the reason where the branch is out already — git keeps it to one worktree —, where its own row takes
-    // it out, where no place is known, or where something is in the way there, warned of before the press (user
-    // decision — ask before changing).
+    // it out, where no place is known, or where something is in the way there or the system keeps the folder's name,
+    // warned of before the press (user decision — ask before changing).
     AppMenuItem {
         id: refWorktreeAddItem
+        readonly property var place: ({ "taken": state.taken, "name": state.place, "kept": state.kept })
         code: "worktree add"
         nameMark: "tree"
         codeName: state.place
         growsForText: false
         word: "worktree-add"
-        whyNames: ({ "holder": state.holderLeaf, "local": state.local,
-                     "place": { "taken": state.taken, "name": state.place } })
+        whyNames: ({ "holder": state.holderLeaf, "local": state.local, "place": refWorktreeAddItem.place })
         // The name at the end of that line wears its mark, as it does on its row (デザイン規約 §ref の種別).
         reasonMarkWord: refWorktreeAddItem.why === "held" ? state.holderLeaf
                       : refWorktreeAddItem.why === "local" ? state.local
-                      : refWorktreeAddItem.why === "taken" ? state.place : ""
+                      : refWorktreeAddItem.why === "taken" ? Words.worktreePlaceMark(refWorktreeAddItem.place) : ""
         reasonMarkKind: refWorktreeAddItem.why === "held" && state.holderHome ? "home"
                       : refWorktreeAddItem.why === "local" ? "branch" : "tree"
         onTriggered: worktreeMenu.worktreeAddRequested(state.checkout, state.branch, state.start, state.follows,

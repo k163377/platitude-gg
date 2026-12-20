@@ -224,6 +224,6 @@ QtObject {
         const clashed = Words.nameClashed(clash, false)
         if (clashed !== "")
             return clashed
-        return place === undefined ? "" : Words.worktreePlaceTaken(place.taken, place.name)
+        return Words.worktreePlaceTaken(place)
     }
 }

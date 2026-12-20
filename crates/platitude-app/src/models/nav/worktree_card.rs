@@ -104,16 +104,32 @@ pub struct NewWorktree {
     pub path: String,
     /// Its last segment — the worktree's name on screen once it stands there.
     pub name: String,
-    /// What is in the way, empty for nothing. Both: `listed` (git still lists
-    /// a worktree at that path — its folder may be gone) and `folder` —
-    /// something in the folder for a new one (git makes a worktree in an empty
-    /// folder), anything there at all for a rename (git would move into it). A
-    /// rename's only: `case` (the same folder to a disk that ignores case) and
-    /// what the system keeps out of a name — `character`, `device`, `trailing`.
+    /// What is in the way, empty for nothing. Both: what the system keeps out
+    /// of a name — `character`, `device`, `trailing` (`kept_out`) —,
+    /// `listed` (git still lists a worktree at that path — its folder may be
+    /// gone) and `folder` — something in the folder for a new one (git makes a
+    /// worktree in an empty folder), anything there at all for a rename (git
+    /// would move into it). A rename's only: `case` (the same folder to a disk
+    /// that ignores case).
     pub taken: String,
     /// What the system keeps out of the name, where `taken` says so: the
     /// character, the device's name, or the last letter. Empty otherwise.
     pub kept: String,
+}
+
+/// What this system keeps out of a folder's `name` (`Disk::refuses`), as
+/// `NewWorktree` says it: its `taken`, and the part of the name in `kept`.
+/// `None` for a name it takes.
+fn kept_out(name: &str) -> Option<(&'static str, String)> {
+    use platitude_core::worktrees::{Disk, DiskRefusal};
+    Some(match Disk::HERE.refuses(name)? {
+        DiskRefusal::Character(c) => ("character", c.to_string()),
+        DiskRefusal::Device => (
+            "device",
+            name.split('.').next().unwrap_or_default().to_string(),
+        ),
+        DiskRefusal::Trailing(c) => ("trailing", c.to_string()),
+    })
 }
 
 impl Record for NewWorktree {
@@ -145,8 +161,8 @@ impl NavSectionModel {
     }
 
     /// Where a new worktree for `branch` goes, beside the repository's own
-    /// worktree (`MAIN` row). `None` before the listing names that worktree,
-    /// and for an empty name.
+    /// worktree (`MAIN` row), and what is in the way there (`taken`). `None`
+    /// before the listing names that worktree, and for an empty name.
     ///
     /// The folder is looked at on disk here, once per ask: the box asks per
     /// keystroke, and a row's lead (`leadOf`) as its menu opens and as it
@@ -158,29 +174,31 @@ impl NavSectionModel {
         if path.is_empty() {
             return None;
         }
+        let name = crate::urlpath::path_leaf(&path).to_string();
         let key = platitude_core::session::same_path_key(&path);
-        let taken = if rows
+        let (taken, kept) = if let Some(refused) = kept_out(&name) {
+            refused
+        } else if rows
             .iter()
             .any(|row| platitude_core::session::same_path_key(&row.full) == key)
         {
-            "listed"
+            ("listed", String::new())
         } else if !platitude_core::worktrees::folder_free(std::path::Path::new(&path)) {
-            "folder"
+            ("folder", String::new())
         } else {
-            ""
+            ("", String::new())
         };
         Some(NewWorktree {
-            name: crate::urlpath::path_leaf(&path).to_string(),
+            name,
             taken: taken.to_string(),
             path,
-            kept: String::new(),
+            kept,
         })
     }
 
     /// Where the worktree at `from` goes renamed `name` — beside where it is
     /// (`renamed_worktree_path`) — and what is in the way there, said in
-    /// `taken`: what this system keeps out of the name (`character`, `device`,
-    /// `trailing` — `Disk::refuses`, with `kept` the part it keeps), `case`
+    /// `taken`: what this system keeps out of the name (`kept_out`), `case`
     /// (only the letters' case differs, and the disk calls that the same
     /// folder), `listed` (git lists another worktree there), `folder` (anything
     /// at all is there: git would move the worktree into it), or empty — the
@@ -189,9 +207,7 @@ impl NavSectionModel {
     /// folder's, and for a path with no parent.
     pub(super) fn renamed_worktree(&self, from: &str, name: &str) -> Option<NewWorktree> {
         use platitude_core::session::same_path_key;
-        use platitude_core::worktrees::{
-            Disk, DiskRefusal, is_folder_name, path_free, renamed_worktree_path,
-        };
+        use platitude_core::worktrees::{is_folder_name, path_free, renamed_worktree_path};
         if !is_folder_name(name) {
             return None;
         }
@@ -200,16 +216,7 @@ impl NavSectionModel {
             return None;
         }
         let own = path == from.trim_end_matches('/');
-        let refused = Disk::HERE.refuses(name).filter(|_| !own);
-        if let Some(refused) = refused {
-            let (taken, kept) = match refused {
-                DiskRefusal::Character(c) => ("character", c.to_string()),
-                DiskRefusal::Device => (
-                    "device",
-                    name.split('.').next().unwrap_or_default().to_string(),
-                ),
-                DiskRefusal::Trailing(c) => ("trailing", c.to_string()),
-            };
+        if let Some((taken, kept)) = kept_out(name).filter(|_| !own) {
             return Some(NewWorktree {
                 name: name.to_string(),
                 taken: taken.to_string(),
@@ -637,6 +644,28 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(empty, "");
         assert_eq!(holding, "folder");
+    }
+
+    /// A folder this system keeps out of a name is said before the disk is
+    /// looked at, with the part it keeps — on Windows; elsewhere the same
+    /// branches have their place. A slash makes the folder another name.
+    #[test]
+    fn a_new_worktrees_folder_the_system_keeps_has_its_reason() {
+        let model = worktrees();
+        let answer = |branch: &str| {
+            let place = model.new_worktree(branch).expect("a place");
+            (place.taken, place.kept)
+        };
+        let owed = [("a|b", ("character", "|")), ("aux.x", ("device", "aux"))];
+        for (branch, (taken, kept)) in owed {
+            let want = if cfg!(windows) {
+                (taken.to_string(), kept.to_string())
+            } else {
+                (String::new(), String::new())
+            };
+            assert_eq!(answer(branch), want, "{branch:?}");
+        }
+        assert_eq!(answer("fix/aux"), (String::new(), String::new()));
     }
 
     /// A listing naming no worktree of the repository's own is a bare

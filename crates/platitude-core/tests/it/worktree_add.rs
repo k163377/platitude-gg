@@ -623,6 +623,43 @@ mod periodic {
         assert!(repo.git_ok(&["rev-parse", "--verify", "--quiet", "refs/heads/lst"]));
     }
 
+    /// The same for a folder Windows keeps for itself, whose branch's name a
+    /// reftable store takes (one that keeps refs as files turns it down
+    /// first). The branch there, its worktree is turned down again.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "git making the -b branch before Windows turns the folder down: not worth the pre-merge run"]
+    fn git_makes_the_branch_before_windows_turns_the_folder_down() {
+        let Some(mut repo) = TestRepo::init_reftable() else {
+            return;
+        };
+        repo.commit_file("a.txt", "a\n", "root");
+        for name in ["con", "a|b"] {
+            let worktree = beside(&repo, name);
+
+            repo.git_expect_failure(&[
+                "worktree",
+                "add",
+                "-b",
+                name,
+                "--",
+                &worktree.to_string_lossy(),
+            ]);
+
+            assert!(
+                repo.git_ok(&[
+                    "show-ref",
+                    "--verify",
+                    "--quiet",
+                    &format!("refs/heads/{name}")
+                ]),
+                "{name}"
+            );
+            repo.git_expect_failure(&["worktree", "add", "--", &worktree.to_string_lossy(), name]);
+            assert!(!listed(&mut repo, &worktree), "{name}");
+        }
+    }
+
     /// What git does with a `-b` name opening with `-`: its own `git branch`
     /// gets the name with nothing to end the options before it, so the name
     /// runs as one — `-m` renames the branch out here to the start commit.

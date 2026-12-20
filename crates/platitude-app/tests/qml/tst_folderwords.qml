@@ -2,9 +2,10 @@ import QtQuick
 import QtTest
 import platitude.ui.words
 
-// What a worktree's rename box says of the folder name typed into it (`Words.worktreeRenameRefused`), from the place
-// `NavSectionModel.renamedWorktreeFor` answered: what Windows keeps out of a name names the part it keeps, and a name
-// with nothing in its way says nothing (デザイン規約 §worktree の名前を変える).
+// What a worktree's rename box says of the folder name typed into it (`Words.worktreeRenameRefused`), and a new
+// worktree's row and box of the folder it would go in (`Words.worktreePlaceTaken`), from the place
+// `NavSectionModel.renamedWorktreeFor` / `newWorktreeFor` answered: what Windows keeps out of a name names the part it
+// keeps, and a name with nothing in its way says nothing (デザイン規約 §worktree を作る / §worktree の名前を変える).
 Item {
     TestCase {
         name: "FolderWords"
@@ -14,12 +15,13 @@ Item {
         }
 
         function test_what_windows_keeps_out_names_the_part_it_keeps() {
-            compare(Words.worktreeRenameRefused("why?", place("character", "?")),
-                    "Not a folder name on Windows — ? is not allowed")
-            compare(Words.worktreeRenameRefused("con.txt", place("device", "con")),
-                    "Not a folder name on Windows — con is kept for a device")
-            compare(Words.worktreeRenameRefused("dot.", place("trailing", ".")),
-                    "Not a folder name on Windows — it cannot end in a dot")
+            const said = [["why?", "character", "?", "Not a folder name on Windows — ? is not allowed"],
+                          ["con.txt", "device", "con", "Not a folder name on Windows — con is kept for a device"],
+                          ["dot.", "trailing", ".", "Not a folder name on Windows — it cannot end in a dot"]]
+            for (const [typed, taken, kept, words] of said) {
+                compare(Words.worktreeRenameRefused(typed, place(taken, kept)), words)
+                compare(Words.worktreePlaceTaken(place(taken, kept)), words)
+            }
         }
 
         /// Where the second click opens no box, the notice bar says the folder cannot be renamed, then what the
@@ -35,15 +37,21 @@ Item {
             for (const taken of ["character", "device", "trailing"]) {
                 const p = place(taken, "?")
                 compare(Words.worktreeRenameMark(Words.worktreeRenameRefused("x", p), p), "", taken)
+                compare(Words.worktreeNameMark(Words.worktreePlaceTaken(p), p), "", taken)
             }
-            const there = place("folder")
-            compare(Words.worktreeRenameMark(Words.worktreeRenameRefused("x", there), there), "x")
+            for (const taken of ["listed", "folder"]) {
+                const there = place(taken)
+                compare(Words.worktreeRenameMark(Words.worktreeRenameRefused("x", there), there), "x", taken)
+                compare(Words.worktreeNameMark(Words.worktreePlaceTaken(there), there), "x", taken)
+            }
         }
 
         function test_a_free_name_says_nothing() {
             compare(Words.worktreeRenameRefused("loose", place("")), "")
             compare(Words.worktreeRenameRefused("a/b", undefined), "Not a folder name")
             compare(Words.worktreeRenameRefused(" ", place("")), "A name is needed")
+            compare(Words.worktreePlaceTaken(place("")), "")
+            compare(Words.worktreePlaceTaken(undefined), "", "no place is known yet")
         }
     }
 }

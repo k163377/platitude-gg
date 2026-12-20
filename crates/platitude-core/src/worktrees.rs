@@ -274,6 +274,12 @@ pub enum WorktreeOn {
 /// the branch too (`git_makes_the_branch_before_it_turns_a_listed_place_down`);
 /// the screen answers that one before the press.
 ///
+/// So is a folder of a name this system does not take ([`Disk::refuses`]),
+/// which the menus answer before the press too: git makes no worktree
+/// there — its record's folder under `.git/worktrees` takes the same name
+/// first —, but leaves the `-b` branch behind
+/// (`git_makes_the_branch_before_windows_turns_the_folder_down`).
+///
 /// So is a `-b` name opening with `-`, which the name box never sends
 /// (`ref_name::refusal`): git hands the name to its own `git branch`
 /// with nothing to end the options before it, and it runs as one (`-m`
@@ -305,6 +311,12 @@ pub async fn add(
     if let Some(made) = made.filter(|made| crate::branch::reads_as_option(made)) {
         return Err(GitError::Rejected {
             message: format!("'{made}' opens with '-', which git would read as an option"),
+        });
+    }
+    let leaf = Path::new(path).file_name().and_then(|leaf| leaf.to_str());
+    if leaf.is_some_and(|leaf| Disk::HERE.refuses(leaf).is_some()) {
+        return Err(GitError::Rejected {
+            message: format!("'{path}' is not a folder this system can hold"),
         });
     }
     if !folder_free(Path::new(path)) {
@@ -478,7 +490,8 @@ pub enum Disk {
     Posix,
 }
 
-/// What Windows keeps out of a folder's name, as `git worktree move` meets it.
+/// What Windows keeps out of a folder's name, as `git worktree move` meets it;
+/// `git worktree add` makes no worktree under any of them ([`add`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiskRefusal {
     /// One of `< > : " | ? *`: git answers `Invalid argument` and nothing moves.
@@ -503,8 +516,9 @@ impl Disk {
 
     /// What this system keeps out of `name`, a name [`is_folder_name`]
     /// answered; `None` where it takes it. Asked before the press (the
-    /// rename box's `taken`) and again before git runs ([`check_move`],
-    /// which only a test on Windows sees ask). The verbs pair an
+    /// `taken` of a rename's place and of a new worktree's) and again before
+    /// git runs ([`check_move`], [`add`] — only a test on Windows sees them
+    /// ask). The verbs pair an
     /// `Arg::IsOnWindows` row with the same argument's row for the other
     /// systems.
     #[must_use]
@@ -916,6 +930,30 @@ mod tests {
             assert_eq!(report.name, "occupied");
             assert!(report.fact.is_empty(), "the screen writes the reason");
             assert_eq!(asked.count(), 0, "{taken:?}: {:?}", asked.displays());
+        }
+    }
+
+    /// Asked of git, it would leave the `-b` branch behind ([`add`]).
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_folder_windows_keeps_is_turned_down_before_git() {
+        for name in ["con", "a|b"] {
+            let (exec, asked) = refusing::git();
+            let err = add(
+                &exec,
+                &refusing::nowhere(),
+                &renamed_worktree_path(&free_place(), name),
+                &WorktreeOn::NewBranch {
+                    name: name.to_string(),
+                    start: "0123abcd".to_string(),
+                },
+                name,
+                &CancellationToken::new(),
+            )
+            .await
+            .expect_err("no folder of that name");
+            assert!(matches!(err, GitError::Rejected { .. }), "{name:?}: {err}");
+            assert_eq!(asked.count(), 0, "{name:?}: {:?}", asked.displays());
         }
     }
 

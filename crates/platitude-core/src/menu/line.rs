@@ -214,7 +214,8 @@ pub enum Placing {
     Nowhere(Nowhere),
     /// In the folder beside the repository's own worktree
     /// (`worktrees::worktrees_folder`); `taken`: something stands where the
-    /// row's own branch would go out.
+    /// row's own branch would go out, or the system keeps that folder's name
+    /// (`worktrees::Disk`).
     Beside { taken: bool },
 }
 
@@ -463,7 +464,8 @@ pub enum Why {
     WorktreesUnread,
     /// New worktrees have nowhere to go, and why ([`Placing::Nowhere`]).
     Nowhere(Nowhere),
-    /// Something stands where the new worktree would go.
+    /// Something stands where the new worktree would go, or the system keeps
+    /// that folder's name ([`Placing::Beside`]).
     PlaceTaken,
     /// The tab's branch and its upstream have both moved: merging and
     /// rebasing are the reader's to choose between, and git's settings do

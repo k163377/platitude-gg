@@ -64,18 +64,18 @@ Item {
     /// nothing: `here` (a `Create worktree here…` row), `checkout` (a `worktree add` row, how it takes the branch out)
     /// and `out` (why that greys — with none, `taken` where something is in the way) as core answers them; `branch`
     /// (the local branch the row lands on), `start` (the remote branch a tracking one follows) and `holderLeaf`
-    /// (the worktree holding it) as the row's lead says them, with `path` / `place` / `taken` as the place it would
-    /// go — none without a `checkout`.
+    /// (the worktree holding it) as the row's lead says them, with `path` / `place` / `taken` / `kept` as the place it
+    /// would go — none without a `checkout`.
     function making(fields) {
         const all = Object.assign({ "here": false, "checkout": "", "out": "", "branch": "", "start": "",
-                                    "holderLeaf": "", "path": "", "place": "", "taken": "" },
+                                    "holderLeaf": "", "path": "", "place": "", "taken": "", "kept": "" },
                                   fields)
         return root.stand({
             "lead": { "kind": all.start !== "" ? "remote" : "branch",
                       "full": all.start !== "" ? all.start : all.branch, "local": all.branch, "leads": "",
                       "path": "", "called": all.holderLeaf, "home": false, "cardHere": false, "placing": "free",
                       "place": all.checkout === "" ? undefined
-                             : { "path": all.path, "name": all.place, "taken": all.taken } },
+                             : { "path": all.path, "name": all.place, "taken": all.taken, "kept": all.kept } },
             "menu": root.menuOf(Object.assign(all.here ? { "worktree-here": "" } : {},
                                               all.checkout === "" ? {}
                                               : { "worktree-add": all.out !== "" ? all.out
@@ -847,6 +847,12 @@ Item {
                 "path": "C:/work/repo.worktrees/fix-listed", "place": "fix-listed", "taken": "listed" }))
             compare(card.worktreeAddItem.blockedReason, "Taken by another worktree — fix-listed")
             compare(card.worktreeAddItem.tipMarkWord, "fix-listed")
+
+            root.offer(root.making({
+                "here": true, "checkout": "branch", "branch": "con", "path": "C:/work/repo.worktrees/con",
+                "place": "con", "taken": "device", "kept": "con" }))
+            compare(card.worktreeAddItem.blockedReason, "Not a folder name on Windows — con is kept for a device")
+            compare(card.worktreeAddItem.tipMarkWord, "", "a name Windows keeps is no worktree's")
 
             // The branch already out — here, or in the worktree named — greys the row on that, whatever the place.
             root.offer(root.making({

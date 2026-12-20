@@ -176,23 +176,36 @@ QtObject {
         return why === Words.nameClashed(clash, tag) ? Words.clashMarks(clash, tag, remote !== "") : []
     }
 
-    /// Why a new worktree cannot go where it would, said by the `worktree add` row's hover and the name box's
-    /// tip alike (`NavSectionModel.newWorktreeFor`'s `taken`): what is in the way, then the worktree's folder behind a
-    /// dash, where the tip stands the tree mark (`worktreeNameMark`, デザイン規約 §ref の種別「名前の印」).
-    function worktreePlaceTaken(taken, name) {
-        switch (taken) {
+    /// Why a new worktree cannot go to `place` (`NavSectionModel.newWorktreeFor`'s answer, undefined for none), said by
+    /// the `worktree add` row's hover and the name box's tip alike: what is in the way, then the worktree's folder
+    /// behind a dash, where the tip stands the tree mark (`worktreeNameMark`, デザイン規約 §ref の種別「名前の印」) — or
+    /// what Windows keeps out of the folder's name (`worktrees::Disk`), where git makes no worktree.
+    function worktreePlaceTaken(place) {
+        if (place === undefined)
+            return ""
+        switch (place.taken) {
+        //: %1 is the character Windows does not allow, such as ?.
+        case "character": return qsTr("Not a folder name on Windows — %1 is not allowed").arg(place.kept)
+        //: %1 is the device name Windows keeps, such as CON.
+        case "device": return qsTr("Not a folder name on Windows — %1 is kept for a device").arg(place.kept)
+        // A dot only: the boxes ask with the spaces at the ends cut off, so a trailing space never reaches here.
+        case "trailing": return qsTr("Not a folder name on Windows — it cannot end in a dot")
         //: %1 is the folder the new worktree would be made in, named as the worktree git still lists there.
-        case "listed": return qsTr("Taken by another worktree — %1").arg(name)
+        case "listed": return qsTr("Taken by another worktree — %1").arg(place.name)
         //: %1 is the folder the new worktree would be made in.
-        case "folder": return qsTr("The folder is not empty — %1").arg(name)
+        case "folder": return qsTr("The folder is not empty — %1").arg(place.name)
         default: return ""
         }
+    }
+    /// The folder a sentence about `place` names behind the tree mark (`worktreePlaceTaken` / `worktreeRenameRefused`):
+    /// one with something in the way there. A name Windows keeps is no worktree's, and the sentence names the part.
+    function worktreePlaceMark(place) {
+        return place !== undefined && (place.taken === "listed" || place.taken === "folder") ? place.name : ""
     }
     /// The word a worktree-making tip stands the tree mark in front of: the folder, where `why` is the sentence
     /// `worktreePlaceTaken` wrote about `place` — asked of the sentence shown, as the delete table's rows ask.
     function worktreeNameMark(why, place) {
-        return place !== undefined && why !== "" && why === Words.worktreePlaceTaken(place.taken, place.name)
-               ? place.name : ""
+        return why === Words.worktreePlaceTaken(place) ? Words.worktreePlaceMark(place) : ""
     }
 
     /// Why a worktree's folder cannot take the name typed into its rename box — the graph's box and the left menu's
@@ -204,25 +217,16 @@ QtObject {
         if (place === undefined)
             return qsTr("Not a folder name")
         switch (place.taken) {
-        // What Windows keeps out of a name (`worktrees::Disk`): git would turn it down, or — a device's name — leave
-        // the worktree in a folder nothing reaches.
-        //: %1 is the character Windows does not allow, such as ?.
-        case "character": return qsTr("Not a folder name on Windows — %1 is not allowed").arg(place.kept)
-        //: %1 is the device name Windows keeps, such as CON.
-        case "device": return qsTr("Not a folder name on Windows — %1 is kept for a device").arg(place.kept)
-        // A dot only: the boxes ask with the spaces at the ends cut off, so a trailing space never reaches here.
-        case "trailing": return qsTr("Not a folder name on Windows — it cannot end in a dot")
         case "case": return qsTr("Only the letter case differs — on this disk that is the same folder")
-        case "listed": return Words.worktreePlaceTaken("listed", place.name)
         //: %1 is the folder the worktree would be renamed to. Anything there is in the way, an empty folder too.
         case "folder": return qsTr("Something is already there — %1").arg(place.name)
-        default: return ""
+        default: return Words.worktreePlaceTaken(place)
         }
     }
     /// The word that tip stands the tree mark in front of: the folder, where the sentence names one.
     function worktreeRenameMark(why, place) {
-        return place !== undefined && why !== "" && (place.taken === "listed" || place.taken === "folder")
-               && why === Words.worktreeRenameRefused(place.name, place) ? place.name : ""
+        return place !== undefined && why === Words.worktreeRenameRefused(place.name, place)
+               ? Words.worktreePlaceMark(place) : ""
     }
     /// Why the spaced second click on a worktree on no branch opens no box (`GitFacts.worktreeRename`'s `locked` /
     /// `gone`), the line under `cannotRename` (`RepoPage.refuseWorktreeRename`): what the worktree is — locked, or its
@@ -437,7 +441,7 @@ QtObject {
         //: root of a disk (C:/ on Windows, / elsewhere) has nothing beside it. "Disk" is the word every platform's own
         //: screens use for it (Windows' "Local Disk (C:)", macOS's Startup Disk, GNOME's Disks).
         case "root": return qsTr("Cannot create a worktree — the repository is at the root of the disk")
-        case "taken": return Words.worktreePlaceTaken(named.place.taken, named.place.name)
+        case "taken": return Words.worktreePlaceTaken(named.place)
         case "diverged": return Words.pullDiverged
         case "own": return Words.pullOwnCommits(named.upstream)
         case "drifted": return Words.differsFrom(named.counterpart)
