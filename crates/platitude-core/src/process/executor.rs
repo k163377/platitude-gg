@@ -688,7 +688,7 @@ impl GitExecutor {
         match place {
             Ok(Some(slot)) => Ok(slot),
             Ok(None) => {
-                tracing::debug!(command = %described, "git cancelled while waiting for a slot");
+                tracing::debug!(command = %described, "git cancelled while waiting for its folder or a slot");
                 report(CommandEnd::Cancelled, "");
                 Err(GitError::Cancelled { command: command() })
             }
@@ -993,7 +993,7 @@ async fn folder_to_run_in(cmd: &GitCommand) -> std::io::Result<()> {
 }
 
 /// The log row one ask reports to, once, whichever of its spawns ends it —
-/// and the slot wait and budget every spawn of it runs under.
+/// with the wait before the first of them, and the budget each runs under.
 struct Row<'r> {
     described: &'r str,
     waited: Duration,

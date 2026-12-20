@@ -573,9 +573,8 @@ pub enum CommandMsg {
         /// page under way as the tab was stood in another worktree
         /// (`session::page_reads` in core) — its log stays on screen.
         stopped: bool,
-        /// Time spent waiting for a slot before the spawn — the
-        /// application's, shown apart from git's
-        /// (`platitude_core::process::Slots`).
+        /// The application's time before the spawn, shown apart from git's
+        /// (what it goes on: `SessionEvent::CommandFinished`).
         waited_ms: i64,
         elapsed_ms: i64,
         message: String,
