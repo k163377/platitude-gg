@@ -87,7 +87,7 @@ jobs:
       - name: Drop the throwaway trees the cache brought back
         run: rm -rf target/tmp
       # On the record: the git is the image's own, not the oldest one
-      # supported (internal-docs/P5-確認事項.md §6).
+      # supported: that one is the container's (ci/linux/Dockerfile).
       - name: What this run builds and tests with
         run: |
           rustc --version

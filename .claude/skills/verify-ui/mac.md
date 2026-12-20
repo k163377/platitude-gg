@@ -9,7 +9,7 @@ mac の実機は無い。**mac の絵と判定は GitHub Actions の `shots.yml`
 - **いつ撃たれるか**: main への push = `push.yml` が段分け表の `fonts` 行(判定がフォントで決まる行)/ `whole.yml`(週
   1・版を動かした land のタグ・PR・手動・snapshot の中)= 登録表の全行(public のリポジトリで 60 日活動が無いと GitHub が
   schedule を止める — Actions のページから戻す)/ **手で撃つのは `shots.yml` の dispatch** —— **何も指定しなければ登録表
-  の全行**(Whole test の撮影と同じ。40 分前後)。名指した行だけ撃つ時は段を `none` にする:
+  の全行**(Whole test の撮影と同じ。80 分前後)。名指した行だけ撃つ時は段を `none` にする:
 
   ```bash
   gh workflow run shots.yml --ref main -f tier=none -f lines='band; nav-tip branch:0'
