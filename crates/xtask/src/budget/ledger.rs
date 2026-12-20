@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::queue::{self, Rank, Ticket};
-use super::unit::{Admitted, Ask, COMPILE, HELD, demand};
+use super::unit::{Admitted, Ask, HELD, demand};
 use crate::locks::{self, Locked};
 use crate::wait::{Budget, LOOK_AGAIN, TRY_AGAIN, Wait};
 
@@ -77,8 +77,7 @@ impl Pool {
             .ok_or_else(|| format!("{} is not a git repository", dir.display()))?;
         Ok(Pool {
             carried: std::env::var_os(HELD).is_some(),
-            // A budget below the heaviest unit is one nothing fits in.
-            ..Pool::at(Path::new(&common), demand(jobs).max(COMPILE))
+            ..Pool::at(Path::new(&common), demand(jobs))
         })
     }
 

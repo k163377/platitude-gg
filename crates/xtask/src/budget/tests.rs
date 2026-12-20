@@ -536,11 +536,14 @@ fn a_child_is_marked_as_running_under_its_parent_s_ticket() {
     );
 }
 
+fn words(line: &[&str]) -> Vec<String> {
+    line.iter().map(|word| (*word).to_string()).collect()
+}
+
 /// Both spellings: the plan's `cargo run … --`, and the runner copy the
 /// gate starts.
 #[test]
 fn the_weight_is_read_off_the_command() {
-    let words = |line: &[&str]| line.iter().map(|w| (*w).to_string()).collect::<Vec<_>>();
     let compiles = [
         words(&["cargo", "clippy", "-p", "xtask", "--all-targets"]),
         words(&["cargo", "test", "-p", "platitude-core", "--test", "it"]),
@@ -597,13 +600,21 @@ fn the_weight_is_read_off_the_command() {
 
 #[test]
 fn the_budget_is_one_gate_s_worth_of_machine() {
-    // Both sides at once: a compiling checks chain beside eight verbs.
-    assert_eq!(demand(8), 2 * (crate::budget::COMPILE + 8 * LIGHT));
-    assert_eq!(demand(8), 24);
-    assert!(
-        demand(1) >= 2 * crate::budget::COMPILE + 2 * LIGHT,
-        "a machine with one verb a side still fits both sides' chains"
-    );
+    // What a side runs at once (`gate::sides::side`): the checks' chain, the
+    // chain beside both, and the app's group — the verb that builds, and
+    // after it `jobs` of them over its build.
+    let checks = weight_of(&words(&["cargo", "clippy"]), false);
+    let beside = weight_of(&words(&["cargo", "xtask", "qmltest"]), false);
+    let verb = words(&["cargo", "xtask", "verify-ui", "wip"]);
+    let (build, reuse) = (weight_of(&verb, false), weight_of(&verb, true));
+    for jobs in [1_u32, 2, 8, 12] {
+        let side = checks + beside + build.max(jobs * reuse);
+        assert_eq!(
+            demand(jobs as usize),
+            2 * side,
+            "a gate of {jobs} verbs a side waits for room of its own"
+        );
+    }
 }
 
 #[test]

@@ -135,8 +135,8 @@ struct Ground<'a> {
     /// The run's name for the kept copies of its red steps' logs
     /// (`evidence::keep`).
     run: &'a str,
-    /// Where this side's units tally their waits for room another gate
-    /// held, for the run's line and record.
+    /// Where this side's units tally their waits for the machine's room,
+    /// for the run's line and record.
     waited: &'a Waited,
     /// When the sides started: every unit's ledger row is an offset from
     /// it, so rows of both sides compare.

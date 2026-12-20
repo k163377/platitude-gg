@@ -19,15 +19,18 @@ pub(crate) const LIGHT: u32 = 1;
 /// (`budget::default_jobs`); it is admission control, not a measurement.
 pub(crate) const COMPILE: u32 = 4;
 
-/// The whole budget is one gate at its widest — both sides, each a
-/// compiling chain beside `jobs` verbs — so a gate alone never waits for
-/// itself and a second gate shares it. Every process computes it from the
-/// same `jobs`, so they agree without talking; a gate told a larger
-/// `--jobs` widens the pool for everyone while it runs
+/// The whole budget is one gate at its widest — both sides, each its three
+/// groups at once (`gate::sides::side`): the checks' chain, which
+/// compiles, the chain beside both, which does not, and the app's group,
+/// one verb that builds and after it `jobs` over its build — so a gate
+/// alone never waits for itself and a second gate shares it. Every process
+/// computes it from the same `jobs`, so they agree without talking; a
+/// gate told a larger `--jobs` widens the pool for everyone while it runs
 /// ([`queue::budget_of`]).
 pub(crate) fn demand(jobs: usize) -> u32 {
     let verbs = u32::try_from(jobs).unwrap_or(u32::MAX);
-    2 * (COMPILE + verbs.saturating_mul(LIGHT))
+    let app = verbs.saturating_mul(LIGHT).max(COMPILE);
+    app.saturating_add(COMPILE + LIGHT).saturating_mul(2)
 }
 
 /// A step's weight, read off its words: the runner's reading verbs,

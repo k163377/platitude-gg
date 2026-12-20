@@ -14,6 +14,12 @@ use std::process::{Child, Command, Stdio};
 use crate::support::{Sandbox, XTASK};
 use crate::wait::{Budget, LOOK_AGAIN, Wait};
 
+/// What a holder takes of the pool for one verb a side, eighteen
+/// (`budget::demand`): two of `MOST` do not fit it together, and `WHOLE`
+/// leaves room for nothing beside it.
+const MOST: [&str; 4] = ["--jobs", "1", "--weight", "10"];
+const WHOLE: [&str; 4] = ["--jobs", "1", "--weight", "18"];
+
 /// One holder process and its three words: joined the queue, admitted,
 /// let go.
 struct Holder {
@@ -155,13 +161,13 @@ fn standing(sandbox: &Sandbox, repo: &Path) -> String {
 #[test]
 fn a_second_process_waits_for_the_room_the_first_is_holding() {
     let (sandbox, repo) = sandbox("budget-two");
-    let mut first = hold(&sandbox, &repo, "first", &["--jobs", "1", "--weight", "6"]);
+    let mut first = hold(&sandbox, &repo, "first", &MOST);
     first.wait_admitted();
-    let mut second = hold(&sandbox, &repo, "second", &["--jobs", "1", "--weight", "6"]);
+    let mut second = hold(&sandbox, &repo, "second", &MOST);
     second.wait_queued();
     assert!(
         !second.admitted(),
-        "two units of six ran on a budget of ten:\n{}",
+        "two units of more than half the budget ran at once:\n{}",
         standing(&sandbox, &repo)
     );
     first.let_go();
@@ -173,20 +179,15 @@ fn a_second_process_waits_for_the_room_the_first_is_holding() {
 #[test]
 fn a_landing_takes_the_room_ahead_of_a_gate_that_was_waiting_first() {
     let (sandbox, repo) = sandbox("budget-landing");
-    let mut holder = hold(&sandbox, &repo, "holder", &["--jobs", "1", "--weight", "6"]);
+    let mut holder = hold(&sandbox, &repo, "holder", &MOST);
     holder.wait_admitted();
-    let mut ordinary = hold(
-        &sandbox,
-        &repo,
-        "ordinary",
-        &["--jobs", "1", "--weight", "6"],
-    );
+    let mut ordinary = hold(&sandbox, &repo, "ordinary", &MOST);
     ordinary.wait_queued();
     let mut landing = hold(
         &sandbox,
         &repo,
         "landing",
-        &["--jobs", "1", "--weight", "6", "--landing"],
+        &[&MOST[..], &["--landing"]].concat(),
     );
     landing.wait_queued();
     holder.let_go();
@@ -204,28 +205,23 @@ fn a_landing_takes_the_room_ahead_of_a_gate_that_was_waiting_first() {
 #[test]
 fn the_room_goes_to_the_landing_then_the_launch_then_the_test() {
     let (sandbox, repo) = sandbox("budget-ranks");
-    let mut holder = hold(
-        &sandbox,
-        &repo,
-        "holder",
-        &["--jobs", "1", "--weight", "10"],
-    );
+    let mut holder = hold(&sandbox, &repo, "holder", &WHOLE);
     holder.wait_admitted();
     // Queued in the order that would be wrong if the ranks were not read.
-    let mut test = hold(&sandbox, &repo, "test", &["--jobs", "1", "--weight", "10"]);
+    let mut test = hold(&sandbox, &repo, "test", &WHOLE);
     test.wait_queued();
     let mut launch = hold(
         &sandbox,
         &repo,
         "launch",
-        &["--jobs", "1", "--weight", "10", "--launch"],
+        &[&WHOLE[..], &["--launch"]].concat(),
     );
     launch.wait_queued();
     let mut landing = hold(
         &sandbox,
         &repo,
         "landing",
-        &["--jobs", "1", "--weight", "10", "--landing"],
+        &[&WHOLE[..], &["--landing"]].concat(),
     );
     landing.wait_queued();
     holder.let_go();
@@ -249,9 +245,9 @@ fn the_room_goes_to_the_landing_then_the_launch_then_the_test() {
 #[test]
 fn a_holder_killed_where_it_stands_gives_the_machine_back() {
     let (sandbox, repo) = sandbox("budget-killed");
-    let mut first = hold(&sandbox, &repo, "killed", &["--jobs", "1", "--weight", "6"]);
+    let mut first = hold(&sandbox, &repo, "killed", &MOST);
     first.wait_admitted();
-    let mut second = hold(&sandbox, &repo, "after", &["--jobs", "1", "--weight", "6"]);
+    let mut second = hold(&sandbox, &repo, "after", &MOST);
     second.wait_queued();
     assert!(!second.admitted(), "the second ran beside the first");
     first.killed();
@@ -269,15 +265,13 @@ fn a_holder_killed_where_it_stands_gives_the_machine_back() {
 #[test]
 fn the_seats_take_turns_across_units_that_have_already_finished() {
     let (sandbox, repo) = sandbox("budget-turns-served");
-    // Ten is the whole budget at --jobs 1, so exactly one unit runs.
-    let whole = ["--jobs", "1", "--weight", "10"];
-    let mut holder = hold(&sandbox, &repo, "holder", &whole);
+    let mut holder = hold(&sandbox, &repo, "holder", &WHOLE);
     holder.wait_admitted();
-    let mut first = held(&sandbox, &repo, "a-one", &["--seat", "a"], &whole);
+    let mut first = held(&sandbox, &repo, "a-one", &["--seat", "a"], &WHOLE);
     first.wait_queued();
-    let mut second = held(&sandbox, &repo, "a-two", &["--seat", "a"], &whole);
+    let mut second = held(&sandbox, &repo, "a-two", &["--seat", "a"], &WHOLE);
     second.wait_queued();
-    let mut third = held(&sandbox, &repo, "b-one", &["--seat", "b"], &whole);
+    let mut third = held(&sandbox, &repo, "b-one", &["--seat", "b"], &WHOLE);
     third.wait_queued();
 
     holder.let_go();
@@ -307,17 +301,10 @@ fn a_killed_holder_keeps_its_room_while_what_it_started_runs() {
         &sandbox,
         &repo,
         "killed",
-        &[
-            "--jobs",
-            "1",
-            "--weight",
-            "6",
-            "--child-until",
-            &goes.display().to_string(),
-        ],
+        &[&MOST[..], &["--child-until", &goes.display().to_string()]].concat(),
     );
     first.wait_admitted();
-    let mut second = hold(&sandbox, &repo, "after", &["--jobs", "1", "--weight", "6"]);
+    let mut second = hold(&sandbox, &repo, "after", &MOST);
     second.wait_queued();
     first.killed();
     // The ledger has to name what it holds the room for.
@@ -350,12 +337,7 @@ fn landings_take_their_turn_one_at_a_time() {
     let mut second = hold(&sandbox, &repo, "land-second", &["--turn"]);
     second.wait_queued();
     assert!(!second.admitted(), "two landings were under way at once");
-    let mut beside = hold(
-        &sandbox,
-        &repo,
-        "beside",
-        &["--jobs", "1", "--weight", "10"],
-    );
+    let mut beside = hold(&sandbox, &repo, "beside", &WHOLE);
     beside.wait_admitted();
     beside.let_go();
     first.let_go();
@@ -367,7 +349,7 @@ fn landings_take_their_turn_one_at_a_time() {
 #[test]
 fn a_child_under_its_parent_s_ticket_is_admitted_though_the_machine_is_full() {
     let (sandbox, repo) = sandbox("budget-carried");
-    let mut whole = hold(&sandbox, &repo, "whole", &["--jobs", "1", "--weight", "10"]);
+    let mut whole = hold(&sandbox, &repo, "whole", &WHOLE);
     whole.wait_admitted();
     let beside = repo.parent().unwrap_or(&repo);
     let (queued, said, release) = (
@@ -380,7 +362,9 @@ fn a_child_under_its_parent_s_ticket_is_admitted_though_the_machine_is_full() {
     }
     let mut command = Command::new(XTASK);
     command
-        .args(["budget", "hold", "--jobs", "1", "--weight", "6", "--dir"])
+        .args(["budget", "hold"])
+        .args(MOST)
+        .arg("--dir")
         .arg(&repo)
         .arg("--queued")
         .arg(&queued)

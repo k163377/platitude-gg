@@ -21,9 +21,9 @@ const DIR: &str = "gate-runs";
 /// How many records a tree keeps; a day of gating is a few dozen.
 const KEEP: usize = 200;
 
-/// How long one side's units waited for room another gate was holding,
-/// how many did, and how long the units themselves ran. Filled by the
-/// threads running them, read once at the end ([`super::step::run_one`]).
+/// How long one side's units waited for the machine's room, how many did,
+/// and how long the units themselves ran. Filled by the threads running
+/// them, read once at the end ([`super::step::run_one`]).
 #[derive(Default)]
 pub(crate) struct Waited {
     verbs: AtomicUsize,
@@ -197,8 +197,8 @@ pub(crate) struct Spent {
     pub sides: Duration,
     /// The whole run.
     pub total: Duration,
-    /// How many units of the host side waited for room held elsewhere,
-    /// and for how long in all.
+    /// How many units of the host side waited for the machine's room, and
+    /// for how long in all.
     pub host_budget: (usize, Duration),
     /// The same for the container side.
     pub linux_budget: (usize, Duration),

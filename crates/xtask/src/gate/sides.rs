@@ -295,7 +295,7 @@ fn verbs(ground: &Ground<'_>, block: &[(usize, &Required)], jobs: usize) -> Vec<
         let _ = run_one(ground, *index, required, false);
     }
     // What the side had waited before this block, so that the line below
-    // says this block's own wait.
+    // says the wait of the block's own time.
     let before = ground.waited.read();
     let mut queue = block.iter().filter(|(_, r)| !r.cached);
     let mut failures = Vec::new();
@@ -354,10 +354,10 @@ fn verbs(ground: &Ground<'_>, block: &[(usize, &Required)], jobs: usize) -> Vec<
         }
     });
     let after = ground.waited.read();
-    let (verbs_waited, in_all) = (after.0 - before.0, after.1 - before.1);
-    if verbs_waited > 0 {
+    let (units, in_all) = (after.0 - before.0, after.1 - before.1);
+    if units > 0 {
         println!(
-            "[{name}] budget: {verbs_waited} verb(s) waited for room held elsewhere ({} in all)",
+            "[{name}] budget: {units} unit(s) waited for room while the verbs ran ({} in all)",
             crate::seats::format_age(Some(in_all))
         );
     }
