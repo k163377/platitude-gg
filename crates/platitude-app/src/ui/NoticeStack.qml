@@ -5,7 +5,8 @@ import QtQuick
 // answers the press just made — and each `OK` brings the one behind it forward. Two equal ones are two, unless the
 // notice says that one of its kind is enough (`folds`): what was turned down with nothing done, and any fetch that
 // failed, says no more the second time. What a write did or left behind is told each time, as is a failure nobody can
-// name — git may have got part of the way (user decision — ask before changing).
+// name — git may have got part of the way (user decision — ask before changing). A read somebody asked for changed
+// nothing, whatever stopped it, and folds too (`RepoPage.tellReadFailure`).
 //
 // The page dresses the bar off `front` and raises it (`RepoPage.stackNotice`); the rule lives here because it turns on
 // the order notices and presses come in (`tests/qml/tst_noticestack.qml` walks them).
