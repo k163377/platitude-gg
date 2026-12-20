@@ -108,6 +108,11 @@ Item {
         target: added
         signalName: "lineStageRequested"
     }
+    SignalSpy {
+        id: hunkStaged
+        target: heading
+        signalName: "stageHunkRequested"
+    }
 
     TestCase {
         name: "DiffPress"
@@ -116,6 +121,7 @@ Item {
         readonly property var rows: [heading, added, paired, alone]
 
         function init() {
+            heading.hunk = 0
             for (const row of rows) {
                 row.hoverHunk = -1
                 row.hoverLine = -1
@@ -379,6 +385,25 @@ Item {
             lineStaged.clear()
             mouseClick(added, at.x, at.y)
             compare(lineStaged.count, 0, "a refused one sends nothing")
+        }
+        /// The heading's word asks for its own hunk and no other's, once a click, and for none while it stands off —
+        /// held by a write, or on a file that goes whole.
+        function test_stage_hunk_sends_its_own_hunk() {
+            const stageHunk = partOf(heading, part => part.words === "Stage hunk" && part.tip !== undefined)
+            verify(stageHunk !== null, "Stage hunk")
+            heading.hunk = 2
+            handAt(2, -1, true)
+            hunkStaged.clear()
+            mouseClick(stageHunk)
+            compare(hunkStaged.count, 1, "a click sends it")
+            compare(hunkStaged.signalArguments[0][0], 2, "naming the heading's hunk")
+            heading.busy = true
+            mouseClick(stageHunk)
+            compare(hunkStaged.count, 1, "held by a write, nothing")
+            heading.busy = false
+            heading.refusedWhy = root.why
+            mouseClick(stageHunk)
+            compare(hunkStaged.count, 1, "refused, nothing")
         }
     }
 }
