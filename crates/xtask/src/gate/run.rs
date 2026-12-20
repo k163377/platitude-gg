@@ -209,7 +209,8 @@ pub(crate) fn hold_for_landing(seat: &Path) -> Result<LandingGate, crate::lanes:
 }
 
 /// The gate for `land`: the held seat's tree, both sides, the registered
-/// lines. Green is a stamped commit, since no step writes the tree.
+/// lines. Green is a stamped commit, whose own text every step passed over
+/// ([`super::drift`]).
 pub(crate) fn for_landing(held: &LandingGate, main_ref: &str) -> Result<(), String> {
     let mut spent = Spent {
         sole: held.took,

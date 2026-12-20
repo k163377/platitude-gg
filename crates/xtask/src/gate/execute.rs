@@ -1,6 +1,7 @@
 //! A plan run and stamped: what no stamp could answer for, refused
 //! before anything runs; the sides; the stamp.
 
+use super::drift;
 use super::halt::Halt;
 use super::plan::Plan;
 use super::record::Spent;
@@ -17,8 +18,8 @@ use super::stamp::{CommitStamp, Store};
 /// rest finishes, so its green steps are stamped and need not run again.
 /// A `landing`'s units get the machine ahead of other gates' (`budget`).
 ///
-/// Nothing a step runs writes the tree: what passed is the commit, so the
-/// stamp names it as it stands.
+/// The steps read the tree, and the stamp names the commit: it is written
+/// while the two are still the same ([`drift`]).
 pub(super) fn execute(
     plan: &Plan,
     jobs: usize,
@@ -87,6 +88,15 @@ pub(super) fn execute(
         println!("gate: PASS — {head} keeps its both-sides stamp (this run was host-only)");
         return Ok(());
     }
+    let moved = drift::paths(&plan.dir, &plan.head)?;
+    if !moved.is_empty() {
+        return Err(format!(
+            "every step passed, and {head} is not stamped: the tree is no longer the commit's — \
+             commit what moved, or take it back, and gate again (a step's stamp stands while \
+             what it reads is the same): {}",
+            drift::named(&moved)
+        ));
+    }
     let stamp = CommitStamp {
         main: plan.main.clone(),
         base: plan.base.clone(),
@@ -125,13 +135,13 @@ pub(super) fn execute(
 /// and a component no registered line shows: nothing a run could answer
 /// for, said before anything runs.
 fn refuse_what_no_stamp_could_answer_for(plan: &Plan) -> Result<(), String> {
-    let here = plan.dir.display().to_string();
-    let dirty = crate::subprocess::git_query(&here, &["status", "--porcelain"])
-        .ok_or("git status failed")?;
-    if !dirty.is_empty() {
+    let moved = drift::paths(&plan.dir, &plan.head)?;
+    if !moved.is_empty() {
         return Err(format!(
-            "the tree has uncommitted changes, and a stamp names a commit — commit or stash \
-             first:\n{dirty}"
+            "the tree has changes {} does not hold, and a stamp names a commit — commit or stash \
+             first: {}",
+            short(&plan.head),
+            drift::named(&moved)
         ));
     }
     // An edge the graph failed to draw is one every selection through it

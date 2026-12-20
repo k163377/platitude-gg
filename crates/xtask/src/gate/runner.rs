@@ -34,6 +34,11 @@ pub(super) const FAKE_HOLD: &str = "PGGDEV_GATE_FAKE_HOLD";
 /// could otherwise end the held step at its door.
 pub(super) const FAKE_FAIL_AFTER: &str = "PGGDEV_GATE_FAKE_FAIL_AFTER";
 
+/// The tests' switch for a tree edited under a running step:
+/// `<step>=<path>`, and the faked step it names writes a line into that
+/// file of the tree as it runs ([`faked`]).
+pub(super) const FAKE_EDIT: &str = "PGGDEV_GATE_FAKE_EDIT";
+
 /// How a step that was started came back, short of red.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Finished {
@@ -110,8 +115,9 @@ pub(super) fn execute_step(
 }
 
 /// A step of the tests' faked runs ([`FAKE_LOG`]): its id appended to
-/// that file, and then green — or red where `PGGDEV_GATE_FAKE_FAIL` names
-/// it, held where [`FAKE_HOLD`] does.
+/// that file, the tree edited where [`FAKE_EDIT`] names it, and then green
+/// — or red where `PGGDEV_GATE_FAKE_FAIL` names it, held where
+/// [`FAKE_HOLD`] does.
 fn faked(
     ground: &Ground<'_>,
     id: &str,
@@ -141,6 +147,16 @@ fn faked(
             told.write_all(format!("{id}\n").as_bytes())
                 .map_err(|e| e.to_string())?;
         }
+    }
+    if let Ok(edit) = std::env::var(FAKE_EDIT)
+        && let Some((_, path)) = edit.split_once('=').filter(|(step, _)| *step == id)
+    {
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(ground.dir.join(path))
+            .and_then(|mut file| file.write_all(b"// edited under the step\n"))
+            .map_err(|e| format!("{path}: {e}"))?;
     }
     let failing = std::env::var("PGGDEV_GATE_FAKE_FAIL").unwrap_or_default();
     if failing.split(',').any(|f| f == id) {

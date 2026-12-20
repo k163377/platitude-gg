@@ -157,6 +157,7 @@ impl Sandbox {
             .env_remove("PGGDEV_GATE_FAKE_FAIL")
             .env_remove("PGGDEV_GATE_FAKE_FAIL_AFTER")
             .env_remove("PGGDEV_GATE_FAKE_HOLD")
+            .env_remove("PGGDEV_GATE_FAKE_EDIT")
             .env_remove("PGGDEV_GATE_SKIP")
             // A gate running this suite marks its children as under its
             // ticket; the runners here must not inherit that. Spelled out

@@ -310,6 +310,112 @@ fn a_red_step_leaves_main_where_it_was() {
     );
 }
 
+/// A step reads the working tree, and its key names what the commit held:
+/// one that passed over a file edited meanwhile (`PGGDEV_GATE_FAKE_EDIT`)
+/// has passed something else, so it is red and the commit's own text is
+/// still owed.
+#[test]
+fn a_step_whose_input_is_edited_under_it_is_red_and_owed_again() {
+    let sb = Sandbox::new("edited-input");
+    sb.write_refs(&sb.seat, 61);
+    sb.commit_all(&sb.seat, "feat(core): sixty-one", &[]);
+    let edited = "crates/platitude-core/src/refs.rs";
+    let (ok, text) = sb.gate(
+        &sb.seat,
+        &[],
+        &[(
+            "PGGDEV_GATE_FAKE_EDIT",
+            &format!("test platitude-core 1={edited}"),
+        )],
+    );
+    assert!(
+        !ok,
+        "a green over an edited file stood for the commit:\n{text}"
+    );
+    let ledger = sb.ledger(&sb.seat);
+    assert!(
+        ledger
+            .iter()
+            .any(|(_, id, outcome)| id == "test platitude-core 1" && outcome == "FAIL"),
+        "{ledger:?}"
+    );
+    let _ = sb.ran();
+
+    sb.git_ok(&sb.seat, &["checkout", "--", edited]);
+    sb.gate_ok(&sb.seat, &[]);
+    let owed = without_always(&sb.ran());
+    assert!(owed.contains("test platitude-core 1"), "{owed:?}");
+}
+
+/// The always-steps have no key to be held to, and a key leaves Markdown
+/// out, so an edit neither sees is the commit stamp's to refuse: it names
+/// the tree whole. The steps' greens stand, so the next run owes nothing
+/// but the always-steps.
+#[test]
+fn a_commit_is_not_stamped_once_the_tree_is_no_longer_its_own() {
+    let sb = Sandbox::new("edited-tree");
+    sb.write_refs(&sb.seat, 62);
+    sb.commit_all(&sb.seat, "feat(core): sixty-two", &[]);
+    let edited = "written-meanwhile.md";
+    let (ok, text) = sb.gate(
+        &sb.seat,
+        &[],
+        &[(
+            "PGGDEV_GATE_FAKE_EDIT",
+            &format!("test platitude-core 1={edited}"),
+        )],
+    );
+    assert!(!ok, "{text}");
+    assert!(text.contains(edited), "the file is named: {text}");
+    let merge = sb.git(&sb.repo, &["merge", "--ff-only", "worktree-a"], &[]);
+    assert!(merge.is_err(), "the commit was stamped: {merge:?}");
+    let _ = sb.ran();
+
+    std::fs::remove_file(sb.seat.join(edited)).expect("the file written meanwhile");
+    sb.gate_ok(&sb.seat, &[]);
+    assert_eq!(sb.ran(), set(&ALWAYS), "a step that passed was owed again");
+    sb.git_ok(&sb.repo, &["merge", "--ff-only", "worktree-a"]);
+}
+
+/// A step's key is held to the tree only as that step is stamped, so an
+/// input edited after it is the commit stamp's to refuse. The stamp
+/// already written is of the commit's own text: the edit, committed, owes
+/// again the steps that read it and no other.
+#[test]
+fn an_input_edited_once_its_step_is_stamped_is_refused_at_the_commits() {
+    let sb = Sandbox::new("edited-after");
+    let edited = "crates/xtask/src/seats.rs";
+    let suite = ["test xtask 1", "test xtask 1 linux"];
+    let verb = "verify stash --preset basic";
+    let seats = std::fs::read_to_string(sb.seat.join(edited)).expect("the tool's module");
+    sb.write(&sb.seat, edited, &format!("{seats}// read again\n"));
+    sb.write_pane(&sb.seat, 6);
+    sb.commit_all(&sb.seat, "feat: a pane, and a module of the tool's", &[]);
+    let (ok, text) = sb.gate(
+        &sb.seat,
+        &["--keep-going"],
+        &[("PGGDEV_GATE_FAKE_FAIL", verb)],
+    );
+    assert!(!ok, "{text}");
+    sb.ran().holds(&suite);
+
+    let (ok, text) = sb.gate(
+        &sb.seat,
+        &[],
+        &[("PGGDEV_GATE_FAKE_EDIT", &format!("{verb}={edited}"))],
+    );
+    assert!(!ok && text.contains(edited), "{text}");
+    assert_eq!(without_always(&sb.ran()), set(&[verb]));
+    let merge = sb.git(&sb.repo, &["merge", "--ff-only", "worktree-a"], &[]);
+    assert!(merge.is_err(), "the commit was stamped: {merge:?}");
+
+    sb.commit_all(&sb.seat, "chore(xtask): what was edited meanwhile", &[]);
+    sb.gate_ok(&sb.seat, &[]);
+    let ran = sb.ran();
+    ran.holds(&suite);
+    ran.lacks(&[verb]);
+}
+
 /// The verbs of a side share nothing but the release the first one
 /// builds, so under `--keep-going` a red one stops none of the others.
 #[test]
@@ -577,7 +683,7 @@ fn a_lock_frees_the_tree_when_unlocked_and_not_when_merely_closed() {
     closing.wait().expect("the child that carried it");
 }
 
-/// No step writes the tree: a green gate stamps the commit as it stood,
+/// The gate itself writes nothing of the tree (its steps are faked here),
 /// and the table of lines is no step's input, so a row moved runs nothing
 /// a stamp answers for.
 #[test]

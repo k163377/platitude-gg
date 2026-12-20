@@ -14,6 +14,7 @@
 //! `--keep-going`, which `--whole` implies.
 
 mod deps;
+mod drift;
 mod environment;
 mod evidence;
 mod execute;
@@ -118,6 +119,8 @@ pub(crate) use tiers::Tiers;
 struct Ground<'a> {
     name: &'a str,
     dir: &'a Path,
+    /// The commit the steps' keys are of ([`drift`]).
+    head: &'a str,
     store: &'a Store,
     logs: &'a Path,
     runner: Option<&'a Path>,

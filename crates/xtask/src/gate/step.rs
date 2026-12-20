@@ -5,6 +5,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use super::Ground;
+use super::drift;
 use super::evidence;
 use super::plan::Required;
 use super::record;
@@ -87,16 +88,20 @@ pub(super) fn run_one(
     if no_build {
         command.push("--no-build".to_string());
     }
-    let outcome = execute_step(ground, id, &command, &log, &room);
+    let finished = execute_step(ground, id, &command, &log, &room);
     let ran = at.elapsed();
     let secs = ran.as_secs();
     ground.waited.ran(id, weight, ran);
-    let outcome = match outcome {
+    let passed = matches!(finished, Ok(Finished::Green));
+    let outcome = match finished {
         Ok(Finished::Halted) => {
             println!("[{name}] halted {id} ({secs}s) — the run went red elsewhere");
             return Ok(halted(ground, id, weight, room.waited, from_start, ran));
         }
-        Ok(Finished::Green) => Ok(()),
+        // A green that cannot be stamped is a red.
+        Ok(Finished::Green) => {
+            stamp(ground, required).map_err(|why| format!("green but not stamped: {why}"))
+        }
         Err(why) => Err(why),
     };
     ground.waited.filed(record::Row {
@@ -112,25 +117,42 @@ pub(super) fn run_one(
         Ok(()) => {
             println!("[{name}] ok     {id} ({secs}s)");
             crate::watched::print_shots(name, &log);
-            if !required.step.always
-                && required.step.unkeyed.is_none()
-                && let Err(why) = ground.store.mark_step(
-                    &required.key,
-                    &format!("{id}\n{}\n", required.step.command.join(" ")),
-                )
-            {
-                // A green that cannot be stamped is a red.
-                ground.halt.red(id, required.step.always);
-                return Err(format!("{id}: green but not stamped: {why}"));
-            }
             Ok(Ran::Step)
         }
         Err(why) => {
             println!("[{name}] FAIL   {id} ({secs}s): {why}");
             ground.halt.red(id, required.step.always);
-            Err(kept_red(ground, required, &log))
+            // A step that passed says nothing of this in its own log.
+            Err(if passed {
+                format!("{id}: {why}")
+            } else {
+                kept_red(ground, required, &log)
+            })
         }
     }
+}
+
+/// Files a green under the step's key, if it has one, or says why it may
+/// not be: the key is of the commit, and the step passed over the tree as
+/// it stood ([`drift`]).
+fn stamp(ground: &Ground<'_>, required: &Required) -> Result<(), String> {
+    let step = &required.step;
+    if step.always || step.unkeyed.is_some() {
+        return Ok(());
+    }
+    let mut moved = drift::paths(ground.dir, ground.head)?;
+    moved.retain(|file| step.keyed_on(file));
+    if !moved.is_empty() {
+        return Err(format!(
+            "what it reads was edited while the gate ran, so it passed another text than the \
+             commit's: {}",
+            drift::named(&moved)
+        ));
+    }
+    ground.store.mark_step(
+        &required.key,
+        &format!("{}\n{}\n", step.id, step.command.join(" ")),
+    )
 }
 
 /// The machine's room for one unit, or `None` when the run's halt stopped

@@ -47,8 +47,9 @@ pub(crate) struct Row {
     pub weight: u32,
     /// What became of it: `ran`, `cached` (a stamp the plan found),
     /// `cached-late` (one another tree wrote while this unit queued),
-    /// `FAIL`, `halted` — kept from running or ended by the run's first
-    /// red (`gate::halt`) — or `not-run` — a step a red earlier in its
+    /// `FAIL` (a green that could not be stamped among them), `halted` —
+    /// kept from running or ended by the run's first red
+    /// (`gate::halt`) — or `not-run` — a step a red earlier in its
     /// group stopped this run short of. The last two are rows, not
     /// absences: a missing row is the bookkeeping's fault
     /// ([`Waited::unaccounted`]).

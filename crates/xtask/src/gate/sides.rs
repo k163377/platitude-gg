@@ -75,6 +75,7 @@ pub(super) fn run_sides(
     let host_ground = Ground {
         name: "host",
         dir: &plan.dir,
+        head: &plan.head,
         store,
         logs,
         runner,

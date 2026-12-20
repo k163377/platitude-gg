@@ -658,6 +658,15 @@ fn uncovered(composition: &Composition, promised: &BTreeSet<String>, reach: &Rea
         .collect()
 }
 
+impl Step {
+    /// Whether the step's key is of `file` among the others: an input, or
+    /// under one — and no Markdown, which no key holds
+    /// (`inputs::from_listing`).
+    pub(crate) fn keyed_on(&self, file: &str) -> bool {
+        !graph::is_markdown(file) && self.inputs.iter().any(|input| under(file, input))
+    }
+}
+
 /// The cache key: the step's identity and command, and the object id of
 /// each input in the tree under test (`ids`, from [`tree_ids`]; a path
 /// the tree does not hold is `absent`).
