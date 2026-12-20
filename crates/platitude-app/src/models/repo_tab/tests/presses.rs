@@ -10,8 +10,10 @@
 //! (`RebasePlanModel::queue_run`, `DiscardModel`) through one door each
 //! (`Door::Plan`, `Door::Recover`), named once in the ask itself — a press
 //! from here would need those models' asks opened to this module, for one
-//! constant — whose word is the page's
-//! (`tests::holds::every_door_is_asked_by_one_road`).
+//! constant —, and the press that opens the worktree a branch is out in
+//! (`Door::OpenHolder`), which sends no write: no gate of `hub::ask` stands
+//! behind it. The word each is asked by is held by
+//! `tests::holds::every_door_is_asked_by_one_road`.
 
 use platitude_core::branch::CheckoutTarget;
 use platitude_core::footprint::{Footprint, Scope};
@@ -33,6 +35,7 @@ fn scopes() -> Vec<Scope> {
     vec![
         Scope::Tree,
         Scope::Head,
+        Scope::BranchOut,
         Scope::Operation,
         Scope::BranchTip("main".into()),
         Scope::BranchTip("side".into()),
@@ -51,6 +54,7 @@ fn scopes() -> Vec<Scope> {
         Scope::StashEntry(platitude_core::Oid::from_hex(OID.as_bytes()).expect("an oid")),
         Scope::StashEntry(platitude_core::Oid::from_hex(OTHER.as_bytes()).expect("an oid")),
         Scope::Worktrees,
+        Scope::WorktreeState,
         Scope::Remotes,
         Scope::ToolConfig,
     ]

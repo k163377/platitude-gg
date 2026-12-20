@@ -91,7 +91,9 @@ pub enum Door<'a> {
     /// has out — a remote branch's through the local one of its name —, which
     /// stands the tab in that worktree
     /// (`offers::SwitchAction::OpenHolder`): it writes nothing here, so it
-    /// waits only for what may change which worktree that is.
+    /// waits only for what may change which worktree that is
+    /// ([`Reliance::going_to_worktree`]) — of the writes left running in
+    /// that worktree too, so not for a commit.
     OpenHolder,
     /// A switch by double click or a toolbar card to the local branch
     /// `name`.
@@ -162,7 +164,7 @@ impl Door<'_> {
                 .on(Scope::AllTracking)
                 .on(Scope::Tags)
                 .on(Scope::Stash),
-            Self::OpenHolder => none.on(Scope::Worktrees),
+            Self::OpenHolder => Reliance::going_to_worktree(),
             Self::Switch { name } => none
                 .on(Scope::Tree)
                 .head(head)
@@ -197,7 +199,7 @@ impl Door<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::footprint::Footprint;
+    use crate::footprint::{Footprint, HeadThere};
 
     fn at(branch: &str) -> TreeStanding {
         TreeStanding {
@@ -341,20 +343,23 @@ mod tests {
 
     /// A branch another worktree has out is opened there, nothing written
     /// here: a stage, a commit, a switch and a fetch leave its door open,
-    /// where they hold the doors of a move, and a write to the worktrees
-    /// holds it — the menus' `Open` row relies on the same
-    /// (`menu::decide`).
+    /// where they hold the doors of a move, and so does a commit running in
+    /// that worktree; a write to the worktrees holds it — the menus' `Open`
+    /// row relies on the same (`menu::decide`).
     #[test]
     fn a_holders_door_waits_for_the_worktrees_alone() {
         let head = at("main");
         let opens = Door::OpenHolder.relies(head.head());
         let move_here = Door::Switch { name: "topic" }.relies(head.head());
-        for here in [
+        let commit = Footprint::of([Scope::Tree, Scope::Head]);
+        for out in [
             Footprint::of([Scope::Tree]),
-            Footprint::of([Scope::Tree, Scope::Head]),
+            commit.clone().with(Scope::BranchOut),
+            commit.elsewhere(HeadThere::On("side")),
+            commit,
         ] {
-            assert!(!here.meets(&opens), "{here:?}");
-            assert!(here.meets(&move_here), "{here:?}");
+            assert!(!out.meets(&opens), "{out:?}");
+            assert!(out.meets(&move_here), "{out:?}");
         }
         assert!(!Footprint::of([Scope::AllTracking]).meets(&opens));
         assert!(Footprint::of([Scope::Worktrees]).meets(&opens));

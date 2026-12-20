@@ -442,23 +442,14 @@ fn a_refused_write_leaves_the_list_at_its_settle() {
     assert!(tab.out_ids().is_empty());
 }
 
-/// The tab standing in another worktree keeps the old session's writes out
-/// — they run on to git's answer — as that worktree sees them, the hub
-/// having read them so (`Hub::let_go_of_session`): the old worktree's stage
-/// holds nothing here, the remote branch's delete holds its push. Every
-/// door waits until the new session says where it stands.
-#[test]
-fn standing_elsewhere_keeps_the_old_writes_as_seen_from_here() {
+/// The tab left for another worktree of the repository while `main` is out
+/// in the one it leaves, in the product's order: the page forgets that
+/// worktree and the hub's stand begins, then the old session is let go of
+/// (`TabsModel::stand_at`). Answers the hub's id of the tab.
+fn leaving_for_side(tab: &mut RepoTab) -> i32 {
     use platitude_core::remote::HeadPush;
     let tab_id = crate::hub::testkit::installed_tab();
-    let mut tab = out(&[
-        (1, Footprint::of([Scope::Tree])),
-        (2, Footprint::of([tracking("origin/x")])),
-    ]);
     tab.tab_id = tab_id;
-    // The product's order: the page forgets the worktree it leaves and the
-    // hub's stand begins, then the old session is let go of
-    // (`TabsModel::stand_at`).
     tab.forget_the_worktree();
     crate::hub::tree_forgotten(tab_id, standing_on(""), HeadPush::default());
     tab.outs.borrow_mut().close_all_elsewhere(
@@ -466,17 +457,41 @@ fn standing_elsewhere_keeps_the_old_writes_as_seen_from_here() {
         std::path::Path::new("here"),
         std::path::Path::new("there"),
     );
-    assert_eq!(tab.out_ids(), [1, 2]);
-    assert!(waits_at(&tab, "stash", "", ""), "standing down");
+    tab_id
+}
+
+/// …and the worktree it left for, `side` out in it, open and drawn.
+fn side_drawn(tab: &mut RepoTab, tab_id: i32) {
     tab.hear(vec![TabMsg::Opened {
         title: "repo".into(),
         path: "/side".into(),
         refs_as_files: true,
     }]);
-    crate::hub::tree_drawn(tab_id, standing_on("side"), HeadPush::default());
+    crate::hub::tree_drawn(
+        tab_id,
+        standing_on("side"),
+        platitude_core::remote::HeadPush::default(),
+    );
     let told = crate::hub::testkit::tab_feed_drained(tab_id);
     tab.hear(told);
     assert!(!tab.standing, "open and drawn");
+}
+
+/// The tab standing in another worktree keeps the old session's writes out
+/// — they run on to git's answer — as that worktree sees them, the hub
+/// having read them so (`Hub::let_go_of_session`): the old worktree's stage
+/// holds nothing here, the remote branch's delete holds its push. Every
+/// door waits until the new session says where it stands.
+#[test]
+fn standing_elsewhere_keeps_the_old_writes_as_seen_from_here() {
+    let mut tab = out(&[
+        (1, Footprint::of([Scope::Tree])),
+        (2, Footprint::of([tracking("origin/x")])),
+    ]);
+    let tab_id = leaving_for_side(&mut tab);
+    assert_eq!(tab.out_ids(), [1, 2]);
+    assert!(waits_at(&tab, "stash", "", ""), "standing down");
+    side_drawn(&mut tab, tab_id);
     assert!(
         !waits_at(&tab, "tree", "", "side"),
         "the old worktree's stage"
@@ -485,6 +500,28 @@ fn standing_elsewhere_keeps_the_old_writes_as_seen_from_here() {
         waits_at(&tab, "push", "origin/x", "x"),
         "the delete runs on"
     );
+}
+
+/// The way back to the worktree a write was left running in, by the branch
+/// it has out: a commit there puts it on no other branch, so the press goes
+/// (`Door::OpenHolder`), where a switch there may; a press that writes
+/// waits for both.
+#[test]
+fn the_way_back_to_the_branch_a_commit_runs_on_is_open() {
+    let commit = Footprint::of([Scope::Tree, Scope::Head]);
+    let switch = commit.clone().with(Scope::BranchOut);
+    for (left_running, held) in [(commit, false), (switch, true)] {
+        let mut tab = out(&[(1, left_running.clone())]);
+        let tab_id = leaving_for_side(&mut tab);
+        assert!(waits_at(&tab, "open-holder", "", ""), "standing down");
+        side_drawn(&mut tab, tab_id);
+        assert_eq!(
+            waits_at(&tab, "open-holder", "", "side"),
+            held,
+            "{left_running:?}"
+        );
+        assert!(waits_at(&tab, "switch", "x", "side"), "{left_running:?}");
+    }
 }
 
 /// Every door core has is asked by the page one road: by the word the tab

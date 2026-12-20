@@ -848,8 +848,8 @@ FocusScope {
         // waits only for a write out that meets what it relies on, as the menu's row does (`menu::decide`'s `Reach`):
         // a move for what moves this tree — a remote branch's lands on the local one of its name, which a write out
         // may be deleting or moving, so its door waits for both — and for a move still landing (`moveLanding`); one
-        // that opens the worktree holding the branch (below) writes nothing here, so only for the worktrees. Every
-        // graph door comes through here. Headless: `switch-held <branch>:busy`.
+        // that opens the worktree holding the branch (below) writes nothing here, so only for a write that may change
+        // which worktree that is. Every graph door comes through here. Headless: `switch-held <branch>:busy`.
         const waits = action === "holder" ? page.doorWaits("open-holder", "")
                     : page.moveLanding !== ""
                       || (kind === "remote" ? page.switchRemoteWaits(name, local) : page.doorWaits("switch", name))

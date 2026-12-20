@@ -251,13 +251,14 @@ fn moving_head() -> Footprint {
 }
 
 /// What a move landing on `local` may change: the tree, where HEAD stands
-/// and so which branch's settings are HEAD's, the stash a carry goes
-/// through, and the branch landed on — made (set to track what it was made
-/// from), moved or only taken out.
+/// and so which branch's settings are HEAD's, which branch the worktree has
+/// out, the stash a carry goes through, and the branch landed on — made (set
+/// to track what it was made from), moved or only taken out.
 fn moving_to(local: &str) -> Footprint {
     Footprint::of([
         Scope::Tree,
         Scope::Head,
+        Scope::BranchOut,
         Scope::Stash,
         Scope::BranchTip(local.to_string()),
         Scope::BranchConfig(local.to_string()),

@@ -157,7 +157,9 @@ fn create_branch(name: String, start_point: Option<String>, switch_to: bool) -> 
     // Made and switched to, it is HEAD's from here: the tree moves, and HEAD
     // stands on another branch, set to another upstream.
     let footprint = if switch_to {
-        made.with(Scope::Tree).with(Scope::Head)
+        made.with(Scope::Tree)
+            .with(Scope::Head)
+            .with(Scope::BranchOut)
     } else {
         made
     };

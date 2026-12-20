@@ -13,6 +13,11 @@
 //! the safe side still meets everything it moved, and holds back presses the
 //! write has nothing to do with: only this side goes red for it.
 //!
+//! Both sides are held once more as another worktree of the repository
+//! reads the write (`Footprint::elsewhere`), for the press that goes to the
+//! worktree a branch is out in: what `worktree list` says of which worktree
+//! has which branch out.
+//!
 //! A reader's reliance is built the way the menu's rows build theirs: a
 //! branch's config is read with the upstream the branch had at the ask, so
 //! its reliance names that upstream's anchor (`Tracking`) as well — the
@@ -29,7 +34,7 @@ use platitude_core::OperationKind;
 use platitude_core::branch::{CheckoutTarget, ResetMode};
 use platitude_core::commit::CommitOptions;
 use platitude_core::conflict::Side;
-use platitude_core::footprint::{Footprint, Reliance, Scope};
+use platitude_core::footprint::{Footprint, HeadThere, Reliance, Scope};
 use platitude_core::remote::{PushForce, PushSpec};
 use platitude_core::session::{
     ElsewhereWrite, FarTagWrite, HistoryWrite, NameWrite, RemoteWrite, SessionEvent, StashWrite,
@@ -68,6 +73,17 @@ fn scene() -> Scene {
     work.write_file("a.txt", "kept aside\n");
     work.git(&["stash", "push", "-m", "aside"]);
     Scene { bare, work }
+}
+
+impl Seen {
+    /// Where each worktree is and the branch it has out, this one's first.
+    fn branches_out(&self) -> Vec<&str> {
+        std::iter::once(&self.own_worktree)
+            .chain(&self.worktrees)
+            .flat_map(|entry| entry.lines())
+            .filter(|line| line.starts_with("worktree ") || line.starts_with("branch "))
+            .collect()
+    }
 }
 
 impl Scene {
@@ -390,6 +406,17 @@ async fn witness(
         "a write whose footprint is everything witnesses nothing here"
     );
     held_to(&accepted.footprint, &moved(&before, &after));
+    assert!(
+        before.branches_out() == after.branches_out()
+            || accepted
+                .footprint
+                .elsewhere(HeadThere::On(&before.head))
+                .meets(&Reliance::going_to_worktree()),
+        "another worktree's way to a branch moved outside the footprint {:?}: {:?} -> {:?}",
+        accepted.footprint.words(),
+        before.branches_out(),
+        after.branches_out()
+    );
     accepted.footprint
 }
 
@@ -417,10 +444,17 @@ fn reader(what: &str) -> Reliance {
 
 /// Holds `footprint` off every reader of `apart` ([`reader`]): the write
 /// cannot move what they read, so their presses stay pressable under it.
+/// The way to `main`'s worktree is pressed in another one, which reads the
+/// footprint as from there.
 fn left_alone(footprint: &Footprint, apart: &[&str]) {
     let held: Vec<&&str> = apart
         .iter()
-        .filter(|what| footprint.meets(&reader(what)))
+        .filter(|what| match **what {
+            "the way to main's worktree" => footprint
+                .elsewhere(HeadThere::On("main"))
+                .meets(&Reliance::going_to_worktree()),
+            what => footprint.meets(&reader(what)),
+        })
         .collect();
     assert!(
         held.is_empty(),
@@ -585,7 +619,7 @@ witnessed! {
             options: CommitOptions::default(),
         }, leaves [
             "side's tip", "topic's upstream", "origin/main", "a published warning", "tag v2",
-            "the stash",
+            "the stash", "the way to main's worktree",
         ];
         reset: Write::Tree(TreeWrite::Reset { .. }) => |scene| {
             scene.work.commit_file("b.txt", "two\n", "two");
@@ -593,10 +627,12 @@ witnessed! {
             at: scene.tip("HEAD~1"),
             mode: ResetMode::Soft,
             head: scene.work.head_seen(),
-        };
+        }, leaves ["the way to main's worktree"];
         pull: Write::Remote(RemoteWrite::Pull { .. }) => |scene| {
             moved_over_there(&scene.bare, "main", "b.txt", "theirs");
-        }, |scene| RemoteWrite::Pull { head: scene.work.head_seen() };
+        }, |scene| RemoteWrite::Pull { head: scene.work.head_seen() }, leaves [
+            "the way to main's worktree",
+        ];
         /// Over a merge stopped with `--no-commit`: it takes the merge away
         /// as it puts the work down.
         stash_push: Write::Stash(StashWrite::Push { .. }) => merging, |_| StashWrite::Push {

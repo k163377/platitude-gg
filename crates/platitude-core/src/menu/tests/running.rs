@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use super::testkit::{
     BRANCH, REMOTE, STASH, TAG, WORKTREE, at, greyed, on_graph, on_main, row, tag_far, tracking,
 };
-use crate::footprint::{Footprint, Scope};
+use crate::footprint::{Footprint, HeadThere, Scope};
 use crate::menu::{
     Can, Class, Facts, On, Reader, Row, RowWorktree, Subject, UpstreamName, Why, lines, reliance,
 };
@@ -213,8 +213,8 @@ fn a_stage_holds_back_what_reads_the_unmerged_paths_and_nothing_that_reads_head_
 
 /// A row leading to another worktree opens it and writes nothing here: it
 /// waits only for what may change where it leads, the worktrees — as that
-/// worktree's own row does (`On::Carried`) —, and a stage, a commit or a
-/// delete of the remote branch it names goes by it.
+/// worktree's own row does (`On::Carried`) —, and a stage, a commit, here
+/// or over there, or a delete of the remote branch it names goes by it.
 #[test]
 fn a_row_leading_to_another_worktree_waits_for_the_worktrees_alone() {
     let tree = on_main();
@@ -238,10 +238,15 @@ fn a_row_leading_to_another_worktree_waits_for_the_worktrees_alone() {
         }),
         ..row(WORKTREE, "/w/side", &tree)
     };
+    let commit = Footprint::of([Scope::Tree, Scope::Head]);
     for subject in [&held, &held_by_name, &on_no_branch] {
         for (what, under) in [
             ("a stage", Footprint::of([Scope::Tree])),
-            ("a commit", Footprint::of([Scope::Tree, Scope::Head])),
+            ("a commit", commit.clone()),
+            (
+                "a commit over there",
+                commit.elsewhere(HeadThere::On("feat")),
+            ),
             ("an operation's end", Footprint::of([Scope::Operation])),
             ("a remote branch's delete", remote_delete("origin/feat")),
         ] {

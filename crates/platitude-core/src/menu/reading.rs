@@ -378,10 +378,17 @@ impl<'f, 'a> Reading<'f, 'a> {
     }
 
     /// The row leads to another worktree: the one that has its branch out,
-    /// or the worktree on no branch it names.
+    /// or the worktree on no branch it names. Its press goes there and reads
+    /// nothing else of the worktrees; one leading nowhere moves this tree,
+    /// by every worktree's word that the branch is free.
     pub(super) fn leads_elsewhere(&mut self) -> bool {
-        self.worktrees();
-        self.facts.state.leads != Leads::Nowhere
+        let leads = self.facts.state.leads != Leads::Nowhere;
+        if leads {
+            self.on(Reliance::going_to_worktree());
+        } else {
+            self.worktrees();
+        }
+        leads
     }
 
     /// Another worktree has the branch a pull aside moves out: a branch

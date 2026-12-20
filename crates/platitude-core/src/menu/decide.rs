@@ -77,7 +77,7 @@ pub fn decide(row: Row, on: &On<'_>) -> Decision {
             },
             Row::Reach => Decision {
                 can: Can::Yes,
-                relies: Reliance::nothing().on(Scope::Worktrees),
+                relies: Reliance::going_to_worktree(),
                 warn: None,
             },
             row => free(row),

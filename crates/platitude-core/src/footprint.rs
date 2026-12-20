@@ -61,6 +61,13 @@ pub enum Scope {
     /// so a switch, a branch made and switched to and a rename of HEAD's hold
     /// it, and a write setting the branch's upstream by its name does.
     Head,
+    /// Which branch the worktree has out: HEAD put on another one — a
+    /// switch, a branch made and switched to —, where a commit or a reset
+    /// moves the one it is on. Every write that may do it names it beside
+    /// [`Self::Head`], which is what the worktree it runs in reads: this is
+    /// for another worktree, which reads it as the worktrees
+    /// ([`Footprint::elsewhere`]).
+    BranchOut,
     /// The operation stopped in the worktree: a merge's `MERGE_HEAD`, a
     /// pick's or a revert's, the sequencer's and a rebase's state, a
     /// bisect's — whether one stands, and which. The branch a stopped rebase
@@ -125,8 +132,15 @@ pub enum Scope {
     /// on while another is taken away.
     StashEntry(crate::Oid),
     /// The worktrees: the list, which branch each holds, where a new one
-    /// would go.
+    /// would go, and what stands in each ([`Self::WorktreeState`]).
     Worktrees,
+    /// What stands in a worktree of the list — the commit its branch is on,
+    /// whether changes are there —, as a write running out there moves it:
+    /// [`Footprint::elsewhere`] alone names it. A part of
+    /// [`Self::Worktrees`], so what reads the worktrees waits for it; a
+    /// press that only goes to one does not
+    /// ([`Reliance::going_to_worktree`]).
+    WorktreeState,
     /// The remotes' configuration: names, URLs, the marks that say where a
     /// push goes.
     Remotes,
@@ -177,8 +191,9 @@ impl Scope {
     /// an operation alone moves nothing of where HEAD is.
     fn meets(&self, other: &Scope) -> bool {
         use Scope::{
-            AllTracking, BranchConfig, BranchTip, Branches, FarTags, Head, Operation, Published,
-            Remotes, Stash, StashEntry, Tag, Tags, ToolConfig, Tracking, Tree, Worktrees,
+            AllTracking, BranchConfig, BranchOut, BranchTip, Branches, FarTags, Head, Operation,
+            Published, Remotes, Stash, StashEntry, Tag, Tags, ToolConfig, Tracking, Tree,
+            WorktreeState, Worktrees,
         };
         /// Two sides of a name agree where either is every one.
         fn agree(a: Option<&String>, b: Option<&String>) -> bool {
@@ -191,6 +206,7 @@ impl Scope {
             (Head, Operation) => true,
             (Tags, Tag(_) | Tags) | (Tag(_), Tags) => true,
             (Stash, StashEntry(_) | Stash) | (StashEntry(_), Stash) => true,
+            (Worktrees, WorktreeState | Worktrees) | (WorktreeState, Worktrees) => true,
             (FarTags { remote: a, tag: x }, FarTags { remote: b, tag: y }) => {
                 agree(a.as_ref(), b.as_ref()) && agree(x.as_ref(), y.as_ref())
             }
@@ -201,6 +217,7 @@ impl Scope {
             (
                 Tree
                 | Head
+                | BranchOut
                 | Operation
                 | BranchTip(_)
                 | BranchConfig(_)
@@ -214,6 +231,7 @@ impl Scope {
                 | Stash
                 | StashEntry(_)
                 | Worktrees
+                | WorktreeState
                 | Remotes
                 | ToolConfig,
                 _,
@@ -221,18 +239,20 @@ impl Scope {
         }
     }
 
-    /// The scope as one word for the bridge: `tree`, `head`, `operation`,
-    /// `branch:<name>`, `branch-config:<name>`, `branches`, `tracking:<ref>`,
-    /// `tracking`, `published`, `tag:<name>`, `tags`,
+    /// The scope as one word for the bridge: `tree`, `head`, `branch-out`,
+    /// `operation`, `branch:<name>`, `branch-config:<name>`, `branches`,
+    /// `tracking:<ref>`, `tracking`, `published`, `tag:<name>`, `tags`,
     /// `far-tags:<remote>:<tag>` (either side empty for every one), `stash`,
-    /// `stash-entry:<commit>`, `worktrees`, `remotes`, `tool`. A name never holds `:` (git refuses
-    /// one in a ref, and a remote's name goes into one), so the first `:`
-    /// splits — a branch or a ref may hold `/`.
+    /// `stash-entry:<commit>`, `worktrees`, `worktree-state`, `remotes`,
+    /// `tool`. A name never holds `:` (git refuses one in a ref, and a
+    /// remote's name goes into one), so the first `:` splits — a branch or a
+    /// ref may hold `/`.
     #[must_use]
     pub fn word(&self) -> String {
         match self {
             Self::Tree => "tree".to_string(),
             Self::Head => "head".to_string(),
+            Self::BranchOut => "branch-out".to_string(),
             Self::Operation => "operation".to_string(),
             Self::BranchTip(name) => format!("branch:{name}"),
             Self::BranchConfig(name) => format!("branch-config:{name}"),
@@ -250,6 +270,7 @@ impl Scope {
             Self::Stash => "stash".to_string(),
             Self::StashEntry(oid) => format!("stash-entry:{}", oid.to_hex()),
             Self::Worktrees => "worktrees".to_string(),
+            Self::WorktreeState => "worktree-state".to_string(),
             Self::Remotes => "remotes".to_string(),
             Self::ToolConfig => "tool".to_string(),
         }
@@ -265,6 +286,7 @@ impl Scope {
         Some(match (head, name) {
             ("tree", None) => Self::Tree,
             ("head", None) => Self::Head,
+            ("branch-out", None) => Self::BranchOut,
             ("operation", None) => Self::Operation,
             ("branch", Some(name)) => Self::BranchTip(name),
             ("branch-config", Some(name)) => Self::BranchConfig(name),
@@ -287,6 +309,7 @@ impl Scope {
                 Self::StashEntry(crate::Oid::from_hex(hex.as_bytes()).ok()?)
             }
             ("worktrees", None) => Self::Worktrees,
+            ("worktree-state", None) => Self::WorktreeState,
             ("remotes", None) => Self::Remotes,
             ("tool", None) => Self::ToolConfig,
             _ => return None,
@@ -384,11 +407,13 @@ impl Footprint {
     /// files and index ([`Scope::Tree`]), its operation
     /// ([`Scope::Operation`]) and where its HEAD stands are not this one's;
     /// what goes through its HEAD ([`Scope::Head`]) is named by the branch
-    /// HEAD stands on there — the branch's tip, and which branch that
-    /// worktree holds ([`Scope::Worktrees`]). Which branch's settings are
+    /// HEAD stands on there — the branch's tip, and what stands in that
+    /// worktree ([`Scope::WorktreeState`]). Which branch's settings are
     /// that HEAD's changes no branch's settings, so nothing of them is
     /// shared. On no branch, they reach nothing shared; where the branch is
-    /// not known, every branch's tip — the safe side.
+    /// not known, every branch's tip — the safe side. HEAD put on another
+    /// branch ([`Scope::BranchOut`]) is which branch that worktree holds
+    /// ([`Scope::Worktrees`]), wherever HEAD was.
     ///
     /// A footprint of everything stays everything: a write that may change
     /// anything (a replay, which may move other branches with it —
@@ -407,12 +432,13 @@ impl Footprint {
                 (Scope::Tree | Scope::Operation, _) | (Scope::Head, HeadThere::Detached) => {}
                 (Scope::Head, HeadThere::On(branch)) => {
                     seen.add(Scope::BranchTip(branch.to_string()));
-                    seen.add(Scope::Worktrees);
+                    seen.add(Scope::WorktreeState);
                 }
                 (Scope::Head, HeadThere::Unknown) => {
                     seen.add(Scope::Branches);
-                    seen.add(Scope::Worktrees);
+                    seen.add(Scope::WorktreeState);
                 }
+                (Scope::BranchOut, _) => seen.add(Scope::Worktrees),
                 // What every worktree of the repository shares. Every scope is
                 // named, so a new one stops the build here until it is
                 // placed.
@@ -429,6 +455,7 @@ impl Footprint {
                     | Scope::Stash
                     | Scope::StashEntry(_)
                     | Scope::Worktrees
+                    | Scope::WorktreeState
                     | Scope::Remotes
                     | Scope::ToolConfig,
                     _,
@@ -527,6 +554,18 @@ impl Reliance {
         Self::nothing().on(Scope::Tree).on(Scope::Head)
     }
 
+    /// What a press going to another worktree reads — the one that has a
+    /// branch out, or the one its row names: which that is, and where. It
+    /// goes by the path the screen showed and writes nothing here
+    /// ([`Self::holding`]), so it waits for a write that names the
+    /// worktrees — one added, moved or taken away, a branch renamed, another
+    /// branch taken out over there — and for none that moves only what
+    /// stands in one ([`Scope::WorktreeState`]).
+    #[must_use]
+    pub fn going_to_worktree() -> Self {
+        Self::nothing().holding(Scope::Worktrees)
+    }
+
     /// This reliance with `scope` added.
     #[must_use]
     pub fn on(mut self, scope: Scope) -> Self {
@@ -537,13 +576,13 @@ impl Reliance {
     }
 
     /// This reliance with `scope` named by the value the press's row showed
-    /// — a tag by the commit it stood on —, where the row's decision reads
-    /// nothing else of it and its write holds to that value as it runs:
-    /// refused, nothing touched, where it has moved or gone
-    /// (`session::writes::held`). So the press waits only for a write that
-    /// names the same thing — one known to change it (the name's delete,
-    /// its rename) —, and one that may reach it among others (a fetch over
-    /// every tag) is weighed as the press runs.
+    /// — a tag by the commit it stood on, a worktree by its path —, where the
+    /// row's decision reads nothing else of it and the press holds to that
+    /// value as it runs: refused, nothing touched, where it has moved or gone
+    /// (`session::writes::held`; a folder the tab cannot stand in). So the
+    /// press waits only for a write that names the same thing — one known to
+    /// change it (the name's delete, its rename) —, and one that may reach it
+    /// among others (a fetch over every tag) is weighed as the press runs.
     #[must_use]
     pub fn holding(mut self, scope: Scope) -> Self {
         if !self.held.contains(&scope) {
@@ -855,6 +894,7 @@ mod tests {
         let footprint = Footprint::of([
             Scope::Tree,
             Scope::Head,
+            Scope::BranchOut,
             branch("feature/a"),
             config("feature/a"),
             Scope::Branches,
@@ -872,6 +912,7 @@ mod tests {
             Scope::all_far_tags(),
             Scope::Stash,
             Scope::Worktrees,
+            Scope::WorktreeState,
             Scope::Remotes,
             Scope::ToolConfig,
         ]);
@@ -891,7 +932,7 @@ mod tests {
     fn another_worktree_reads_heads_relations_by_the_branch_there() {
         let commit = Footprint::of([Scope::Tree, Scope::Head]);
         let seen = commit.elsewhere(HeadThere::On("main"));
-        assert_eq!(seen.words(), ["branch:main", "worktrees"]);
+        assert_eq!(seen.words(), ["branch:main", "worktree-state"]);
         assert!(!seen.meets(&Reliance::nothing().on(Scope::Tree)));
         assert!(!seen.meets(&Reliance::nothing().head("side")));
         assert!(seen.meets(&Reliance::nothing().branch("main", Some("side"))));
@@ -906,9 +947,36 @@ mod tests {
         );
     }
 
+    /// What reads the worktrees waits for a write of another one's HEAD;
+    /// a press that only goes to a worktree waits for the writes that may
+    /// change which it is or where — another branch taken out there, from
+    /// whatever HEAD stood on, a worktree written —, and for no commit. A
+    /// switch here puts no other worktree on another branch.
+    #[test]
+    fn the_way_to_a_worktree_waits_for_what_may_change_which_it_is() {
+        let commit = Footprint::of([Scope::Tree, Scope::Head]);
+        let switch = commit.clone().with(Scope::BranchOut);
+        let way = Reliance::going_to_worktree();
+        let reads = Reliance::nothing().on(Scope::Worktrees);
+        assert!(!commit.meets(&way) && !switch.meets(&way), "run here");
+        for there in [HeadThere::On("main"), HeadThere::Unknown] {
+            assert!(commit.elsewhere(there).meets(&reads), "{there:?}");
+            assert!(!commit.elsewhere(there).meets(&way), "{there:?}");
+        }
+        for there in [
+            HeadThere::On("main"),
+            HeadThere::Unknown,
+            HeadThere::Detached,
+        ] {
+            assert!(switch.elsewhere(there).meets(&way), "{there:?}");
+        }
+        assert!(Footprint::of([Scope::Worktrees]).meets(&way));
+        assert!(Footprint::everything().meets(&way));
+    }
+
     /// On no branch there, HEAD's relations reach nothing shared; with the
-    /// branch not known, every branch's tip and which branch that worktree
-    /// holds — no branch's settings, which that HEAD changes none of.
+    /// branch not known, every branch's tip and what stands in that worktree
+    /// — no branch's settings, which that HEAD changes none of.
     #[test]
     fn another_worktree_reads_an_unknown_head_on_the_safe_side() {
         let commit = Footprint::of([Scope::Tree, Scope::Head]);
@@ -917,7 +985,7 @@ mod tests {
         assert!(Footprint::everything().may_move_head());
         assert!(!Footprint::of([Scope::Tree, Scope::Stash]).may_move_head());
         let unknown = commit.elsewhere(HeadThere::Unknown);
-        assert_eq!(unknown.words(), ["branches", "worktrees"]);
+        assert_eq!(unknown.words(), ["branches", "worktree-state"]);
         assert!(unknown.meets(&Reliance::nothing().branch("side", None)));
         assert!(
             Footprint::everything()
