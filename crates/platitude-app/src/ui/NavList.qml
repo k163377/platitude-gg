@@ -113,7 +113,8 @@ AppListView {
     Keys.onMenuPressed: event => event.accepted = navList.menuFromKeys()
 
     /// Bring this section's row into view when its box or its facts open: a row can be typed into while scrolled
-    /// off (the sticky `HeadPinRow` raises the same menu), and a name changing off screen is one nobody agreed to.
+    /// off (a second click's wait is long enough to scroll away in), and a name changing off screen is one nobody agreed
+    /// to. Headless: `nav-rename-far`.
     Connections {
         target: navList.gestures
         function onOpenKeyChanged() {
