@@ -51,9 +51,12 @@
   付き**(例外は出荷ビルドそのものを組む `shipped` / `package` / `perf --shipped` の 3 つ)だが、**手で
   `cargo build --release` して撃つと動詞が 1 つも効かない**(窓は普通に出る = 症状は「watchdog まで無言」)。その時は
   `--features automation` を付ける
-- **sampler で完了する動詞は `AutoActCompletion.defersCompletion` に名前を足す** — 足し忘れると**動詞が何かする前の画面
-  が撮られる**。報告行は後から出るので `must_say` は緑になり、**赤いのは絵だけ**。**新しい動詞の 1 発目は必ず PNG を開
-  き、動詞が触ったものが写っているかを見る**
+- **sampler で完了する動詞は `AutoActCompletion.defersCompletion` に名前を足す** — 足し忘れるとページが dispatch で完了
+  させ、**動詞が何かする前の画面が撮られる**。その run が赤くなるのは、動詞が判定表に行を持つ時(`must_say` が読むのは完
+  了の報告と撮影の行で、後から出る sampler の報告はどちらにも入らない)と、アプリが終わる前に sampler が自分でも完了する
+  か、完了の後に先へ進んだ時(段・世代・witness。`CompletionRoute.finishFrom` / `verify::stages`)。**どちらにも当たらなけ
+  れば緑のまま絵だけが違う**ので、緑は足し忘れの無い証拠にならない。**新しい動詞の 1 発目は必ず PNG を開き、動詞が触った
+  ものが写っているかを見る**
 - **中間状態は実 edge を latch する**。busy/loading/error を撮る動詞は対応 signal で edge を観測し、非同期画像 callback
   が終わるまで専用の automation latch で表示を保つ。latch の根拠は出力側の記録だけ — 実 edge と、**edge を見せない書き込
   み(1 回の drain で始まって終わる)の答え** = run 自身の答え(`watchedAnswer()`)の `op` の同じ語(rules-refs/app-ui.md の

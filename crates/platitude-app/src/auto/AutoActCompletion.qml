@@ -78,8 +78,12 @@ QtObject {
     ///
     /// **A page verb that completes from a sampler of its own goes in here** (or says so from its `run()`,
     /// `AutoActDriver.deferCompletion`): left out, the page completes the run as the dispatch ends
-    /// (`AutoActDriver.dispatchFinished`), and the shot runs ahead of the verb — a green picture of nothing. A sampler
-    /// done within a tick passes by chance without it, so a pass is no proof the entry is there.
+    /// (`AutoActDriver.dispatchFinished`), and the shot runs ahead of the verb — a picture of nothing. That run fails
+    /// where the verb has a judged row (`xtask::verify::verbs`: a row reads the completion's own report or a picture's
+    /// line, and the sampler's report comes after as neither), and where, before the app quits, the sampler completes
+    /// too (`CompletionRoute.finishFrom`) or goes on past the completion — a stage, a generation, a witness
+    /// (`xtask::verify::stages`). With no row and a sampler still waiting by then it is green, so a pass is no proof
+    /// the entry is there.
     ///
     /// **So does every verb the window answers** but `perf`, which the page never dispatches — held by
     /// `cargo xtask verbs`. The page dispatches the window's verbs too: it completes one itself where a family of its
