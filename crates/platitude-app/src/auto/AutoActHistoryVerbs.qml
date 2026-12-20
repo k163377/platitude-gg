@@ -679,8 +679,9 @@ AutoActPart {
     }
     // Where a merge that stopped on conflicts left the reader: the worktree, its conflicted rows on screen, and
     // nothing calling it a failure (デザイン規約 §進行中の操作から出る) — no commit added, no notice, the command
-    // log not raised; `notice=` / `log=` are the claims no picture answers, `op=` / `files=` ride along. Needs
-    // `--preset clashing`: the other conflict presets are built already stopped, so the press's answer never shows.
+    // log not raised; `notice=` / `log=` / `anchor=` are the claims no picture answers, `op=` / `files=` ride along.
+    // Needs `--preset clashing`: the other conflict presets are built already stopped, so the press's answer never
+    // shows.
     PageStage {
         id: mergeStoppedTimer
         name: "merge_stopped"
@@ -697,6 +698,8 @@ AutoActPart {
                 // The box holds what the merge will record; the button under it stays the only door (`cont=false`).
                 + " msg=" + (worktree.opSubject !== "" && wipPane.subjectText === worktree.opSubject)
                 + " cont=" + wipPane.offersOpExit("--continue")
+                // Whether a Shift click measures from the row landed on (`RepoPage.chosenAnchor`).
+                + " anchor=" + (graphModel.rowOfKey(page.chosenAnchor) === graphModel.rowOfKey(GitFacts.hereKey()))
                 + " op=" + worktree.opText
                 + " files=" + worktree.conflictCount })
     }

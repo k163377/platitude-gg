@@ -843,6 +843,10 @@ pub(super) const TABLE: &[Verb] = &[
     // held too (`beside=1`). A Ctrl click that leaves one held
     // (`left=1`) is measured from all the same: a Shift press on that one
     // takes the row let go back in (`back=2`).
+    // `:jumped`, a jump under a range and a Shift press past it: the range
+    // is measured from the commit jumped to, not from the row the first one
+    // was (`jumped=3 of=3`). After a jump to a commit the graph draws no
+    // row for, the press takes its own row alone and reads it (`alone=1`).
     Verb {
         name: "graph-choose-range",
         when: &[
@@ -853,6 +857,10 @@ pub(super) const TABLE: &[Verb] = &[
             (
                 Arg::Ends(":across"),
                 "chosen_across across=2 beside=1 again=2 left=1 back=2 lit=2 of=2",
+            ),
+            (
+                Arg::Ends(":jumped"),
+                "chosen_jumped jumped=3 of=3 alone=1 lit=1 read=true",
             ),
         ],
         plain: "read=true wip=false spare=0",

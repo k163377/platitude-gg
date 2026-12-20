@@ -3916,10 +3916,11 @@ FocusScope {
     /// where the worktree's row is what is shown — that row is not a commit.
     property var chosenOids: ({})
     property int chosenCount: 0
-    /// The row the last plain or Ctrl press came to, or a landing that stands in for one (`activateRow`): what a Shift
-    /// click measures its range from. A commit's or a tree's, so it is held as the graph tells its rows apart
-    /// (`GraphModel.keyAt` / `rowOfKey`): a row number kept across a pass would measure from whatever moved into it.
-    /// Undefined before the first.
+    /// The row the last plain or Ctrl press came to, or a landing that stands in for one (`activateRow`, `jumpToRef`,
+    /// `tryPendingWipSelect`): what a Shift click measures its range from. A commit's or a tree's, so it is held as the
+    /// graph tells its rows apart (`GraphModel.keyAt` / `rowOfKey`): a row number kept across a pass would measure from
+    /// whatever moved into it. Undefined before the first; what stands in where the graph draws it no row is
+    /// `pickRow`'s.
     property var chosenAnchor: undefined
     /// The commit last pressed on the graph while several are held, by a Shift click and a right-click on the pair too:
     /// where the graph's current row stands, and a pass puts it back (`placeRead`).
@@ -3953,9 +3954,11 @@ FocusScope {
         }
         page.chosenPressOid = oidHex
         if (mods & Qt.ShiftModifier) {
-            // Where the graph draws the anchor no more, the row being read is the one from here on.
+            // Where the graph does not draw the anchor, the row being read is the one from here on; where it draws
+            // neither (a jump to a commit past its window), the row pressed, taken alone as in the uncommitted files'
+            // list (`WipPane.anchorKey`).
             if (graphModel.rowOfKey(page.chosenAnchor) < 0)
-                page.chosenAnchor = graphModel.keyAt(page.selectedRow)
+                page.chosenAnchor = graphModel.keyAt(page.selectedRow >= 0 ? page.selectedRow : atRow)
             page.chooseRange(graphModel.rowOfKey(page.chosenAnchor), atRow)
             return
         }
@@ -4014,7 +4017,7 @@ FocusScope {
     /// being read, nor with nothing (a landing just put down), which the next status would land on a commit of its own
     /// (`trySelectDefault`). A range measured from an uncommitted row is read from its first commit on that side, as if
     /// that one had been pressed; the current row stays on the press, and the anchor on the uncommitted row. Headless:
-    /// `graph-choose-range 0:3:saved`, `graph-choose-range 5:3:across`.
+    /// `graph-choose-range 0:3:saved`, `graph-choose-range 5:3:across`, `graph-choose-range 0:3:jumped`.
     function chooseRange(from, to) {
         if (from < 0 || to < 0)
             return
@@ -4261,6 +4264,7 @@ FocusScope {
             return
         page.pendingWipSelect = false
         graphPane.setCurrentRow(row)
+        page.chosenAnchor = GitFacts.hereKey()
         page.showWip()
         graphPane.showRowSoon(row)
     }
@@ -5200,6 +5204,7 @@ FocusScope {
         // now stands at the previous selection's row. A worktree being read is let go of here as on every road to a
         // commit (`readRow`).
         page.selectedRow = row
+        page.chosenAnchor = GitFacts.commitKey(oidHex)
         page.readRow(GitFacts.commitKey(oidHex))
         page.selectedStashRef = page.stashOf(oidHex)
         detailsModel.request(oidHex)

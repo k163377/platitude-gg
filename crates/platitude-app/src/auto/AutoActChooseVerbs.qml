@@ -62,11 +62,12 @@ AutoActPart {
             // comparison) and more for the union of three or more. `graph-choose-range 0:3:saved` goes on from a range
             // measured from the working tree's own row, row 0 of `--preset basic` (`chosenRowTimer.savedUnder`),
             // `graph-choose-range 5:3:across` from one measured from a worktree's row in mid-graph, row 5 of
-            // `--preset carried`, to the rows on its other side (`crossed`), and `graph-choose 1:3:5:committed` to a
-            // commit made outside under the choice (`committedUnder`).
+            // `--preset carried`, to the rows on its other side (`crossed`), `graph-choose-range 0:3:jumped` to a
+            // jump under the range and the rows past it (`jumpedUnder`), and `graph-choose 1:3:5:committed` to a commit
+            // made outside under the choice (`committedUnder`).
             const sweeps = act === "graph-choose-range"
             const word = arg.slice(arg.lastIndexOf(":") + 1)
-            const goesOn = (sweeps ? ["saved", "across"] : ["committed"]).includes(word) ? word : ""
+            const goesOn = (sweeps ? ["saved", "across", "jumped"] : ["committed"]).includes(word) ? word : ""
             acts.choose(acts.rowsArg(goesOn === "" ? arg : arg.slice(0, arg.lastIndexOf(":")),
                                      sweeps ? [1, 5] : [1, 3, 5]), sweeps, goesOn)
         } else {
@@ -83,7 +84,7 @@ AutoActPart {
         /// Whether the presses after the first sweep a range (Shift) or take one row each (Ctrl).
         property bool sweeps: false
         /// What `chosenRowTimer` goes on to once the choice stands (`said` / `sweep` / `drop` / `show` / `showdiff` /
-        /// `diff` / `dbl` / `saved` / `across` / `committed`); `""` stops at the choice itself.
+        /// `diff` / `dbl` / `saved` / `across` / `jumped` / `committed`); `""` stops at the choice itself.
         property string goesOn: ""
         /// The file `graph-choose-diff` and `graph-choose-show-diff` open: the argument, `src/topic.txt` by default.
         readonly property string diffPath: Harness.autoAct !== "graph-choose-diff"
@@ -167,6 +168,7 @@ AutoActPart {
                                      : op.goesOn === "showdiff" ? ["diff_asked", "words_click"]
                                      : op.goesOn === "saved" ? ["saved", "pressed_on"]
                                      : op.goesOn === "across" ? ["across", "beside", "again", "let_go", "back"]
+                                     : op.goesOn === "jumped" ? ["jumped", "measured", "left_graph", "alone"]
                                      : op.goesOn === "committed" ? ["committed", "read", "stepped"]
                                      : op.goesOn === "sweep" ? ["swept"] : []
                 chosenRowTimer.start()
@@ -195,7 +197,7 @@ AutoActPart {
         // without the modifier (`dropTakes`), and the commits held after the plain press (`dropKept`) — unchanged
         // means the plain click dropped nothing; the double's own answer and the row's (`dblLed`,
         // `dblMovable`), the report waiting for the reads the clicks set going; what the sweep came away with
-        // (`swept`); and `savedUnder`'s, `crossed`'s and `committedUnder`'s own.
+        // (`swept`); and `savedUnder`'s, `crossed`'s, `jumpedUnder`'s and `committedUnder`'s own.
         /// The two clicks, then the double the second is also reported as.
         function doubled() {
             const op = chosenRowTimer
@@ -332,6 +334,54 @@ AutoActPart {
             item.leftClick(modifier)
             return true
         }
+        /// Two jumps, each by the door the left menu's rows and the pane's links share (`RepoPage.jumpToRef`), and a
+        /// Shift press after each. The first lands on a row under the range: the press measures from there
+        /// (`jumped=`, against the commits between the two, `of=`). The second goes to a commit made outside on no
+        /// branch, which the graph draws no row for: the press takes its own row alone (`alone=` / `lit=`), that
+        /// commit being read (`read=`).
+        function jumpedUnder() {
+            const op = chosenRowTimer
+            if (op.at("start")) {
+                op.input("jumped", () => {
+                    page.jumpToRef(graphModel.oidAt(op.rowPressedOn()))
+                })
+                return
+            }
+            if (op.at("jumped")) {
+                op.input("measured", () => op.pressedAt(op.rowPastJump(), Qt.ShiftModifier))
+                return
+            }
+            if (op.at("measured")) {
+                op.input("left_graph", () => {
+                    op.witness("jumped", page.chosenCount)
+                    const commit = ["commit-tree", "HEAD^{tree}", "-m", "chore: on no branch"]
+                    const said = Harness.runGit(repoTab.repoPath, commit.join("\n"))
+                    if (!said.startsWith("0 "))
+                        return false
+                    page.jumpToRef(said.slice(2).trim())
+                    return true
+                })
+                return
+            }
+            if (op.at("left_graph")) {
+                op.input("alone", () => op.pressedAt(op.rowPastJump(), Qt.ShiftModifier))
+                return
+            }
+            op.complete({
+                "name": "chosen_jumped_landed",
+                // As in `crossed`.
+                "when": () => ({ "read": page.chosenCount <= 1 || detailsModel.selectionLoaded,
+                                 "page": PageSettled.settled(page) }),
+                "report": () => "chosen_jumped jumped=" + op.witnessed("jumped")
+                                + " of=" + chooseTimer.commitsIn(op.rowPressedOn(), op.rowPastJump())
+                                + " alone=" + page.chosenCount
+                                + " lit=" + driver.litRowsTo(op.rowPastJump())
+                                + " read=" + (page.selectedOid === graphModel.oidAt(op.rowPastJump())) })
+        }
+        /// The row `jumpedUnder`'s Shift presses land on, two under the one it jumps to.
+        function rowPastJump() {
+            return chosenRowTimer.rowPressedOn() + 2
+        }
         /// A commit made outside under the choice: the pass that draws it leaves the current row on the one pressed
         /// last, by its commit (`RepoPage.placeRead`) — `current=`, witnessed with the commits still held (`chosen=`)
         /// at the arrow that goes on from there (`stepped=`: the commit under it is the one read).
@@ -370,7 +420,7 @@ AutoActPart {
                                 + " chosen=" + op.witnessed("chosen")
                                 + " stepped=" + (page.selectedOid === op.witnessed("under")) })
         }
-        /// The row `savedUnder`'s Shift press lands on, two under the range's end.
+        /// The row two under the range's end: where `savedUnder`'s Shift press lands and `jumpedUnder` jumps to.
         function rowPressedOn() {
             return chooseTimer.rows[1] + 2
         }
@@ -574,6 +624,10 @@ AutoActPart {
             }
             if (goesOn === "across") {
                 op.crossed()
+                return
+            }
+            if (goesOn === "jumped") {
+                op.jumpedUnder()
                 return
             }
             if (goesOn === "committed") {

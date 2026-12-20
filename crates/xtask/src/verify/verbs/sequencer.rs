@@ -61,11 +61,13 @@ pub(super) const TABLE: &[Verb] = &[
     },
     // A divergence is refused before the press (`pull-blocked`).
     // A merge stopped on a conflict: `notice=false log=false` are no
-    // notice and no command log over an ordinary conflict.
+    // notice and no command log over an ordinary conflict. `anchor=`: a
+    // Shift click measures from the worktree's row landed on, not from the
+    // one pressed before the merge.
     Verb {
         name: "merge-stops",
         when: &[],
-        plain: "merge_stopped wip=true conflicts=true notice=false log=false msg=true cont=false",
+        plain: "merge_stopped wip=true conflicts=true notice=false log=false msg=true cont=false anchor=true",
     },
     // The same stop for the three that step. `cont=` flips from
     // `merge-stops`: their `--continue` steps onward where a merge's
