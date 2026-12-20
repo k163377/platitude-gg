@@ -110,11 +110,13 @@ pub(super) const ENTRIES: &str =
       registered line whose verb the harness no longer names anywhere —
       the gate would run it and the app ignore the name; a line spelled
       otherwise than verify-ui reads it back; a judgment row of
-      verify/verbs no registered line reaches; a row naming what is no
+      verify/verbs no registered line reaches; a line run before every
+      merge that no judgment row answers for; a row naming what is no
       component, or what every line shows already; the tier table
       disagreeing with the lines; a harness file nothing loads; a verb the
       window answers that the page's completion ledger
-      (AutoActCompletion.defersCompletion) does not defer. The two halves
+      (AutoActCompletion.defersCompletion) does not defer; a family of
+      verbs the page's driver builds and never asks. The two halves
       read the harness differently on purpose: the answered verbs are its
       dispatches, the gone check reads every name it holds, since a verb
       can be reached through a list too.
