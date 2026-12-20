@@ -19,7 +19,7 @@ AutoActPart {
     readonly property var carriedOpenItem: driver.carriedOpenItem
     readonly property var carriedApplyItem: driver.carriedApplyItem
 
-    /// The commit's landing, read at every picture (`landed_on_head`, `verify::verbs::CLAIMS`): the tree emptied,
+    /// The commit's landing, read at every picture (`landed_on_head`, `verify::verbs::claims`): the tree emptied,
     /// the WIP face left and HEAD's row selected — HEAD as the write left it, not the row the report in hand named
     /// (`RepoPage.leaveWipWhenDone`); a tree with files left keeps the face.
     function claimLanding() {

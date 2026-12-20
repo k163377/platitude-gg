@@ -279,7 +279,7 @@ AutoActPart {
     // and the status the write asked for in (`headSeq`, the report number its answer named — a status read while
     // the rebase was out stands the worktree row up for the operation, and a picture taken on the answer alone is of
     // that row, which the status after the write takes away). `wip=` is the row at the picture, so the claim is
-    // read, not inferred from what stood around it (`Awaited.claim`, re-said at each picture as `verify::verbs::CLAIMS`
+    // read, not inferred from what stood around it (`Awaited.claim`, re-said at each picture as `verify::verbs::claims`
     // asks). To make that order and check it: `--slow-git status:1500:quiet` (statuses under the rebase at their own
     // pace, the one after it late).
     //

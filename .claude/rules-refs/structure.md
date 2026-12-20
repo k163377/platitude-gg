@@ -13,7 +13,7 @@
 - **`mod tests` を専用ファイルへ出すだけでファイルが閾値を切ることがある** — 判定は「コードだけの行数」なので、テストが半分を占める大きな .rs は最初にこれを見る(置き場は前の項)。dedent は往復で証明する — 4 桁下げて出した後、`sed s/^./    &/` で戻して原本と `cmp` する(複数行リテラルが混ざっていれば必ず差が出る)
 - **`mod tests` を専用ファイルへ持ち上げる時、複数行文字列リテラルの中身は字下げされていない** — 一律 dedent は fixture を壊す。宣言行だけ下げ、リテラルの行はそのまま移す(`parse/diff/testkit.rs` の `PATCH` が実例)
 - **xtask も mod.rs 方式 — `run` / dispatch は子(`cli.rs` / `run.rs` 等)へ出す** — mod.rs に残るのは `mod`・re-export・共有型・`Command` の static(`budget` / `gate` / `shots` / `verify` / `waits`)
-- **file-parent(子の `.rs` を持つ `<名前>.rs`)は、触った時に mod.rs 方式へ寄せる** — 残り: xtask の入れ子の `verify::verbs`(寄せたら名前を消す)。子がテスト(`tests.rs` / `tests/`)だけの物は標準の形で、対象外
+- **file-parent(子の `.rs` を持つ `<名前>.rs`)は作らない — 最初の子を足す時に `<名前>/mod.rs` へ移す**。子がテスト(`tests.rs` / `tests/`)だけの物は標準の形で、対象外
 - **外部クレートと同名のモジュールを作ったら親の `use` は `self::` で書く** — `settings/toml.rs` があると mod.rs の `use toml::…` は extern prelude と衝突して E0659。子ファイル側は素の `use toml::…` のままでよい
 - **移動だけのコミットは、移動先を決める前に「どの行がどこへ行くか」を機械で突き合わせる** — 元ファイルの全行が行き先ちょうど 1 つに入り、落ちるのは列挙した scaffolding(バナー・共有 `use`・`mod tests` の包み)だけ、と検証してから書き出す
 - **`include_bytes!` / `include_str!` はソースファイル基準** — 1 段深いディレクトリへ動かした項は `../` を足さないと別の場所を読みに行く。移動先に同名のディレクトリが在れば黙って別物を焼き込む

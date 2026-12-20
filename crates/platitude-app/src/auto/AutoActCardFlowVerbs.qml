@@ -55,7 +55,7 @@ AutoActPart {
     // rows under the hand and takes the card down for another rest (`RowHoverHost`, `HoverSeat.displace`), so a
     // picture taken then is of the card gone — the state the run never claimed. The claim is read again at the
     // picture (`Awaited.claim`): each picture says `pictured run= artifact= name=card_latch holds=`, and the claims
-    // table owes it at the app picture (`verify::verbs` `CLAIMS`) — `holds=false` fails the run. `back:row-late` is
+    // table owes it at the app picture (`verify::verbs::claims`) — `holds=false` fails the run. `back:row-late` is
     // a diagnostic form, not registered in `verb-lines.txt`. The menu's picture is scene.png.
     PageStage {
         id: cardLatchTimer

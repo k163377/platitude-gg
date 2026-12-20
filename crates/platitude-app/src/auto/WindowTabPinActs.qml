@@ -98,7 +98,7 @@ Item {
             // The staging first, on its own: its diagnostic is the beat's one line while it waits.
             if (!acts.staged(tabPinTimer, tabPinTimer.front, "tab_pin"))
                 return
-            // The line is judged as one run of words (`verify/verbs.rs`), so the order is the table's, with `left=` —
+            // The line is judged as one run of words (`verify::verbs`), so the order is the table's, with `left=` —
             // fixed only by the default argument — at its end. `kept=` / `crushed=`: a name cut to nothing
             // photographs as a short name would — on the stand-in (`TabPin.nameKept`) and on the rows behind it,
             // which no picture here holds.

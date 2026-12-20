@@ -115,7 +115,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     for verb in crate::verify::verbs::verbs_with_claims() {
         if !harness.answered.contains(verb) {
             complaints.push(format!(
-                "the claims table (verify/verbs.rs) names `{verb}`, which the harness does not \
+                "the claims table (verify/verbs/claims.rs) names `{verb}`, which the harness does not \
                  answer — the claim would be owed by no run"
             ));
         }
