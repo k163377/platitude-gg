@@ -23,9 +23,9 @@ pub struct Subject<'a> {
     /// yet.
     pub commit: Option<Oid>,
     /// How the branch HEAD is on has that commit — whether HEAD's commit
-    /// reaches it, and down a straight line or past a merge —, off the rows
-    /// the graph has drawn (`GraphModel.commitStand`), whichever row asks;
-    /// `None` where the window cannot say, which git answers at the press.
+    /// reaches it, and down a straight line or past a merge —, off the
+    /// commits read for the graph (`GraphModel.commitStand`), whichever row
+    /// asks; `None` where they cannot say, which git answers at the press.
     pub history: Option<History>,
     pub open: bool,
     pub tree: &'a TreeStanding,

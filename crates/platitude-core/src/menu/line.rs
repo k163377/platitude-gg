@@ -154,8 +154,8 @@ impl Shallow {
     }
 }
 
-/// How the branch HEAD is on has a row's commit, off the rows the graph
-/// has drawn (`GraphModel.commitStand`).
+/// How the branch HEAD is on has a row's commit, off the commits read for
+/// the graph (`GraphModel.commitStand`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum History {
     /// Down HEAD's first parents with no merge on the way — git's

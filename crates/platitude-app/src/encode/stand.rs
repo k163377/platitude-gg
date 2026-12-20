@@ -11,24 +11,25 @@ use qtbridge::qtbridge_type_lib::QVariantMap;
 
 use super::wire::{Fields, Record, field, oid_arg, oid_text, optional_field};
 
-/// The commit a menu stands on, off the rows the graph has drawn. The
-/// default is a row with no commit, of which nothing is known.
+/// The commit a menu stands on, off the commits read for the graph
+/// (`GraphModel::stand_of`). The default is a row with no commit, of which
+/// nothing is known.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CommitStand {
     /// `None` on a row with none, as on a branch with no commits yet.
     pub oid: Option<Oid>,
     /// How many parents it has, and how many its first parent has — what a
-    /// squash of it folds into; each `None` where that commit is not drawn.
+    /// squash of it folds into; each `None` where that commit has no row.
     pub parents: Option<u32>,
     pub parent_parents: Option<u32>,
     /// Where a shallow clone's history stops against it.
     pub shallow: Shallow,
-    /// How the branch HEAD is on has it; `None` where the window cannot
+    /// How the branch HEAD is on has it; `None` where those commits cannot
     /// say, which git answers at the press.
     pub history: Option<History>,
     /// A merge or a rebase onto it only moves HEAD's branch forward; `None`
-    /// where the window cannot say, and where it is not asked
-    /// (`GraphModel::stand_of`).
+    /// where they cannot say, and where it is not asked
+    /// (`GraphModel.commitStand`).
     pub fast_forward: Option<bool>,
 }
 
