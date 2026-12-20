@@ -1,7 +1,8 @@
 //! What is read for the page alone once git has answered a write
 //! ([`PageRead`]): what a notice, a question, the discard log's seat or a
-//! tag's badge is told from. The write's answer stands whatever such a read
-//! finds, and one that fails fails nothing.
+//! tag's badge is told from, and what a rewrite's commits became, which the
+//! page follows. The write's answer stands whatever such a read finds, and
+//! one that fails fails nothing.
 //!
 //! **A write leaves word of these reads and makes none of them**
 //! ([`RepoSession::owe_page`]): the queue makes them, in the order they were

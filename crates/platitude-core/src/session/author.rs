@@ -10,7 +10,7 @@ impl RepoSession {
     /// ([`Self::authorship_status`]: an `includeIf "onbranch:"` follows
     /// it), on a refresh asked by hand ([`Self::refresh_quick`]), and where
     /// the window asks — coming back, after it writes an identity outside
-    /// any session (`hub::Tabs::refresh_authors`). A value set in a terminal
+    /// any session (`Hub::refresh_authors`). A value set in a terminal
     /// is read at the first of those, and so is one a failed read missed.
     /// The task answers once the configuration has published with the read
     /// that did not land, empty where it did. `None` where no repository is

@@ -41,8 +41,10 @@ pub struct RepoSession {
     pub(super) live: Arc<crate::process::Live>,
     pub(super) runtime: tokio::runtime::Handle,
     pub(super) sink: Arc<dyn SessionSink>,
-    /// Cancelled when the session closes; every op but a local write
-    /// derives from it ([`Lane::Local`]).
+    /// Cancelled when the session closes; the reads and the fetches nobody
+    /// asked for derive from it. A write asked for does not: a local one runs
+    /// on a token nothing cancels ([`Lane::Local`]), a network one on the
+    /// give-up's ([`Lane::Remote`], `Abandoned::token`).
     pub(super) root_cancel: CancellationToken,
     pub(super) info: Mutex<Option<RepoInfo>>,
     pub(super) shared: Arc<Mutex<Shared>>,
