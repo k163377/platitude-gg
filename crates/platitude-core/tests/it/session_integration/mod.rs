@@ -29,6 +29,7 @@ mod head;
 mod head_reach;
 mod head_renames;
 mod held_to_the_press;
+mod held_to_the_stop;
 mod helper_binary;
 mod hidden;
 mod identity_read;
