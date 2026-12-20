@@ -156,15 +156,19 @@ AutoActPart {
             // outside, as a prune takes it, and the bar is read as it turned (`RenameCarryFlow.gone`) — "-go" then
             // answers with what it offers first, the upstream's setting alone. `open` picks nothing either and puts
             // the chooser's list down, for the rows as they are offered — a name the remote turns down as a folder
-            // (`main/x` beside `origin/main`) lists two of them refused (`RenameCarryFlow.refused`).
+            // (`main/x` beside `origin/main`) lists two of them refused (`RenameCarryFlow.refused`). `published` picks
+            // nothing either: the branch, tracking nothing yet, is sent for the first time in the turn of the rename, so
+            // the push is still out as the box sends it (`--preset unpublished`).
             const want = arg.split(":")
             const goes = act.endsWith("-go")
             const gone = want.length > 1 && want[1] === "gone"
             const opens = want.length > 1 && want[1] === "open"
+            const published = want.length > 1 && want[1] === "published"
+            const picks = want.length > 1 && !opens && !published
             // "-go" with no answer named takes `add`: `replace` would delete the remote's HEAD branch, which git
             // refuses (that write is `replace-remote-go`'s). "-tip" points at the pill; only `replace` has a tip.
             const points = act.endsWith("-tip")
-            localUpstreamAskTimer.pick = points ? "replace" : want.length > 1 && !opens ? want[1] : (goes ? "add" : "")
+            localUpstreamAskTimer.pick = points ? "replace" : picks ? want[1] : (goes ? "add" : "")
             localUpstreamAskTimer.answers = goes
             localUpstreamAskTimer.points = points
             localUpstreamAskTimer.gone = gone
@@ -185,6 +189,9 @@ AutoActPart {
             localUpstreamAskTimer.lost = read !== undefined && read.gone
             localUpstreamAskTimer.comes = !gone ? ""
                 : remotesModel.remoteRefBeside(localUpstreamAskTimer.spokenFor, want[0])
+            // What the first push's question sends as it is answered (`PublishFlow.answerPublish`).
+            if (published)
+                repoTab.publishBranch(local, "origin", local, "")
             sidebarPane.beginRename("branch", local, local)
             sidebarPane.submitEdit(want[0])
             localUpstreamAskTimer.start()

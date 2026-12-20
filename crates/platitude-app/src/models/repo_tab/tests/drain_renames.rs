@@ -95,6 +95,84 @@ fn a_refused_rename_carries_nothing_and_a_box_hears_only_its_latest() {
     );
 }
 
+/// What the rename of `topic` — measured against `remote` by the listing,
+/// empty for nothing — carries as it lands, pressed with a write naming
+/// `scope` out ahead of it (`None` for none); and its id, the tab it was
+/// pressed in.
+fn renamed_behind(
+    scope: Option<platitude_core::footprint::Scope>,
+    remote: &str,
+) -> (RepoTab, u64, crate::ops::Carry) {
+    use platitude_core::footprint::Footprint;
+    let tab_id = crate::hub::testkit::installed_tab();
+    crate::hub::testkit::open_installed_tab(tab_id);
+    let mut tab = RepoTab {
+        tab_id,
+        state: "open".into(),
+        outs: crate::hub::outs_of(tab_id).expect("the installed tab"),
+        ..RepoTab::default()
+    };
+    if let Some(scope) = scope {
+        // By an id no session gives.
+        tab.outs
+            .borrow_mut()
+            .out(u64::MAX - 1, Some(Footprint::of([scope])));
+    }
+    assert!(tab.branch_rename(
+        "topic".into(),
+        "t2".into(),
+        crate::ops::NameBox::Sidebar,
+        remote.into()
+    ));
+    let id = *tab.out_ids().last().expect("the rename is out");
+    tab.hear(vec![answered(id, K::Branch, "")]);
+    let carries = renames(&tab);
+    let [(_, true, true, carry)] = &*carries else {
+        panic!("one rename, landed and told: {carries:?}");
+    };
+    let carry = carry.clone();
+    (tab, id, carry)
+}
+
+/// The listing a branch is renamed under speaks for what it is measured
+/// against only where no write ahead of the rename may change that: behind
+/// the branch's first push, or the delete of the remote branch it reads,
+/// the question waits for the listing the rename leaves — behind anything
+/// else it is asked with what the press read.
+#[test]
+fn a_rename_behind_a_write_that_may_change_its_upstream_leaves_it_unread() {
+    use crate::ops::Carry;
+    use platitude_core::footprint::Scope;
+    use platitude_core::remote::TrackingRef;
+    let carry = |scope, remote| renamed_behind(scope, remote).2;
+    let unread = || Carry::Unread { to: "t2".into() };
+    let asked = || Carry::Branch {
+        remote: "origin/topic".into(),
+        to: "t2".into(),
+    };
+    let config = |name: &str| Some(Scope::BranchConfig(name.into()));
+    let tracking = |name| Some(Scope::Tracking(TrackingRef::listed(name)));
+    assert_eq!(carry(config("topic"), ""), unread(), "its first push");
+    assert_eq!(carry(config("topic"), "origin/topic"), unread());
+    assert_eq!(carry(tracking("origin/topic"), "origin/topic"), unread());
+    assert_eq!(carry(None, ""), Carry::Nothing);
+    assert_eq!(carry(None, "origin/topic"), asked());
+    assert_eq!(carry(config("side"), ""), Carry::Nothing);
+    assert_eq!(carry(tracking("origin/side"), "origin/topic"), asked());
+    assert_eq!(carry(Some(Scope::Tree), "origin/topic"), asked());
+}
+
+/// A rename is out past its answer, until the reads behind it are in the
+/// models: what the page reads an unread upstream by.
+#[test]
+fn a_rename_is_out_until_its_reads_are_in() {
+    let (mut tab, id, _) = renamed_behind(None, "");
+    let asked = crate::encode::bridge_id(id);
+    assert!(tab.write_out(asked), "answered, its listing to come");
+    tab.settle_drained(id);
+    assert!(!tab.write_out(asked));
+}
+
 /// A worktree's folder renamed where the tab stands in it: the tab follows
 /// the new folder where it landed, and stays in the old one refused.
 #[test]

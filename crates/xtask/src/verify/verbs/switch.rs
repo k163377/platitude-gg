@@ -187,7 +187,10 @@ pub(super) const TABLE: &[Verb] = &[
         ],
         // `pick=none` picks nothing: the chooser opens on the answer that
         // takes nothing away, so `shown=true` and the pill is live from the
-        // first frame.
+        // first frame. A branch whose first push was still out as it was
+        // renamed (`:published`) says the same line: a build that takes the
+        // upstream off the listing the press stood on never raises the bar,
+        // and that run ends at its ceiling.
         plain: "rename_carry kind=branch rows=3 pick=none shown=true answerable=true \
                 hold=false neutral=true pill=Create",
     },

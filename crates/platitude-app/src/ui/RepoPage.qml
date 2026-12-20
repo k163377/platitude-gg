@@ -491,6 +491,8 @@ FocusScope {
             page.absorbFetchRecovery()
             page.absorbPacedReads()
         }
+        // A write's reads came in (`RepoTab.writeOut`).
+        function onSettlingChanged() { page.absorbUnreadCarries() }
     }
 
     // A tab whose repository would not open: the screen takes the panes' seat (`OpenFailedScreen`).
@@ -1178,13 +1180,13 @@ FocusScope {
 
     // ---- the questions git's answers raise ----------------------------
     /// `Move <branch> to <remote branch>?` (`absorbMoveAsk`) and what a landed rename carries over there
-    /// (`absorbRenameAnswers`) come back from git while the person may be in another question or typing in a name box.
-    /// They wait their turn rather than take that one's place (user decision — ask before changing) — raised over it,
-    /// the bar would throw away what was typed or chosen there (`startRowAsk`, `GraphPane.startAsking`), and the left
-    /// menu's box would lose the keyboard to the pill — and stand in the order they came once no question stands and
-    /// no name box is open, as a question waits behind a report (デザイン規約 §立っている質問は 1 か所で聞く). Each is
-    /// raised as its turn comes, so what it checks it reads then. A press's own question takes the bar at once: the
-    /// person asked for it. Headless: `question-waits`.
+    /// (`absorbRenameAnswers`, `absorbUnreadCarries`) come back from git while the person may be in another question or
+    /// typing in a name box. They wait their turn rather than take that one's place (user decision — ask before
+    /// changing) — raised over it, the bar would throw away what was typed or chosen there (`startRowAsk`,
+    /// `GraphPane.startAsking`), and the left menu's box would lose the keyboard to the pill — and stand in the order
+    /// they came once no question stands and no name box is open, as a question waits behind a report (デザイン規約
+    /// §立っている質問は 1 か所で聞く). Each is raised as its turn comes, so what it checks it reads then. A press's own
+    /// question takes the bar at once: the person asked for it. Headless: `question-waits`.
     property var answerAsks: []
     readonly property bool askRoom: !graphPane.asking && graphPane.namingOid === "" && sidebarPane.editKey === ""
     // A beat later: raised inside its own change, the bar going up would change what `askRoom` reads (a binding loop).
@@ -1588,7 +1590,8 @@ FocusScope {
     function renameRow(kind, id, name, graph) {
         if (kind === "branch") {
             // Which remote this branch speaks for has to be read before the rename: afterwards the row answers to the
-            // new name. One already gone from the list is asked about too — the setting still names it.
+            // new name. One already gone from the list is asked about too — the setting still names it. With a write
+            // out that may change it the tab leaves it to the listing behind the rename (`absorbUnreadCarries`).
             const remote = branchesModel.upstreamToCarry(id)
             page.renameAsked(repoTab.renameBranch(id, name, graph, remote), graph)
         } else if (kind === "tag") {
@@ -1693,9 +1696,29 @@ FocusScope {
             const branch = answer.carryBranch
             if (branch)
                 page.askInTurn(function () { page.carryBranchRenameOver(branch.remote, branch.to) })
+            if (answer.carryUnread)
+                page.unreadCarries = page.unreadCarries.concat([{ "id": answer.id, "to": answer.carryUnread }])
             const tag = answer.carryTag
             if (tag)
                 page.askInTurn(function () { renameCarryFlow.startTagAsk(tag.remote, tag.from, tag.to, tag.oid) })
+        }
+    }
+
+    /// The branches a landed rename gave the name `to` behind a write that may have changed what they are measured
+    /// against (`ops::Carry::Unread`) — sent for the first time while the box was open —, each by its rename's `id`
+    /// until the listing behind that rename is in (`RepoTab.writeOut`). It names the upstream the push recorded and
+    /// the remote branch it made; a push turned down recorded none, and a branch measured against nothing is asked
+    /// nothing. Headless: `rename-local-upstream …:published`.
+    property var unreadCarries: []
+    function absorbUnreadCarries() {
+        const read = page.unreadCarries.filter(carry => !repoTab.writeOut(carry.id))
+        if (read.length === 0)
+            return
+        page.unreadCarries = page.unreadCarries.filter(carry => read.indexOf(carry) < 0)
+        for (const carry of read) {
+            const remote = branchesModel.upstreamToCarry(carry.to)
+            if (remote !== "")
+                page.askInTurn(function () { page.carryBranchRenameOver(remote, carry.to) })
         }
     }
 
@@ -3652,9 +3675,11 @@ FocusScope {
         page.dropLandings()
         detailsPane.settleSaving(false, false)
         // A standing question was asked of the tree left — the leave question would read the arriving one's tree and
-        // say what never happened in it — and the tab walks away from it, and from those still waiting their turn,
-        // dropped first: taking the bar down makes room for them.
+        // say what never happened in it — and the tab walks away from it, and from those still to come, dropped first:
+        // the ones waiting their turn, since taking the bar down makes room for them, and the renames not read for
+        // yet, whose read the arriving session makes.
         page.answerAsks = []
+        page.unreadCarries = []
         page.stopRowAsk()
         // The discard log's entry was walked by that session (`GraphModel.restand` takes it off the rows), and an open
         // list is that worktree's reading: it reads again once the worktree arrived at has settled (`standSettled`).

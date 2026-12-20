@@ -125,7 +125,8 @@ impl BoxClaims {
 
 /// What a rename's landing asks about over there (デザイン規約
 /// §手元の改名の後のリモート), read before the rename: afterwards the rows
-/// answer to the new name.
+/// answer to the new name — but where a write ahead of it may change the
+/// reading ([`Self::Unread`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Carry {
     /// Nothing over there to ask about.
@@ -133,6 +134,12 @@ pub enum Carry {
     /// The remote branch the renamed local one spoke for, on `remote`, to
     /// take the name `to`.
     Branch { remote: String, to: String },
+    /// A branch renamed behind a write that may change what it is measured
+    /// against — its first push, an upstream set, the remote branch's
+    /// delete —, so the press could not say. Read off the listing under the
+    /// new name, `to`, once the rename's own reads are in it
+    /// (`RepoPage.absorbUnreadCarries`).
+    Unread { to: String },
     /// The pair over there a renamed tag carries.
     Tag(TagPair),
 }

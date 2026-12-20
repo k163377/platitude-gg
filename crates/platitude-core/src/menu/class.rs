@@ -136,6 +136,15 @@ impl UpstreamRead<'_> {
                 .on(Scope::Branches),
         }
     }
+
+    /// A reliance on this being what the branch `name` is measured against:
+    /// on what the branch is set to — its first push records an upstream —,
+    /// and on where this one stands ([`Self::relies`]), whose delete takes
+    /// the setting off as it lands.
+    #[must_use]
+    pub fn measured_by(self, name: &str) -> crate::footprint::Reliance {
+        self.relies(None).branch_config(name, None)
+    }
 }
 
 /// Where a local branch's configured upstream stands.

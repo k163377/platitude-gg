@@ -15,7 +15,9 @@ import platitude.ui.words
 // (`refused`), where it says why two of them cannot be taken. Asked only after a branch with an upstream, or a tag
 // the remote holds under the same name on the same commit, was renamed (`RepoPage.carryBranchRenameOver` /
 // `renameTagRemote`). Raised once that rename's own answer has landed (`RepoPage.absorbRenameAnswers`, by its id),
-// from what was read before it. Headless: `rename-local-upstream*` / `rename-tag-remote*`.
+// from what was read before it — or from the listing behind it, where a branch's first push, or another write that may
+// change its upstream, was still out at the press (`RepoPage.absorbUnreadCarries`). Headless:
+// `rename-local-upstream*` / `rename-tag-remote*`.
 Item {
     id: carryFlow
 

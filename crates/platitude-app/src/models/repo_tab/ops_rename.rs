@@ -3,14 +3,17 @@
 //! §手元の改名の後のリモート). A stash entry's is the stash's (`ops_stash`),
 //! a worktree's folder the worktree's (`state`).
 
+use platitude_core::menu::{UpstreamName, UpstreamRead};
+
 use super::*;
 
-use crate::ops::{Asked, Carry, NameBox, TagPair};
+use crate::ops::{Asked, Carry, NameBox, Over, TagPair};
 
 impl RepoTab {
-    /// Behind `renameBranch`: `remote` is the remote the branch spoke for,
-    /// read before the rename (empty for none) — its branch there is asked
-    /// about once this one lands.
+    /// Behind `renameBranch`: `remote` is the remote branch `from` spoke for,
+    /// read before the rename (empty for none), which is asked about once
+    /// this one lands — or left unread, with a write out that may change it
+    /// ([`Carry::Unread`]).
     pub(super) fn branch_rename(
         &mut self,
         from: String,
@@ -18,7 +21,9 @@ impl RepoTab {
         at: NameBox,
         remote: String,
     ) -> bool {
-        let carry = if remote.is_empty() {
+        let carry = if self.upstream_may_move(&from, &remote) {
+            Carry::Unread { to: to.clone() }
+        } else if remote.is_empty() {
             Carry::Nothing
         } else {
             Carry::Branch {
@@ -35,6 +40,21 @@ impl RepoTab {
             },
         );
         self.renamed_from(at, asked, carry)
+    }
+
+    /// Whether a write out may change what the branch `name` is measured
+    /// against — by the listing the remote branch `reading`, empty for none
+    /// (`UpstreamRead::measured_by`). The writes ahead of a rename are
+    /// through before it starts (`session::write`), so the listing behind it
+    /// has what they left.
+    fn upstream_may_move(&self, name: &str, reading: &str) -> bool {
+        let upstream = if reading.is_empty() {
+            UpstreamRead::Nothing
+        } else {
+            UpstreamRead::Named(UpstreamName::Remote(reading))
+        };
+        self.held_footprint(Over::All)
+            .meets(&upstream.measured_by(name))
     }
 
     /// Behind `renameTag`: `tag`, the pair over there the rename carries

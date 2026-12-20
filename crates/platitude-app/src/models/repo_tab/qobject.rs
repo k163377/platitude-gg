@@ -624,6 +624,14 @@ impl RepoTab {
         bridge_id(self.write_watch.id())
     }
 
+    /// Whether the write `id` is out — asked, running, or answered with the
+    /// reads behind it not in the models yet (`ops::Outs`): down, the lists
+    /// are as it left them. Said to move by `settlingChanged`.
+    #[qslot]
+    pub(super) fn write_out(&self, id: i32) -> bool {
+        self.out_ids().iter().any(|out| bridge_id(*out) == id)
+    }
+
     /// The writes this tab saw settle last, by id: the ones the command
     /// log's receipts are asked after (`PageSettled`'s `records`).
     #[qslot]
@@ -1036,10 +1044,12 @@ impl RepoTab {
     }
 
     /// Answers whether the queue took it; the box (`graph`, the graph's
-    /// chip) waits on its own answer, and the branch `remote` holds, read
+    /// chip) waits on its own answer, and the remote branch `remote`, read
     /// before the rename, is asked about on its landing
-    /// (`RepoPage.absorbRenameAnswers`). Never forced: a name taken is the
-    /// box's to turn down (`NameVerdict`).
+    /// (`RepoPage.absorbRenameAnswers`) — or, where a write out may change
+    /// it, the one the listing names behind it (`ops::Carry::Unread`).
+    /// Never forced: a name taken is the box's to turn down
+    /// (`NameVerdict`).
     #[qslot]
     fn rename_branch(&mut self, from: String, to: String, graph: bool, remote: String) -> bool {
         self.branch_rename(from, to, crate::ops::NameBox::of(graph), remote)
