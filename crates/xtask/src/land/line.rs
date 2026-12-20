@@ -11,7 +11,8 @@
 //! spends nothing. Every write of an entry, and every reading of the line
 //! (it dates the head and takes the spent away), holds the directory's
 //! lock: an entry is load-modify-store, and two processes at it lose one's
-//! change.
+//! change. What a message ends does not wait for that lock: a permit closed
+//! or moved on has no place, whatever still stands of its entry.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -100,7 +101,8 @@ impl Entry {
 /// Where the directory's lock cannot be had no entry is written, and the
 /// permit stands open without one ([`must_be_head`]).
 pub(crate) fn enter(permit: &Path, cwd: &str, host: Option<&str>, at: u64, more: bool) {
-    let Some((permits, _held)) = locked_beside(permit) else {
+    retire_earlier_ids(permit, host);
+    let Some(_held) = locked_beside(permit) else {
         return;
     };
     let path = beside(permit);
@@ -121,18 +123,15 @@ pub(crate) fn enter(permit: &Path, cwd: &str, host: Option<&str>, at: u64, more:
             left_at: 0,
         },
     );
-    retire_earlier_ids(permits, permit, host);
 }
 
 /// The entry taken away, by the prompt hook when the user's message is
 /// anything else: the permit closed, and the place with it — under every
 /// session id the conversation had.
 pub(crate) fn clear(permit: &Path, host: Option<&str>) {
-    let Some((permits, _held)) = locked_beside(permit) else {
-        return;
-    };
+    retire_earlier_ids(permit, host);
+    let _held = locked_beside(permit);
     let _gone = std::fs::remove_file(beside(permit));
-    retire_earlier_ids(permits, permit, host);
 }
 
 /// Ends what the conversation left under its earlier session ids: the same
@@ -144,8 +143,14 @@ pub(crate) fn clear(permit: &Path, host: Option<&str>) {
 /// its hold's file: the entry goes once its permit is closed or spent, and
 /// the hold may still run. A permit moved on already keeps the message that
 /// moved it.
-fn retire_earlier_ids(permits: &Path, permit: &Path, host: Option<&str>) {
-    let Some(host) = host.filter(|host| !host.is_empty()) else {
+///
+/// Ahead of the directory's lock and without it: that permit is all that
+/// stops a landing of the old id, so it waits for no reading of the line —
+/// and an entry such a reading writes back meanwhile (`date_the_head`) has
+/// no place beside a permit moved on.
+fn retire_earlier_ids(permit: &Path, host: Option<&str>) {
+    let (Some(permits), Some(host)) = (permit.parent(), host.filter(|host| !host.is_empty()))
+    else {
         return;
     };
     let entered = entries(permits)
@@ -176,12 +181,10 @@ fn locked(permits: &Path) -> Result<Locked, String> {
     crate::locks::hold(&permits.join(LOCK))
 }
 
-/// The directory `path` stands in, and that directory's lock, held; None
-/// where either cannot be had.
-fn locked_beside(path: &Path) -> Option<(&Path, Locked)> {
-    let permits = path.parent()?;
-    let held = locked(permits).ok()?;
-    Some((permits, held))
+/// The lock of the directory `path` stands in, held; None where it cannot
+/// be had.
+fn locked_beside(path: &Path) -> Option<Locked> {
+    locked(path.parent()?).ok()
 }
 
 /// The session leaving the line for `why`: a landing that stopped,
@@ -191,7 +194,7 @@ pub(crate) fn leave(dir: &str, session: &str, why: &str) -> bool {
     let Some(path) = file(dir, session) else {
         return false;
     };
-    let Some((_, _held)) = locked_beside(&path) else {
+    let Some(_held) = locked_beside(&path) else {
         return false;
     };
     let Some(mut entry) = load(&path).filter(|entry| entry.left.is_empty()) else {
@@ -1097,18 +1100,26 @@ mod tests {
         assert!(entry("waits") && entry("s1"), "each is still told why");
     }
 
+    /// Runs `during` with the line's lock not to be had: a directory where
+    /// the lock file goes is refused to a writer on every system.
+    fn without_the_lock(repo: &str, during: impl FnOnce()) {
+        let lock = Path::new(repo).join(".permits").join(super::LOCK);
+        let _not_yet_made = std::fs::remove_file(&lock);
+        std::fs::create_dir_all(&lock).expect("a directory in the lock's place");
+        during();
+        std::fs::remove_dir(&lock).expect("the lock's place, free again");
+    }
+
     /// The line's lock cannot be had as the user says `/land`: the permit
-    /// opens and no entry is written. A directory where the lock file goes
-    /// is refused to a writer on every system.
+    /// opens and no entry is written.
     #[test]
     fn an_open_permit_the_line_wrote_no_entry_for_does_not_land_ahead_of_the_head() {
         let (_yard, repo) = repository("line-unwritten");
         let seat_b = seat(&repo, "b", "claude-seat s1");
         let seat_c = seat(&repo, "c", "claude-seat s2");
-        let lock = Path::new(&repo).join(".permits").join(super::LOCK);
-        std::fs::create_dir_all(&lock).expect("a directory in the lock's place");
-        asked(&repo, "s1", "open", &seat_b, None, 100_000);
-        std::fs::remove_dir(&lock).expect("the lock's place, free again");
+        without_the_lock(&repo, || {
+            asked(&repo, "s1", "open", &seat_b, None, 100_000);
+        });
         assert!(!super::file(&repo, "s1").expect("path").exists());
         asked(&repo, "s2", "open", &seat_c, None, 200_000);
         let refused = super::must_be_head(&repo, &me("s1", None)).expect_err("s2 is the head");
@@ -1187,6 +1198,33 @@ mod tests {
         let line = super::read(&repo).expect("line");
         assert_eq!(line.places.len(), 1);
         assert_eq!(line.places[0].session, "s1-later");
+    }
+
+    /// A landing of the old id still in the background is stopped by its
+    /// permit alone, so the permit moves on whether or not the line's lock
+    /// can be had — for a message that asks for main and for any other.
+    #[test]
+    fn a_conversations_next_message_closes_the_old_ids_permit_without_the_lines_lock() {
+        let (_yard, repo) = repository("line-conversation-unlocked");
+        let seat_b = seat(&repo, "b", "claude-seat s1 pid 1 host h1");
+        for (earlier, standing) in [("s1", "closed"), ("s2", "open")] {
+            asked(&repo, earlier, "open", &seat_b, Some("h1"), 100_000);
+            without_the_lock(&repo, || {
+                let later = Path::new(&repo).join(".permits").join("later.land");
+                std::fs::write(&later, format!("{standing}\t400\tnext\n")).expect("permit");
+                if standing == "open" {
+                    super::enter(&later, &seat_b, Some("h1"), 400_000, false);
+                } else {
+                    super::clear(&later, Some("h1"));
+                }
+            });
+            assert!(
+                !crate::hook::permit::is_open(&repo, earlier),
+                "a landing under {earlier} still answers a message that is not the latest"
+            );
+            let line = super::read(&repo).expect("line");
+            assert!(line.places.is_empty(), "{}", line.say());
+        }
     }
 
     #[test]
