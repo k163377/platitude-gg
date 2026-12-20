@@ -38,6 +38,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::*;
 use crate::discards;
+use crate::process::{literal_pathspec, path_batches};
 use crate::status::StatusItem;
 
 /// How the merge changes a path's entry against the index it is read onto.
@@ -469,24 +470,18 @@ pub(super) async fn records_at(
     paths: &[Vec<u8>],
     cancel: &CancellationToken,
 ) -> Result<Vec<Vec<u8>>, GitError> {
-    if paths.is_empty() {
-        return Ok(Vec::new());
+    let names: Vec<_> = paths.iter().map(|p| String::from_utf8_lossy(p)).collect();
+    let mut records = Vec::new();
+    for batch in path_batches(&names) {
+        let cmd = GitCommand::new()
+            .cwd(workdir)
+            .args(["ls-files", "--stage", "-z", "--"])
+            .args(batch.iter().map(|path| literal_pathspec(path)));
+        let out = exec.run(cmd, cancel).await?;
+        let found = out.stdout.split(|b| *b == 0).filter(|r| !r.is_empty());
+        records.extend(found.map(<[u8]>::to_vec));
     }
-    let cmd = GitCommand::new()
-        .cwd(workdir)
-        .args(["ls-files", "--stage", "-z", "--"])
-        .args(
-            paths
-                .iter()
-                .map(|path| crate::process::literal_pathspec(&String::from_utf8_lossy(path))),
-        );
-    let out = exec.run(cmd, cancel).await?;
-    Ok(out
-        .stdout
-        .split(|b| *b == 0)
-        .filter(|record| !record.is_empty())
-        .map(<[u8]>::to_vec)
-        .collect())
+    Ok(records)
 }
 
 /// `records` put in the worktree's index as they are, in one run of
@@ -546,29 +541,29 @@ pub(super) async fn tree_records(
     paths: &[Vec<u8>],
     cancel: &CancellationToken,
 ) -> Result<Vec<Vec<u8>>, GitError> {
-    let cmd = GitCommand::new()
-        .cwd(workdir)
-        .args(["ls-tree", "-r", "-z", "--full-tree"])
-        .arg(tree.to_hex())
-        .arg("--")
-        .args(
-            paths
-                .iter()
-                .map(|path| crate::process::literal_pathspec(&String::from_utf8_lossy(path))),
-        );
-    let out = exec.run(cmd, cancel).await?;
-    // `<mode> <type> <object>\t<path>` to `<mode> <object> 0\t<path>`.
-    Ok(out
-        .stdout
-        .split(|b| *b == 0)
-        .filter_map(|line| {
-            let tab = line.iter().position(|b| *b == b'\t')?;
-            let path = &line[tab + 1..];
-            let mut head = line[..tab].split(|b| *b == b' ');
-            let (mode, object) = (head.next()?, head.nth(1)?);
-            Some([mode, b" ", object, b" 0\t", path].concat())
-        })
-        .collect())
+    let names: Vec<_> = paths.iter().map(|p| String::from_utf8_lossy(p)).collect();
+    let mut records = Vec::new();
+    for batch in path_batches(&names) {
+        let cmd = GitCommand::new()
+            .cwd(workdir)
+            .args(["ls-tree", "-r", "-z", "--full-tree"])
+            .arg(tree.to_hex())
+            .arg("--")
+            .args(batch.iter().map(|path| literal_pathspec(path)));
+        let out = exec.run(cmd, cancel).await?;
+        records.extend(out.stdout.split(|b| *b == 0).filter_map(as_index_record));
+    }
+    Ok(records)
+}
+
+/// An `ls-tree` line (`<mode> <type> <object>\t<path>`) as a stage-0 index
+/// record.
+fn as_index_record(line: &[u8]) -> Option<Vec<u8>> {
+    let tab = line.iter().position(|b| *b == b'\t')?;
+    let path = &line[tab + 1..];
+    let mut head = line[..tab].split(|b| *b == b' ');
+    let (mode, object) = (head.next()?, head.nth(1)?);
+    Some([mode, b" ", object, b" 0\t", path].concat())
 }
 
 /// The path an index record names.

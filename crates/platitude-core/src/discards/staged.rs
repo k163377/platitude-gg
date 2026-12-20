@@ -9,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 use super::record::{as_added, io_error, write_tree};
 use crate::error::GitError;
 use crate::oid::Oid;
-use crate::process::GitExecutor;
+use crate::process::{GitExecutor, literal_pathspec, path_batches};
 use crate::scratch::ScratchFile;
 
 /// [`staged_onto`]'s answer. The records are `ls-files --stage` lines
@@ -43,10 +43,12 @@ pub async fn staged_onto(
         .arg(tree.to_hex());
     executor.run(read, cancel).await?;
     let before = listed(executor, workdir, git_dir, index.path(), paths, cancel).await?;
-    let add = as_added(workdir, git_dir, index.path())
-        .args(["add", "--"])
-        .args(paths.iter().map(|p| crate::process::literal_pathspec(p)));
-    executor.run(add, cancel).await?;
+    for batch in path_batches(paths) {
+        let add = as_added(workdir, git_dir, index.path())
+            .args(["add", "--"])
+            .args(batch.iter().map(|path| literal_pathspec(path)));
+        executor.run(add, cancel).await?;
+    }
     let staged = listed(executor, workdir, git_dir, index.path(), paths, cancel).await?;
     let tree = write_tree(executor, workdir, git_dir, index.path(), cancel).await?;
     Ok(StagedOnto {
@@ -65,14 +67,14 @@ async fn listed(
     paths: &[String],
     cancel: &CancellationToken,
 ) -> Result<Vec<Vec<u8>>, GitError> {
-    let cmd = as_added(workdir, git_dir, index)
-        .args(["ls-files", "--stage", "-z", "--"])
-        .args(paths.iter().map(|p| crate::process::literal_pathspec(p)));
-    let out = executor.run(cmd, cancel).await?;
-    Ok(out
-        .stdout
-        .split(|b| *b == 0)
-        .filter(|record| !record.is_empty())
-        .map(<[u8]>::to_vec)
-        .collect())
+    let mut records = Vec::new();
+    for batch in path_batches(paths) {
+        let cmd = as_added(workdir, git_dir, index)
+            .args(["ls-files", "--stage", "-z", "--"])
+            .args(batch.iter().map(|path| literal_pathspec(path)));
+        let out = executor.run(cmd, cancel).await?;
+        let found = out.stdout.split(|b| *b == 0).filter(|r| !r.is_empty());
+        records.extend(found.map(<[u8]>::to_vec));
+    }
+    Ok(records)
 }

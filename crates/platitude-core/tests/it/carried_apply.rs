@@ -223,6 +223,64 @@ async fn a_tracked_path_that_is_a_folder_now_is_read_as_git_reads_it() {
     assert_same_as_gits_stash(&mut repo, &side, &ours);
 }
 
+/// Work over more files than one command line names — changed, deleted and
+/// untracked — is read as git's own stash keeps it.
+#[tokio::test]
+async fn work_past_one_command_line_is_read_as_gits_own_stash_keeps_it() {
+    let (mut repo, side) = two_trees();
+    let names = repo.long_paths(600);
+    let (tracked, untracked) = names.split_at(400);
+    for name in tracked {
+        write_in(&side, name, "1\n");
+    }
+    repo.git_in(&side, &["add", "--all"]);
+    repo.git_in(&side, &["commit", "-m", "deep"]);
+    for name in &tracked[..200] {
+        write_in(&side, name, "2\n");
+    }
+    for name in &tracked[200..] {
+        std::fs::remove_file(side.join(name)).expect("take the file away");
+    }
+    for name in untracked {
+        write_in(&side, name, "new\n");
+    }
+
+    let (executor, cancel) = env();
+    let git_dir = repo.git_in(&side, &["rev-parse", "--absolute-git-dir"]);
+    let ours = discards::stash_of_work(
+        &executor,
+        &side,
+        Path::new(&git_dir),
+        tracked,
+        untracked,
+        &cancel,
+    )
+    .await
+    .expect("the work is read")
+    .expect("HEAD has a commit");
+
+    assert!(ours.not_copied.is_empty());
+    assert_same_as_gits_stash(&mut repo, &side, &ours);
+}
+
+/// New files staged there, more than one command line names, land staged
+/// here.
+#[tokio::test(flavor = "multi_thread")]
+async fn new_files_past_one_command_line_land_staged() {
+    let (mut repo, side) = two_trees();
+    let names = repo.long_paths(200);
+    for name in &names {
+        write_in(&side, name, "new\n");
+    }
+    repo.git_in(&side, &["add", "--all"]);
+
+    assert_eq!(apply_side(&repo, &side).await, (None, None));
+
+    let here = repo.path.clone();
+    let landed: Vec<String> = names.iter().map(|name| format!("A  {name}")).collect();
+    assert_eq!(status_in(&mut repo, &here), landed.join("\n"));
+}
+
 /// Over a HEAD that moved on, as an apply of a stash from there would land:
 /// both sides' changes in the file, the new file still added, the
 /// untracked one untracked — and the worktree it came from as it was.

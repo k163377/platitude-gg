@@ -53,10 +53,6 @@ use crate::remote::RemoteBranch;
 /// identity settings (none set, `user.useConfigOnly`) must not stop it.
 const RECORDER: &str = "Platitude GG";
 
-/// How many paths one `ls-tree` / `update-index` / `add` takes on its
-/// command line.
-pub(super) const PATHS_PER_CALL: usize = 200;
-
 /// A remote's branch as it stood before it went or was pushed over: where,
 /// and its tip — the lease's commit.
 #[derive(Debug, Clone, PartialEq, Eq)]

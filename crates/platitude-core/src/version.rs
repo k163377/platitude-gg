@@ -244,12 +244,11 @@ use crate::process::{GitCommand, GitExecutor};
 ///   the manual does not explicitly describe this combination.
 /// - `symbolic-ref`: `-q`; `tag`: `--delete`,
 ///   `--end-of-options`.
-/// - `update-index`: `--add`, `--cacheinfo <mode>,<object>,<path>` (2.0),
-///   `--force-remove`, `--`, `-z --stdin` (with `--force-remove`: every
-///   stage of each path off; with `--add`: the untracked files a stash
-///   takes in, a folder holding a repository passed over as
-///   `--include-untracked` passes it — `stash::push`), `-z --index-info`
-///   (`ls-files --stage -z`'s lines, `discards::entry_apart`);
+/// - `update-index`: `-z --stdin` (with `--force-remove`: every stage of
+///   each path off; with `--add`: the untracked files a stash takes in, a
+///   folder holding a repository passed over as `--include-untracked` passes
+///   it — `stash::push`), `-z --index-info` (`ls-files --stage -z`'s lines,
+///   `discards::entry_apart`, and `ls-tree -z`'s, `discards::copy`);
 ///   `update-ref`: `--create-reflog` (2.6), `-m`,
 ///   `<ref> <new>`, `--end-of-options <ref> <new> ""` (create-only CAS),
 ///   `-m <msg> --end-of-options <ref> <new> <old>` (CAS; `branch::move_if_at`),

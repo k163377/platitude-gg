@@ -33,12 +33,12 @@ use std::path::Path;
 use tokio_util::sync::CancellationToken;
 
 use super::record::{
-    PATHS_PER_CALL, append, commit, commit_of, empty_tree, io_error, isolated, message,
-    moved_value, nonce, object_of, oid_out, worktree_id, write_tree,
+    append, commit, commit_of, empty_tree, io_error, isolated, message, moved_value, nonce,
+    object_of, oid_out, worktree_id, write_tree,
 };
 use crate::error::GitError;
 use crate::oid::Oid;
-use crate::process::{GitCommand, GitExecutor, literal_pathspec};
+use crate::process::{GitCommand, GitExecutor, literal_pathspec, path_batches};
 use crate::scratch::ScratchFile;
 
 /// What a copy is a copy of (`Operation:`).
@@ -343,18 +343,33 @@ pub async fn put_untracked(
         .arg("read-tree")
         .arg(tree.to_hex());
     executor.run(read, cancel).await?;
-    if !leave.is_empty() {
-        let names: Vec<u8> = leave
-            .iter()
-            .flat_map(|p| p.iter().copied().chain([0]))
-            .collect();
-        let forget = isolated(workdir, git_dir, index.path())
-            .args(["update-index", "--force-remove", "-z", "--stdin"])
-            .input(names);
-        executor.run(forget, cancel).await?;
-    }
+    forget(executor, workdir, git_dir, index.path(), leave, cancel).await?;
     let out = isolated(workdir, git_dir, index.path()).args(["checkout-index", "--all"]);
     executor.run(out, cancel).await.map(drop)
+}
+
+/// Takes `paths` (git's spelling) out of the temporary index `index`, each
+/// in every stage it stands in; one the index does not have is passed over.
+/// No paths is no run.
+async fn forget<P: AsRef<[u8]>>(
+    executor: &GitExecutor,
+    workdir: &Path,
+    git_dir: &Path,
+    index: &Path,
+    paths: &[P],
+    cancel: &CancellationToken,
+) -> Result<(), GitError> {
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let names: Vec<u8> = paths
+        .iter()
+        .flat_map(|path| path.as_ref().iter().copied().chain([0]))
+        .collect();
+    let cmd = isolated(workdir, git_dir, index)
+        .args(["update-index", "--force-remove", "-z", "--stdin"])
+        .input(names);
+    executor.run(cmd, cancel).await.map(drop)
 }
 
 /// The tree of a stash entry's untracked files (its third parent's), `None`
@@ -444,23 +459,20 @@ async fn lift_out(
     executor.run(read, cancel).await?;
     let listed = isolated(workdir, git_dir, rest.path()).args(["ls-files", "--stage", "-z"]);
     let out = executor.run(listed, cancel).await?;
-    let (mut entries, mut names) = (Vec::new(), Vec::new());
+    let (mut entries, mut lifted) = (Vec::new(), Vec::new());
     for record in out.stdout.split(|b| *b == 0) {
         let Some(tab) = record.iter().position(|b| *b == b'\t') else {
             continue;
         };
         if !record.starts_with(b"160000 ") && wanted.contains(&record[tab + 1..]) {
             entries.extend(record.iter().copied().chain([0]));
-            names.extend(record[tab + 1..].iter().copied().chain([0]));
+            lifted.push(&record[tab + 1..]);
         }
     }
-    if names.is_empty() {
+    if lifted.is_empty() {
         return Ok((tree, untracked));
     }
-    let forget = isolated(workdir, git_dir, rest.path())
-        .args(["update-index", "--force-remove", "-z", "--stdin"])
-        .input(names);
-    executor.run(forget, cancel).await?;
+    forget(executor, workdir, git_dir, rest.path(), &lifted, cancel).await?;
     let tree = write_tree(executor, workdir, git_dir, rest.path(), cancel).await?;
     let apart = ScratchFile::fresh(git_dir, "apart-index").map_err(io_error)?;
     if let Some(untracked) = untracked {
@@ -760,12 +772,15 @@ async fn untracked_taken(
         .arg("read-tree")
         .arg(tree.to_hex());
     executor.run(read, cancel).await?;
-    for chunk in standing.chunks(PATHS_PER_CALL) {
-        let cmd = isolated(of.workdir, of.git_dir, index.path())
-            .args(["update-index", "--force-remove", "--"])
-            .args(chunk);
-        executor.run(cmd, cancel).await?;
-    }
+    forget(
+        executor,
+        of.workdir,
+        of.git_dir,
+        index.path(),
+        &standing,
+        cancel,
+    )
+    .await?;
     let left = write_tree(executor, of.workdir, of.git_dir, index.path(), cancel).await?;
     let empty = empty_tree(executor, of.workdir, cancel).await?;
     Ok((left != empty).then_some(left))
@@ -885,42 +900,38 @@ impl IndexCopy {
             .collect();
         paths.sort();
         paths.dedup();
-        for chunk in paths.chunks(PATHS_PER_CALL) {
-            let cmd = isolated(of.workdir, of.git_dir, self.file.path())
-                .args(["update-index", "--force-remove", "--"])
-                .args(chunk);
-            executor.run(cmd, cancel).await?;
+        let index = self.file.path();
+        forget(executor, of.workdir, of.git_dir, index, &paths, cancel).await?;
+        // `--index-info` reads `ls-tree`'s lines as they are.
+        let mut entries = Vec::new();
+        for batch in path_batches(&paths) {
             let listed = GitCommand::new()
                 .cwd(of.workdir)
                 .args(["ls-tree", "-z", "--full-tree", "--end-of-options"])
                 .arg(head.to_hex())
                 .arg("--")
-                .args(chunk.iter().map(|path| literal_pathspec(path)));
-            let out = executor.run(listed, cancel).await?;
-            let mut put =
-                isolated(of.workdir, of.git_dir, self.file.path()).args(["update-index", "--add"]);
-            let mut any = false;
-            for record in out.stdout.split(|b| *b == 0).filter(|r| !r.is_empty()) {
-                let record = String::from_utf8_lossy(record);
-                let Some((meta, path)) = record.split_once('\t') else {
-                    continue;
-                };
-                if let [mode, _, object] = meta.split(' ').collect::<Vec<_>>()[..] {
-                    put = put.args(["--cacheinfo", &format!("{mode},{object},{path}")]);
-                    any = true;
-                }
-            }
-            if any {
-                executor.run(put, cancel).await?;
-            }
+                .args(batch.iter().map(|path| literal_pathspec(path)));
+            entries.extend(executor.run(listed, cancel).await?.stdout);
         }
-        Ok(())
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let put = isolated(of.workdir, of.git_dir, index)
+            .args(["update-index", "-z", "--index-info"])
+            .input(entries);
+        executor.run(put, cancel).await.map(drop)
     }
 
     /// Takes `paths` from the working tree as `add --all` takes them — a
     /// path no longer there goes from the index. A path git will not take
-    /// is left as it was and goes into `not_copied`: the paths are tried
-    /// together, and one by one only when that fails.
+    /// is left as it was and goes into `not_copied`.
+    ///
+    /// One such path fails the whole run it is in, and nothing of that run
+    /// goes into the index: the run is cut in four and each part tried, down
+    /// to the path on its own. A refused path then costs at most four gits a
+    /// cut, however many paths stand beside it — the write waits for them
+    /// all. Cut in two, one would cost as many, and a run of mostly refused
+    /// paths more.
     async fn take(
         &self,
         executor: &GitExecutor,
@@ -935,12 +946,7 @@ impl IndexCopy {
         let (present, missing): (Vec<&String>, Vec<&String>) = paths
             .iter()
             .partition(|path| std::fs::symlink_metadata(of.workdir.join(path.as_str())).is_ok());
-        for chunk in missing.chunks(PATHS_PER_CALL) {
-            let cmd = isolated(of.workdir, of.git_dir, index)
-                .args(["update-index", "--force-remove", "--"])
-                .args(chunk.iter().map(|path| path.as_str()));
-            executor.run(cmd, cancel).await?;
-        }
+        forget(executor, of.workdir, of.git_dir, index, &missing, cancel).await?;
         // `--sparse`: in a sparse checkout `add` refuses a path outside its
         // definition (exit 1), which a temporary index has no reason to. The
         // byte copy carries the skip-worktree bits too; git drops a file's
@@ -951,16 +957,18 @@ impl IndexCopy {
                 .args(paths.iter().map(|path| literal_pathspec(path)))
                 .answers_by_code(128)
         };
-        for chunk in present.chunks(PATHS_PER_CALL) {
-            if executor.run_unchecked(add(chunk), cancel).await?.code == 0 {
+        let mut runs: Vec<&[&String]> = path_batches(&present).collect();
+        runs.reverse();
+        while let Some(run) = runs.pop() {
+            if executor.run_unchecked(add(run), cancel).await?.code == 0 {
                 continue;
             }
-            for path in chunk {
-                if executor.run_unchecked(add(&[*path]), cancel).await?.code != 0
-                    && !not_copied.contains(*path)
-                {
-                    not_copied.push((*path).clone());
-                }
+            let [refused] = run else {
+                runs.extend(run.chunks(run.len().div_ceil(4)).rev());
+                continue;
+            };
+            if !not_copied.contains(refused) {
+                not_copied.push(refused.to_string());
             }
         }
         Ok(())

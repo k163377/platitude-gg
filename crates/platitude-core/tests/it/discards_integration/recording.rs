@@ -4,7 +4,7 @@
 
 use super::{begin, copy_and_record, finish, git_dir, oid, one, read, read_at, restores, same_dir};
 use crate::support::TestRepo;
-use crate::support::exec::env;
+use crate::support::exec::{env, logged};
 use crate::support::remote::far;
 use platitude_core::discards::{
     self, CopyOf, CopyOperation, DiscardKind, Look, RemoteTip, Restore,
@@ -229,6 +229,42 @@ async fn a_file_git_will_not_take_is_named_and_the_rest_copied() {
     assert_eq!(repo.git(&["show", &format!("{copy}:a.txt")]), "2");
 }
 
+/// The gits a copy takes follow the files git will not take, not the files
+/// beside them: among sixty-four — a run cut in four three times over — each
+/// is found in at most four a cut.
+#[tokio::test]
+async fn a_file_git_will_not_take_is_found_among_many_in_a_few_gits() {
+    let mut repo = TestRepo::init();
+    let attributes = "src/09 filter=absent\nsrc/50 filter=absent\n";
+    repo.commit_file(".gitattributes", attributes, "attributes");
+    repo.git(&["config", "filter.absent.required", "true"]);
+    repo.git(&[
+        "config",
+        "filter.absent.clean",
+        "absent-filter-that-is-not-here",
+    ]);
+    let names: Vec<String> = (0..64).map(|i| format!("src/{i:02}")).collect();
+    for name in &names {
+        repo.write_file(name, name);
+    }
+    let dir = git_dir(&repo);
+    let of = discard_of(&repo, &dir, &[], &names);
+
+    let (executor, log, cancel) = logged();
+    let copied = discards::copy_work(&executor, &of, &cancel)
+        .await
+        .expect("copy")
+        .expect("HEAD has a commit");
+    assert!(finish(&of, &copied, true).await);
+
+    let adds = log.ends_of(&["add --sparse"]).len();
+    assert!((1..=1 + 2 * 3 * 4).contains(&adds), "{adds}");
+    let found = read(&repo).await;
+    let part = &one(&found, DiscardKind::Discarded).parts[0];
+    assert_eq!(part.files, 62);
+    assert_eq!(part.not_copied, paths(&["src/09", "src/50"]));
+}
+
 /// Work none of which git will take still goes on the record: a copy of
 /// nothing, the paths named — the record says what went.
 #[tokio::test]
@@ -315,6 +351,117 @@ async fn files_outside_a_sparse_checkout_are_copied() {
     let copy = repo.git(&["rev-parse", discards::RECORD_REF]);
     assert_eq!(repo.git(&["show", &format!("{copy}:b/2")]), "changed");
     assert_eq!(repo.git(&["show", &format!("{copy}^3:b/new")]), "new");
+}
+
+/// A conflict of more files than one command line names is copied as any is:
+/// the index's side holds HEAD's version of each — none where HEAD has none —
+/// and the working tree's what the merge left there.
+#[tokio::test]
+async fn a_conflict_past_one_command_line_is_copied() {
+    let mut repo = TestRepo::init();
+    let mut names = repo.long_paths(200);
+    names.push("deleted here.txt".to_string());
+    let write = |repo: &TestRepo, names: &[String], content: &str| {
+        for name in names {
+            repo.write_file(name, content);
+        }
+    };
+    write(&repo, &names, "base\n");
+    repo.git(&["add", "--all"]);
+    repo.git(&["commit", "-m", "base"]);
+    repo.git(&["switch", "-c", "there"]);
+    write(&repo, &names, "there\n");
+    repo.git(&["commit", "-a", "-m", "there"]);
+    repo.git(&["switch", "main"]);
+    write(&repo, &names[..200], "here\n");
+    repo.git(&["rm", "--quiet", "deleted here.txt"]);
+    repo.git(&["commit", "-a", "-m", "here"]);
+    repo.git_expect_failure(&["merge", "there"]);
+    let (at, dir) = (repo.path.clone(), git_dir(&repo));
+    let of = CopyOf {
+        workdir: &at,
+        git_dir: &dir,
+        tracked: &names,
+        untracked: &[],
+        operation: CopyOperation::ResetHard,
+        touches_index: true,
+        moved: None,
+    };
+
+    let copied = begin(&of).await.expect("HEAD has a commit");
+    repo.git(&["reset", "--hard"]);
+    assert!(finish(&of, &copied, true).await);
+
+    let copy = repo.git(&["rev-parse", discards::RECORD_REF]);
+    assert_eq!(
+        repo.git(&["rev-parse", &format!("{copy}^2^{{tree}}")]),
+        repo.git(&["rev-parse", "HEAD^{tree}"]),
+        "the index's side"
+    );
+    let taken = repo.git(&["diff-tree", "-r", "--name-only", "HEAD", &copy]);
+    assert_eq!(taken.lines().count(), names.len(), "the working tree's");
+    let left = repo.git(&["show", &format!("{copy}:{}", names[199])]);
+    assert!(left.starts_with("<<<<<<< HEAD\nhere"), "{left}");
+}
+
+/// Of more untracked files than one command line names, a write that failed
+/// part-way has only the ones it took on the record.
+#[tokio::test]
+async fn the_untracked_files_left_standing_past_one_command_line_are_not_recorded() {
+    let mut repo = TestRepo::init();
+    repo.commit_file("a.txt", "1\n", "c1");
+    let names = repo.long_paths(400);
+    for name in &names {
+        repo.write_file(name, "new\n");
+    }
+    let dir = git_dir(&repo);
+    let of = CopyOf {
+        operation: CopyOperation::Untracked,
+        ..discard_of(&repo, &dir, &[], &names)
+    };
+
+    let copied = begin(&of).await.expect("HEAD has a commit");
+    for name in &names[..200] {
+        std::fs::remove_file(repo.path.join(name)).expect("the write takes it");
+    }
+    assert!(finish(&of, &copied, false).await);
+
+    let copy = repo.git(&["rev-parse", discards::RECORD_REF]);
+    let recorded = repo.git(&["ls-tree", "-r", "--name-only", &format!("{copy}^3")]);
+    assert!(recorded.lines().eq(&names[..200]), "{recorded}");
+}
+
+/// The work at more paths than one command line names is staged onto a tree
+/// as `git add` stages it, every path's entry before and after read.
+#[tokio::test]
+async fn work_past_one_command_line_is_staged_onto_a_tree() {
+    let mut repo = TestRepo::init();
+    let names = repo.long_paths(200);
+    for name in &names {
+        repo.write_file(name, "1\n");
+    }
+    repo.git(&["add", "--all"]);
+    repo.git(&["commit", "-m", "c1"]);
+    for name in &names {
+        repo.write_file(name, "2\n");
+    }
+    let tree = oid(&repo.git(&["rev-parse", "HEAD^{tree}"]));
+
+    let (executor, cancel) = env();
+    let read = discards::staged_onto(
+        &executor,
+        &repo.path,
+        &git_dir(&repo),
+        tree,
+        &names,
+        &cancel,
+    )
+    .await
+    .expect("the work is staged");
+
+    assert_eq!((read.before.len(), read.staged.len()), (200, 200));
+    repo.git(&["add", "--all"]);
+    assert_eq!(read.tree.to_hex(), repo.git(&["write-tree"]));
 }
 
 /// The work a `reset --hard` threw away joins the reset as one entry: the
