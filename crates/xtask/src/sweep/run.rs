@@ -989,30 +989,22 @@ fn cargo_is_out_of(dir: &Path) -> Result<Vec<crate::locks::Locked>, String> {
 /// The key a build directory's whole contents hang on: the compiler, the
 /// resolved dependency graph, the profile settings and the toolchain pin.
 /// Move any of them and cargo gives every unit a new hash.
-///
-/// FNV-1a: a name, not a digest to defend anything with.
 fn generation(root: &Path) -> Result<String, String> {
     let rustc = crate::subprocess::run_captured(std::process::Command::new("rustc").arg("-vV"))?;
     if !rustc.status.success() {
         return Err("rustc -vV failed".into());
     }
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    let mut eat = |bytes: &[u8]| {
-        for byte in bytes {
-            hash ^= u64::from(*byte);
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    };
-    eat(&rustc.stdout);
+    let mut key = crate::fnv::Fnv::new();
+    key.eat(&rustc.stdout);
     for name in ["Cargo.lock", "rust-toolchain.toml"] {
         let path = root.join(name);
-        eat(&std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?);
+        key.eat(&std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?);
     }
     let manifest = root.join("Cargo.toml");
     let text =
         std::fs::read_to_string(&manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
-    eat(profiles_in(&text).as_bytes());
-    Ok(format!("{hash:016x}"))
+    key.eat(profiles_in(&text).as_bytes());
+    Ok(format!("{:016x}", key.hash()))
 }
 
 /// Every `[profile…]` section of a manifest, in the order it stands. The

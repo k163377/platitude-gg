@@ -100,11 +100,7 @@ fn inherited(values: impl Iterator<Item = (String, String)>) -> String {
         })
         .collect();
     values.sort();
-    fingerprint(
-        values
-            .iter()
-            .flat_map(|(name, value)| name.bytes().chain([0]).chain(value.bytes()).chain([0])),
-    )
+    fingerprint(values.iter().flat_map(|(name, value)| [name, value]))
 }
 
 fn qt_installation() -> Result<String, String> {
@@ -210,18 +206,18 @@ fn files(roots: &[PathBuf]) -> Result<String, String> {
             ));
         }
     }
-    Ok(fingerprint(
-        records.iter().flat_map(|line| line.bytes().chain([0])),
-    ))
+    Ok(fingerprint(&records))
 }
 
-fn fingerprint(bytes: impl Iterator<Item = u8>) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in bytes {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+/// One name for all of `texts`, a NUL after each so that lists cut at other
+/// places do not share it.
+fn fingerprint<'a>(texts: impl IntoIterator<Item = &'a String>) -> String {
+    let mut name = crate::fnv::Fnv::new();
+    for text in texts {
+        name.eat(text.as_bytes());
+        name.eat(&[0]);
     }
-    format!("{hash:016x}")
+    format!("{:016x}", name.hash())
 }
 
 #[cfg(test)]

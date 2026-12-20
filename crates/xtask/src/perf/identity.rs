@@ -19,12 +19,7 @@ pub(crate) struct Identity {
 impl Identity {
     /// A fingerprint of [`Identity::text`], for a shelf name.
     pub(crate) fn hash(&self) -> String {
-        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-        for byte in self.text.bytes() {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        format!("{hash:016x}")
+        format!("{:016x}", crate::fnv::of(self.text.as_bytes()))
     }
 }
 

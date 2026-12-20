@@ -125,11 +125,7 @@ fn owned_seat(cwd: &str, session: &str) -> Result<String, String> {
     }
 }
 
-/// FNV-1a of a message's words: a name that tells one message of a turn
-/// from another in the receipt, not a digest to defend anything with.
+/// A name that tells one message of a turn from another in the receipt.
 fn digest(words: &str) -> String {
-    let hash = words.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-    });
-    format!("{hash:016x}")
+    format!("{:016x}", crate::fnv::of(words.as_bytes()))
 }

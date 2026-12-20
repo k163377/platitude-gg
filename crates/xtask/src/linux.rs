@@ -683,20 +683,17 @@ fn tag_named_by(tree: &Path, stage: &str) -> Result<String, String> {
     }
 }
 
-/// FNV-1a over the files: the same on all three systems, the tree being
-/// LF everywhere (.gitattributes).
+/// One name for the files' bytes ([`crate::fnv`]): the same on all three
+/// systems, the tree being LF everywhere (.gitattributes).
 fn fingerprint(root: &Path, inputs: &[&str]) -> Result<u64, String> {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut files = crate::fnv::Fnv::new();
     for relative in inputs {
         let path = root.join(relative);
-        let bytes =
-            std::fs::read(&path).map_err(|e| format!("failed to read {}: {e}", path.display()))?;
-        for byte in bytes {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-        }
+        files.eat(
+            &std::fs::read(&path).map_err(|e| format!("failed to read {}: {e}", path.display()))?,
+        );
     }
-    Ok(hash)
+    Ok(files.hash())
 }
 
 /// The Qt version, read from the tree's pin: the one place it is pinned.

@@ -660,8 +660,7 @@ fn uncovered(composition: &Composition, promised: &BTreeSet<String>, reach: &Rea
 
 /// The cache key: the step's identity and command, and the object id of
 /// each input in the tree under test (`ids`, from [`tree_ids`]; a path
-/// the tree does not hold is `absent`). FNV-1a, a fingerprint and not a
-/// security claim.
+/// the tree does not hold is `absent`).
 fn cache_key(ids: &BTreeMap<String, String>, step: &Step, runtime: &str) -> String {
     let mut text = step.id.clone();
     text.push('\0');
@@ -679,12 +678,7 @@ fn cache_key(ids: &BTreeMap<String, String>, step: &Step, runtime: &str) -> Stri
         text.push_str(oid);
         text.push('\n');
     }
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in text.bytes() {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    format!("{hash:016x}")
+    format!("{:016x}", crate::fnv::of(text.as_bytes()))
 }
 
 /// The plan as the gate prints it; `keys` adds each cached-or-run step's

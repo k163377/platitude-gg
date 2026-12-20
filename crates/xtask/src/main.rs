@@ -13,6 +13,7 @@ mod digest;
 mod docs;
 mod entry;
 mod film;
+mod fnv;
 mod footprint;
 mod gate;
 mod gui;

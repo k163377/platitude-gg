@@ -149,12 +149,7 @@ pub(super) fn code_id(text: &str, rust: bool) -> String {
         Some(normalized) => ("code", normalized),
         None => ("bytes", text.to_string()),
     };
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in keyed.bytes() {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    format!("{prefix}:{hash:016x}")
+    format!("{prefix}:{:016x}", crate::fnv::of(keyed.as_bytes()))
 }
 
 pub(super) fn from_listing(listing: &[u8]) -> BTreeMap<String, String> {

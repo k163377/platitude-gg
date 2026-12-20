@@ -78,14 +78,12 @@ fn held(recent: &[(u64, u64)], asking: u64) -> bool {
 /// not make two questions; the whole line is hashed, so a shared prefix
 /// does not make one.
 fn fingerprint(command: &str) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut line = crate::fnv::Fnv::new();
     for token in command.split_whitespace() {
-        for byte in token.bytes().chain(std::iter::once(b' ')) {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-        }
+        line.eat(token.as_bytes());
+        line.eat(b" ");
     }
-    hash
+    line.hash()
 }
 
 fn within_window(runs: &[(u64, u64)], now: u64) -> Vec<(u64, u64)> {
