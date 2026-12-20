@@ -17,9 +17,9 @@
 use platitude_core::{Oid, OperationKind};
 use qtbridge::qtbridge_type_lib::QVariantMap;
 
-use crate::encode::{Fields, Record, bridge_id, field, has_field, optional_field, optional_record};
+use crate::encode::{Fields, Record, bridge_id, field, has_field, optional_record};
 use crate::hub::TabMsg;
-use crate::ops::{Answered, Asked, Carry, NameBox, TagPair};
+use crate::ops::{Answered, Asked, Carry, NameBox, Renamed, TagPair};
 
 use super::Reported;
 
@@ -398,9 +398,9 @@ impl Record for WorktreeAddAnswer {
 /// (`RepoTab.renameAnswers`): the answer; `graph`, it was asked from the
 /// graph's chip (the left menu's row otherwise); `told`, that box still
 /// waits on it — no later press was typed into it; and `carryBranch`
-/// (`{ remote, to }`), `carryUnread` (the branch's new name) or `carryTag`
-/// (`{ remote, from, to, oid }`), what a landed rename asks about over there
-/// ([`Carry`]), left out where there is nothing.
+/// (`{ remote, to }`), `carryTag` (`{ remote, from, to, oid }`) or
+/// `carryUnread` (`{ tag, from, to }`), what a landed rename asks about over
+/// there ([`Carry`]), left out where there is nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenameAnswer {
     pub(super) answer: Answer,
@@ -440,21 +440,21 @@ impl Record for RenameAnswer {
                     to: to.clone(),
                 }),
             ),
-            Carry::Unread { to } => fields.put("carryUnread", to.as_str()),
             Carry::Tag(pair) => fields.put_record("carryTag", Some(pair)),
+            Carry::Unread(renamed) => fields.put_record("carryUnread", Some(renamed)),
         }
         .done()
     }
 
     fn from_map(map: &QVariantMap) -> Option<Self> {
         let branch = optional_record::<BranchPair>(map, "carryBranch")?;
-        let unread = optional_field::<String>(map, "carryUnread")?;
         let tag = optional_record::<TagPair>(map, "carryTag")?;
-        let carry = match (branch, unread, tag) {
+        let unread = optional_record::<Renamed>(map, "carryUnread")?;
+        let carry = match (branch, tag, unread) {
             (None, None, None) => Carry::Nothing,
             (Some(BranchPair { remote, to }), None, None) => Carry::Branch { remote, to },
-            (None, Some(to), None) => Carry::Unread { to },
-            (None, None, Some(pair)) => Carry::Tag(pair),
+            (None, Some(pair), None) => Carry::Tag(pair),
+            (None, None, Some(renamed)) => Carry::Unread(renamed),
             _ => return None,
         };
         Some(Self {
@@ -644,7 +644,11 @@ mod tests {
                     remote: "origin".into(),
                     to: "trunk".into(),
                 },
-                Carry::Unread { to: "trunk".into() },
+                Carry::Unread(Renamed {
+                    tag: flag(sample, 5),
+                    from: "main".into(),
+                    to: "trunk".into(),
+                }),
                 Carry::Tag(TagPair {
                     remote: "origin".into(),
                     from: "v1".into(),

@@ -1662,10 +1662,11 @@ FocusScope {
     }
     /// The pair over there a tag's rename would carry, or undefined: the remote carrying the name too, the two names,
     /// and the commit the bar marks, **taken before the write** (a rename never moves the object, [`tag::rename`]):
-    /// asked when the answer lands, it races the read that rebuilds the rows. Read **only where the pair over there
-    /// would change the name and nothing else** (デザイン規約 §手元の改名の後のリモート): that remote — not another one —
-    /// carries the old name where ours stands, or the push and delete would move the mark too; and the new name is
-    /// free, or the push is refused outright (`NavSectionModel.tagLeftOn`).
+    /// asked when the answer lands, it races the read that rebuilds the rows — or behind that read, where the press
+    /// could not say (`absorbUnreadCarries`). Read **only where the pair over there would change the name and nothing
+    /// else** (デザイン規約 §手元の改名の後のリモート): that remote — not another one — carries the old name where ours
+    /// stands, or the push and delete would move the mark too; and the new name is free, or the push is refused
+    /// outright (`NavSectionModel.tagLeftOn`).
     function renameTagRemote(from, to) {
         const remote = repoTab.defaultRemote
         const oid = tagsModel.tagLeftOn(remote, from, to)
@@ -1689,19 +1690,19 @@ FocusScope {
             const branch = answer.carryBranch
             if (branch)
                 page.askInTurn(function () { page.carryBranchRenameOver(branch.remote, branch.to) })
-            if (answer.carryUnread)
-                page.unreadCarries = page.unreadCarries.concat([{ "id": answer.id, "to": answer.carryUnread }])
             const tag = answer.carryTag
             if (tag)
                 page.askInTurn(function () { renameCarryFlow.startTagAsk(tag.remote, tag.from, tag.to, tag.oid) })
+            if (answer.carryUnread)
+                page.unreadCarries = page.unreadCarries.concat([{ "id": answer.id, "renamed": answer.carryUnread }])
         }
     }
 
-    /// The branches a landed rename gave the name `to` behind a write that may have changed what they are measured
-    /// against (`ops::Carry::Unread`) — sent for the first time while the box was open —, each by its rename's `id`
-    /// until the listing behind that rename is in (`RepoTab.writeOut`). It names the upstream the push recorded and
-    /// the remote branch it made; a push turned down recorded none, and a branch measured against nothing is asked
-    /// nothing. Headless: `rename-local-upstream …:published`.
+    /// The branches and tags renamed behind a write that may have changed what they have over there
+    /// (`ops::Carry::Unread`) — sent for the first time while the box was open —, each by its rename's `id` until the
+    /// listing behind that rename is in (`RepoTab.writeOut`). It has the upstream the push recorded and the remote
+    /// branch it made, or the tag it put there; a push turned down left neither, and nothing is asked. Headless:
+    /// `rename-local-upstream …:published`, `rename-tag-remote …:published`.
     property var unreadCarries: []
     function absorbUnreadCarries() {
         const read = page.unreadCarries.filter(carry => !repoTab.writeOut(carry.id))
@@ -1709,9 +1710,13 @@ FocusScope {
             return
         page.unreadCarries = page.unreadCarries.filter(carry => read.indexOf(carry) < 0)
         for (const carry of read) {
-            const remote = branchesModel.upstreamToCarry(carry.to)
-            if (remote !== "")
-                page.askInTurn(function () { page.carryBranchRenameOver(remote, carry.to) })
+            const renamed = carry.renamed
+            const tag = renamed.tag ? page.renameTagRemote(renamed.from, renamed.to) : undefined
+            const remote = renamed.tag ? "" : branchesModel.upstreamToCarry(renamed.to)
+            if (tag)
+                page.askInTurn(function () { renameCarryFlow.startTagAsk(tag.remote, tag.from, tag.to, tag.oid) })
+            else if (remote !== "")
+                page.askInTurn(function () { page.carryBranchRenameOver(remote, renamed.to) })
         }
     }
 

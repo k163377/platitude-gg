@@ -15,8 +15,8 @@ import platitude.ui.words
 // (`refused`), where it says why two of them cannot be taken. Asked only after a branch with an upstream, or a tag
 // the remote holds under the same name on the same commit, was renamed (`RepoPage.carryBranchRenameOver` /
 // `renameTagRemote`). Raised once that rename's own answer has landed (`RepoPage.absorbRenameAnswers`, by its id),
-// from what was read before it — or from the listing behind it, where a branch's first push, or another write that may
-// change its upstream, was still out at the press (`RepoPage.absorbUnreadCarries`). Headless:
+// from what was read before it — or from the listing behind it, where the name's first push, or another write that may
+// change what it has over there, was still out at the press (`RepoPage.absorbUnreadCarries`). Headless:
 // `rename-local-upstream*` / `rename-tag-remote*`.
 Item {
     id: carryFlow
@@ -154,10 +154,9 @@ Item {
         carryFlow.branch = branch
         carryFlow.raise("branch", oldRef, newRef, oidHex)
     }
-    /// …and a renamed tag: the two names, and the remote the old one also stands on. `oidHex` is taken by the caller
-    /// before the rename: the rows are rebuilt behind the answer that raises this (`RepoPage.renameTagRemote`). It
-    /// is where the old name stands over there too — the caller asks only where the two agree — so it is also the
-    /// lease.
+    /// …and a renamed tag: the two names, and the remote the old one also stands on. `oidHex` is taken by the caller,
+    /// not read as the answer lands, whose rows are rebuilt behind it (`RepoPage.renameTagRemote`). It is where the
+    /// old name stands over there too — the caller asks only where the two agree — so it is also the lease.
     function startTagAsk(remote, from, to, oidHex) {
         carryFlow.remote = remote
         carryFlow.branch = ""

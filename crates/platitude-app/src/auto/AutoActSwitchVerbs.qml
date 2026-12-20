@@ -157,8 +157,8 @@ AutoActPart {
             // answers with what it offers first, the upstream's setting alone. `open` picks nothing either and puts
             // the chooser's list down, for the rows as they are offered — a name the remote turns down as a folder
             // (`main/x` beside `origin/main`) lists two of them refused (`RenameCarryFlow.refused`). `published` picks
-            // nothing either: the branch, tracking nothing yet, is sent for the first time in the turn of the rename, so
-            // the push is still out as the box sends it (`--preset unpublished`).
+            // nothing either: the branch, tracking nothing yet, is sent for the first time in the turn of the rename,
+            // so the push is still out as the box sends it (`--preset unpublished`).
             const want = arg.split(":")
             const goes = act.endsWith("-go")
             const gone = want.length > 1 && want[1] === "gone"

@@ -134,14 +134,23 @@ pub enum Carry {
     /// The remote branch the renamed local one spoke for, on `remote`, to
     /// take the name `to`.
     Branch { remote: String, to: String },
-    /// A branch renamed behind a write that may change what it is measured
-    /// against — its first push, an upstream set, the remote branch's
-    /// delete —, so the press could not say. Read off the listing under the
-    /// new name, `to`, once the rename's own reads are in it
-    /// (`RepoPage.absorbUnreadCarries`).
-    Unread { to: String },
     /// The pair over there a renamed tag carries.
     Tag(TagPair),
+    /// Renamed behind a write that may change what there is to ask about —
+    /// the branch's first push, an upstream set, the remote branch's delete;
+    /// the tag's push, a fetch —, so the press could not say. Read off the
+    /// listing the rename leaves, once its own reads are in it
+    /// (`RepoPage.absorbUnreadCarries`).
+    Unread(Renamed),
+}
+
+/// A branch or a tag (`tag`) renamed here, by both its names: what
+/// [`Carry::Unread`] is read by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Renamed {
+    pub tag: bool,
+    pub from: String,
+    pub to: String,
 }
 
 /// A renamed tag's copy over there (`RepoPage.renameTagRemote`): the remote

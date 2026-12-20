@@ -1,10 +1,10 @@
-//! What the page's presses wait on, and the pair over there a tag's rename
-//! carries (`ops::Answers`), as QML reads them. The answers themselves are
+//! What the page's presses wait on, and the names a rename carries over
+//! there (`ops::Answers`), as QML reads them. The answers themselves are
 //! the tab's (`repo_tab::answer`).
 
 use qtbridge::qtbridge_type_lib::QVariantMap;
 
-use crate::ops::{PressesOut, TagPair, Waits};
+use crate::ops::{PressesOut, Renamed, TagPair, Waits};
 
 use super::wire::{Fields, Record, field};
 
@@ -53,6 +53,26 @@ impl Record for TagPair {
             from: field(map, "from")?,
             to: field(map, "to")?,
             oid: field(map, "oid")?,
+        })
+    }
+}
+
+/// `tag` / `from` / `to`: what `RepoPage.absorbUnreadCarries` reads the
+/// listing behind the rename by.
+impl Record for Renamed {
+    fn to_map(&self) -> QVariantMap {
+        Fields::new()
+            .put("tag", &self.tag)
+            .put("from", self.from.as_str())
+            .put("to", self.to.as_str())
+            .done()
+    }
+
+    fn from_map(map: &QVariantMap) -> Option<Self> {
+        Some(Self {
+            tag: field(map, "tag")?,
+            from: field(map, "from")?,
+            to: field(map, "to")?,
         })
     }
 }

@@ -129,6 +129,10 @@ pub(super) const TABLE: &[Verb] = &[
                  neutral=true pill=Leave here=true mark=true",
             ),
         ],
+        // A tag whose push was still out as it was renamed (`:published`)
+        // says the same line: a build that takes what the remote carries off
+        // the listing the press stood on never raises the bar, and that run
+        // ends at its ceiling.
         plain: "rename_carry kind=tag rows=3 pick=none shown=true answerable=true hold=false \
                 neutral=true pill=Create here=true mark=true",
     },

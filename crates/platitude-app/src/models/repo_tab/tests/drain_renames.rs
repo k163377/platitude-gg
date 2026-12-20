@@ -95,13 +95,12 @@ fn a_refused_rename_carries_nothing_and_a_box_hears_only_its_latest() {
     );
 }
 
-/// What the rename of `topic` — measured against `remote` by the listing,
-/// empty for nothing — carries as it lands, pressed with a write naming
-/// `scope` out ahead of it (`None` for none); and its id, the tab it was
-/// pressed in.
+/// What the rename `press` sends carries as it lands, pressed with a write
+/// naming `scope` out ahead of it (`None` for none); and its id, the tab it
+/// was pressed in.
 fn renamed_behind(
     scope: Option<platitude_core::footprint::Scope>,
-    remote: &str,
+    press: impl FnOnce(&mut RepoTab) -> bool,
 ) -> (RepoTab, u64, crate::ops::Carry) {
     use platitude_core::footprint::Footprint;
     let tab_id = crate::hub::testkit::installed_tab();
@@ -118,12 +117,7 @@ fn renamed_behind(
             .borrow_mut()
             .out(u64::MAX - 1, Some(Footprint::of([scope])));
     }
-    assert!(tab.branch_rename(
-        "topic".into(),
-        "t2".into(),
-        crate::ops::NameBox::Sidebar,
-        remote.into()
-    ));
+    assert!(press(&mut tab));
     let id = *tab.out_ids().last().expect("the rename is out");
     tab.hear(vec![answered(id, K::Branch, "")]);
     let carries = renames(&tab);
@@ -134,6 +128,19 @@ fn renamed_behind(
     (tab, id, carry)
 }
 
+/// The press of `topic`'s rename to `t2`, measured against `remote` by the
+/// listing, empty for nothing.
+fn branch_press(remote: &str) -> impl FnOnce(&mut RepoTab) -> bool {
+    |tab| {
+        tab.branch_rename(
+            "topic".into(),
+            "t2".into(),
+            crate::ops::NameBox::Sidebar,
+            remote.into(),
+        )
+    }
+}
+
 /// The listing a branch is renamed under speaks for what it is measured
 /// against only where no write ahead of the rename may change that: behind
 /// the branch's first push, or the delete of the remote branch it reads,
@@ -141,11 +148,17 @@ fn renamed_behind(
 /// else it is asked with what the press read.
 #[test]
 fn a_rename_behind_a_write_that_may_change_its_upstream_leaves_it_unread() {
-    use crate::ops::Carry;
+    use crate::ops::{Carry, Renamed};
     use platitude_core::footprint::Scope;
     use platitude_core::remote::TrackingRef;
-    let carry = |scope, remote| renamed_behind(scope, remote).2;
-    let unread = || Carry::Unread { to: "t2".into() };
+    let carry = |scope, remote| renamed_behind(scope, branch_press(remote)).2;
+    let unread = || {
+        Carry::Unread(Renamed {
+            tag: false,
+            from: "topic".into(),
+            to: "t2".into(),
+        })
+    };
     let asked = || Carry::Branch {
         remote: "origin/topic".into(),
         to: "t2".into(),
@@ -162,11 +175,46 @@ fn a_rename_behind_a_write_that_may_change_its_upstream_leaves_it_unread() {
     assert_eq!(carry(Some(Scope::Tree), "origin/topic"), asked());
 }
 
+/// The same for a tag: behind its own push, or a fetch, which may bring it
+/// onto a remote, what it has over there is left to the listing the rename
+/// leaves.
+#[test]
+fn a_tags_rename_behind_a_write_over_there_leaves_it_unread() {
+    use crate::ops::{Carry, NameBox, Renamed, TagPair};
+    use platitude_core::footprint::Scope;
+    let pair = || TagPair {
+        remote: "origin".into(),
+        from: "v1".into(),
+        to: "v2".into(),
+        oid: "abc".into(),
+    };
+    let carry = |scope, tag: Option<TagPair>| {
+        renamed_behind(scope, |tab| {
+            tab.tag_rename("v1".into(), "v2".into(), NameBox::Sidebar, tag)
+        })
+        .2
+    };
+    let unread = || {
+        Carry::Unread(Renamed {
+            tag: true,
+            from: "v1".into(),
+            to: "v2".into(),
+        })
+    };
+    let pushed = |tag| Some(Scope::far_tag("origin", tag));
+    assert_eq!(carry(pushed("v1"), None), unread(), "its push");
+    assert_eq!(carry(Some(Scope::all_far_tags()), Some(pair())), unread());
+    assert_eq!(carry(None, None), Carry::Nothing);
+    assert_eq!(carry(None, Some(pair())), Carry::Tag(pair()));
+    assert_eq!(carry(pushed("v0"), None), Carry::Nothing);
+    assert_eq!(carry(Some(Scope::Tree), Some(pair())), Carry::Tag(pair()));
+}
+
 /// A rename is out past its answer, until the reads behind it are in the
 /// models: what the page reads an unread upstream by.
 #[test]
 fn a_rename_is_out_until_its_reads_are_in() {
-    let (mut tab, id, _) = renamed_behind(None, "");
+    let (mut tab, id, _) = renamed_behind(None, branch_press(""));
     let asked = crate::encode::bridge_id(id);
     assert!(tab.write_out(asked), "answered, its listing to come");
     tab.settle_drained(id);

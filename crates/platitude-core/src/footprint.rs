@@ -566,6 +566,14 @@ impl Reliance {
         Self::nothing().holding(Scope::Worktrees)
     }
 
+    /// What says which remotes carry the tag `name`, and on which commit:
+    /// moved by a push or a delete of the tag over there, and by what brings
+    /// the remotes' word of every tag (a fetch, a remote's URL set).
+    #[must_use]
+    pub fn tag_over_there(name: &str) -> Self {
+        Self::nothing().on(Scope::far_tag_anywhere(name))
+    }
+
     /// This reliance with `scope` added.
     #[must_use]
     pub fn on(mut self, scope: Scope) -> Self {

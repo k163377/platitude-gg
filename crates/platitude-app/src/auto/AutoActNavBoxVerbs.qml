@@ -273,9 +273,12 @@ AutoActPart {
     // _PGG_AUTO_ACT=rename-tag-remote / -go / -tip: the question that carries a tag's new name over to the remote
     // holding the old one.
     //
-    // The rename waits for this run's fetch (`nav-open-tag` の同じ待ち): renamed before `ls-remote` answered, it arms
-    // nothing and the bar never comes. The fetch is waited on by its ask's id (`AutoActDriver.pressWrite`): its start
-    // and end can be drained together, so a beat watching the busy count rise can miss it altogether.
+    // The rename waits for this run's fetch (as `nav-open-tag` does), so that it takes the road its line names: off
+    // the pair as the press reads it — or, for `:published`, with the tag known to stand here alone. Renamed under the
+    // fetch, the question would come off the listing behind the rename instead (`RepoPage.absorbUnreadCarries`), and
+    // the plain lines would test nothing of the press's own reading. The fetch is waited on by its ask's id
+    // (`AutoActDriver.pressWrite`): its start and end can be drained together, so a beat watching the busy count rise
+    // can miss it altogether.
     PageStage {
         id: tagRemoteRenameTimer
         name: "tag_remote_rename"
@@ -288,12 +291,16 @@ AutoActPart {
         property string choice: ""
         /// Whether a hand goes on the pill once the pick has dressed the bar (`rename-tag-remote-tip`).
         property bool points: false
+        /// Whether the tag, held here alone, is sent in the turn of the rename (`:published`), so the push is still
+        /// out as the box sends the new name.
+        property bool published: false
         function begin(arg, holds, points) {
             const parts = ("" + arg).split(":")
             tagRemoteRenameTimer.tag = parts[0]
             tagRemoteRenameTimer.naming = parts.length > 1 ? parts[1] : ""
+            tagRemoteRenameTimer.published = parts.length > 2 && parts[2] === "published"
             tagRemoteRenameTimer.choice = points ? "replace"
-                : parts.length > 2 ? parts[2] : (holds ? "replace" : "")
+                : parts.length > 2 && !tagRemoteRenameTimer.published ? parts[2] : (holds ? "replace" : "")
             tagRemoteRenameTimer.holds = holds
             tagRemoteRenameTimer.points = points
             // The pick and the hand only where asked; a run that answers says the bar before the answer goes in.
@@ -324,14 +331,16 @@ AutoActPart {
             }
             if (op.at("start")) {
                 // The arming needs both sides holding the name (`RepoPage.renameTagRemote`), read once this run's
-                // fetch is through.
+                // fetch is through — and the first push of one, this side alone.
                 if (!Awaited.all("tag_remote_rename_fetched", {
                         "idle": repoTab.busyCount === 0,
                         "fetched": driver.wroteAndSettled(),
-                        "both": tagsModel.tagSides(op.tag) === "both" }))
+                        "sides": tagsModel.tagSides(op.tag) === (op.published ? "here" : "both") }))
                     return
                 // Through the row's own road, so a build where the gesture stopped reaching the rename waits here.
                 op.input("renamed", () => {
+                    if (op.published)
+                        repoTab.pushTag(repoTab.defaultRemote, op.tag, "")
                     sidebarPane.beginRename("tag", op.tag, op.tag)
                     sidebarPane.submitEdit(op.naming)
                 })

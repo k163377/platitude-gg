@@ -44,7 +44,7 @@ mod stand_in;
 mod tests;
 
 pub use answers::{
-    Answered, Answers, Asked, Carry, Kind, NameBox, Outcome, PressesOut, TagPair, Waits,
+    Answered, Answers, Asked, Carry, Kind, NameBox, Outcome, PressesOut, Renamed, TagPair, Waits,
 };
 pub use diff_reread::DiffReread;
 pub use menu_stand::{MenuStands, Moved, Over};
