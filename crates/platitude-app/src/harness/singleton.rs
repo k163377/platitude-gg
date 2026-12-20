@@ -13,10 +13,10 @@ use crate::hub::Hub;
 use crate::models::qml_register;
 
 /// The mark [`Harness::let_hook_go`] leaves beside the pictures. What holds
-/// a run's write — the hooks of `--preset slowhook` and `slowmerge`, the
-/// merge tool of `menu-wait conflict` — looks for it by this name, which
-/// xtask copies as `xtask::verify::LET_GO_FILE`
-/// (`xtask::verify::held_until_let_go` reads the copy).
+/// one of the run's git calls — a script standing in for a hook or a merge
+/// tool (`xtask::verify::held_until_let_go`), the `--slow-git` shim
+/// (`xtask::verify::git_shim`) — looks for it by this name, which xtask
+/// copies as `xtask::verify::LET_GO_FILE`.
 const LET_GO_FILE: &str = "let-go.txt";
 
 /// Everything a run was told to do, read once at startup (`super::knobs`).
@@ -184,12 +184,13 @@ impl Harness {
         }
     }
 
-    /// Lets go of the git hook the run's preset holds (`--preset slowhook`):
-    /// leaves [`LET_GO_FILE`] beside the pictures, which the hook looks for
-    /// between its looks at the trail. For a verb whose subject is the held
-    /// write landing with the window still up; with no mark the hold lasts
-    /// until the app is on its way out. Says why it could not, "" when it
-    /// did.
+    /// Lets go of what the run holds of its git, a hook or the shim's call,
+    /// a write or a read: leaves [`LET_GO_FILE`] beside the pictures, which
+    /// the holder looks for between its looks at the trail. One mark for the
+    /// run, so every call held goes, the ones still to come too. For a verb
+    /// whose subject is the held call landing with the window still up; with
+    /// no mark the hold lasts until the app reaches the station it is held
+    /// to. Says why it could not, "" when it did.
     #[qslot]
     fn let_hook_go(&self) -> String {
         if self.shot_dir.is_empty() {

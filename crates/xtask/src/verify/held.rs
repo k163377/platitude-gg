@@ -1,14 +1,13 @@
 //! The script that holds a write for its run.
 
-/// The hook of `--preset slowhook` and `slowmerge` (`demo::remote`) — and,
-/// behind a guard ([`held_until_let_go_when`]), of `replay` and
-/// `replay-stop` (`demo::deep`) — and the merge tool of `menu-wait
-/// conflict` (`verify::repos::held_tool`): let go by the run's driver
-/// — the mark `Harness.letHookGo` leaves beside the pictures
+/// The hook of a preset whose write is held (`demo`), behind a guard where
+/// only some of its calls are ([`held_until_let_go_when`]), and the merge
+/// tool of `menu-wait conflict` (`verify::repos::held_tool`): let go by the
+/// run's driver — the mark `Harness.letHookGo` leaves beside the pictures
 /// (`verify::LET_GO_FILE`) — or at the trail's station, whichever comes
-/// first; `by_hand_secs` seconds with no run around it. `sleep` is the blocking
-/// command all three OSes agree on (`verify::repos`). The trail, its
-/// station and the ceiling are the ones the run's own wedge reading, git
+/// first; `by_hand_secs` seconds with no run around it. `sleep` is the
+/// blocking command all three OSes agree on (`verify::repos`). The trail,
+/// its station and the ceiling are the ones the run's own wedge reading, git
 /// shim and watchdog use (`verify::TRAIL_FILE`, `verify::WRITES_JOINING`,
 /// `verify::WATCHDOG_MS`), so a renamed file or station or a moved ceiling
 /// moves the hook too. The trail's lines are `<seconds>s <station>`, each

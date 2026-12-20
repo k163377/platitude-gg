@@ -400,12 +400,12 @@ pub(super) const HELD_SAVE_VERB: &str = "quit-save-held";
 /// `Hub::shutdown` starts joining the writes still out, so the join lets it
 /// go — the held save, and the held `git add` (`super::run::slow_git_for`).
 pub(crate) const WRITES_JOINING: &str = "writes-joining";
-/// The mark a run's driver leaves beside its pictures to let a held write
-/// (a preset's hook, `menu-wait conflict`'s merge tool) go before the app
-/// is on its way out — a copy of the app's
-/// `harness::singleton::LET_GO_FILE` (xtask is std-only), looked for by
-/// `super::held_until_let_go`. A drift holds the write to
-/// the way out, and the verbs that watch it land wait out their watchdog.
+/// The mark a run's driver leaves beside its pictures to let what is held
+/// of the run's git go before the app is on its way out — a copy of the
+/// app's `harness::singleton::LET_GO_FILE` (xtask is std-only), looked for
+/// by the script that holds a write (`super::held_until_let_go`) and by the
+/// `--slow-git` shim (`super::git_shim`). A drift holds the call to the way
+/// out, and the verbs that watch it land wait out their watchdog.
 pub(crate) const LET_GO_FILE: &str = "let-go.txt";
 
 /// How long the readers are given to meet the ends of the app's streams
