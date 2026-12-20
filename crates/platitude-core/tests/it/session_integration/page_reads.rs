@@ -328,7 +328,7 @@ async fn nothing_is_read_once_left_behind_a_move_of_a_branch() {
                 TreeWrite::CheckoutMovingBranch {
                     local: "other".into(),
                     start: "main".into(),
-                    leaving: false,
+                    leaving: None,
                     agreed: Some(agreed),
                 }
                 .into()

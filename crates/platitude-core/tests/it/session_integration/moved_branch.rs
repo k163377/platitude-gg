@@ -6,6 +6,7 @@ use super::carry_move::colliding_branches;
 use crate::support::TestRepo;
 use crate::support::session::{CaptureSink, opened, write_answer, write_result};
 use platitude_core::OperationKind;
+use platitude_core::integrate::StopSeen;
 use platitude_core::session::{SessionEvent, TreeWrite};
 
 /// Walking away from `Move <branch> to <remote branch>?` costs the cherry-pick nothing.
@@ -22,7 +23,7 @@ async fn a_move_that_has_to_ask_leaves_the_operation_standing() {
         .submit(TreeWrite::CheckoutMovingBranch {
             local: "other".into(),
             start: "main".into(),
-            leaving: true,
+            leaving: Some(StopSeen::of("cherry-pick", 0, String::new())),
             agreed: None,
         })
         .expect("accepted");
@@ -56,7 +57,7 @@ async fn a_move_that_has_to_ask_counts_what_the_branch_loses() {
         .submit(TreeWrite::CheckoutMovingBranch {
             local: "other".into(),
             start: "main".into(),
-            leaving: false,
+            leaving: None,
             agreed: None,
         })
         .expect("accepted");
@@ -104,7 +105,7 @@ fn moving_other(agreed: Option<platitude_core::session::MoveSeen>) -> TreeWrite 
     TreeWrite::CheckoutMovingBranch {
         local: "other".into(),
         start: "main".into(),
-        leaving: false,
+        leaving: None,
         agreed,
     }
 }
@@ -467,7 +468,7 @@ async fn a_refused_landing_puts_the_branch_back() {
         .submit(TreeWrite::CheckoutMovingBranch {
             local: "behind".into(),
             start: "main".into(),
-            leaving: false,
+            leaving: None,
             agreed: None,
         })
         .expect("accepted")
@@ -503,7 +504,7 @@ async fn a_landing_git_made_and_failed_on_keeps_the_branch_under_head() {
         .submit(TreeWrite::CheckoutMovingBranch {
             local: "behind".into(),
             start: "main".into(),
-            leaving: false,
+            leaving: None,
             agreed: None,
         })
         .expect("accepted")
@@ -538,7 +539,7 @@ async fn a_move_that_takes_nothing_off_the_branch_lands_on_it() {
         .submit(TreeWrite::CheckoutMovingBranch {
             local: "behind".into(),
             start: "main".into(),
-            leaving: false,
+            leaving: None,
             agreed: None,
         })
         .expect("accepted");

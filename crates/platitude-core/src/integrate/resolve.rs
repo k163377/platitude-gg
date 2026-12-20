@@ -7,6 +7,7 @@ use tokio_util::sync::CancellationToken;
 use crate::error::GitError;
 use crate::opstate::{self, OpState};
 use crate::process::{GitCommand, GitExecutor};
+use crate::report::{self, StopPress};
 
 /// How to leave an operation that stopped part-way.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,20 +130,20 @@ pub fn standing_commits(state: &OpState, git_dir: &Path) -> String {
         .join("\n")
 }
 
-/// The stop the exit card showed as one of its ways out was pressed: which
-/// operation stood, the commits it was told apart by and — where the card
-/// counted steps — the step it stood on. git's ways out name no stop, so the
-/// write holds to this one ([`Self::holds`]): the kind of operation, the
-/// commits a merge or a rebase was begun from and, of a rebase, the step. A
-/// cherry-pick or a revert is held to its kind alone: one standing on another
-/// commit — its sequence gone on to the next, or one begun anew — is not
-/// refused.
+/// The stop the screen showed as a press was made on it — a way out of the
+/// operation, or a move that puts it down first: which operation stood, the
+/// commits it was told apart by and — where steps are counted — the step it
+/// stood on. git's ways out name no stop, so the write holds to this one
+/// ([`Self::holds`]): the kind of operation, the commits a merge or a rebase
+/// was begun from and, of a rebase, the step. A cherry-pick or a revert is
+/// held to its kind alone: one standing on another commit — its sequence gone
+/// on to the next, or one begun anew — is not refused.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StopSeen {
-    /// `None` where the screen named none: such a press holds to nothing.
+    /// `None` where the screen named none.
     op: Option<InProgress>,
-    /// The step the card showed ([`crate::conflict::Progress::current`]); 0
-    /// where it counted none.
+    /// The step shown ([`crate::conflict::Progress::current`]); 0 where none
+    /// is counted.
     step: u32,
     /// The commits the operation was told apart by ([`standing_commits`]).
     commits: String,
@@ -161,34 +162,47 @@ impl StopSeen {
         }
     }
 
-    /// Refuses a way out where what stands now (`state`, with its commits and
-    /// the rebase's count under `git_dir`) is not the stop this saw: an
-    /// operation of another kind, or a merge or a rebase begun from other
-    /// commits ([`crate::report::stop_ended`]), or the rebase on another step
-    /// ([`crate::report::stop_moved`]). Nothing standing is no other stop:
-    /// there is nothing left to act on. Commits or a count that cannot be
-    /// read, or were not shown, tell nothing apart.
-    pub fn holds(&self, state: &OpState, git_dir: &Path) -> Result<(), GitError> {
-        let (Some(seen), Some(now)) = (self.op, InProgress::from_state(state)) else {
-            return Ok(());
+    /// Refuses `press` — a move's to `landing`, empty for the rest — where
+    /// what stands now (`state`, with its commits and the rebase's count under
+    /// `git_dir`) is not the stop this saw: an operation of another kind, or a
+    /// merge or a rebase begun from other commits ([`report::stop_ended`]), or
+    /// the rebase on another step ([`report::stop_moved`]). Nothing standing is
+    /// no other stop: there is nothing left to put down. Seen with none
+    /// standing, a move meets one it was not asked about
+    /// ([`report::move_while_standing`]), and a way out has none to hold to.
+    /// Commits or a count that cannot be read, or were not shown, tell nothing
+    /// apart.
+    pub fn holds(
+        &self,
+        press: StopPress,
+        landing: &str,
+        state: &OpState,
+        git_dir: &Path,
+    ) -> Result<(), GitError> {
+        let (seen, now) = match (self.op, InProgress::from_state(state)) {
+            (Some(seen), Some(now)) => (seen, now),
+            (None, Some(now)) if press == StopPress::Leave => {
+                return Err(report::move_while_standing(landing, now.command()));
+            }
+            _ => return Ok(()),
         };
-        // A cherry-pick's or a revert's commit is its stop's: with another
-        // one the operation the card showed may still stand, gone on to its
-        // next commit, and no report says that.
+        // A cherry-pick's or a revert's commit is its stop's: with another one
+        // the operation shown may still stand, gone on to its next commit, and
+        // no report says that.
         let commits = match now {
             InProgress::Merge | InProgress::Rebase => standing_commits(state, git_dir),
             InProgress::CherryPick | InProgress::Revert => String::new(),
         };
         let begun_anew = !self.commits.is_empty() && !commits.is_empty() && self.commits != commits;
         if seen != now || begun_anew {
-            return Err(crate::report::stop_ended(seen.command()));
+            return Err(report::stop_ended(press, landing, seen.command()));
         }
         if now != InProgress::Rebase || self.step == 0 {
             return Ok(());
         }
         match super::rebase_progress(git_dir) {
             Some(progress) if progress.current != self.step => {
-                Err(crate::report::stop_moved(seen.command()))
+                Err(report::stop_moved(press, landing, seen.command()))
             }
             _ => Ok(()),
         }

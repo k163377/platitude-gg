@@ -223,7 +223,8 @@ Item {
                                 "discard-locked", "conflicted-part", "tip-moved", "op-standing", "pre-rebase",
                                 "rewrite-unsigned", "rewrite-commit-hook", "rewrite-locked", "rewrite-untracked",
                                 "head-left", "head-moved", "branch-moved", "branch-gone", "tag-moved",
-                                "tag-gone", "stop-moved", "stop-ended", "pull-untracked",
+                                "tag-gone", "stop-moved", "stop-ended", "move-stop-moved", "move-stop-ended",
+                                "move-standing", "pull-untracked",
                                 "restore-remote-taken", "restore-worktree-gone"])
                 compare(Words.reportTone(kind), "danger", kind)
             compare(Words.reportTone(""), "danger", "a kind nobody spelled still says so in colour")
@@ -413,7 +414,8 @@ Item {
                 verify(!Words.reportDidNothing(kind), kind)
             for (const kind of ["pre-push", "update-rule", "delete-rule", "outdated", "commit-hook", "stage-locked",
                                 "rename", "stash-gone", "worktree-kept", "worktree-not-added", "carried-in-the-way",
-                                "across-merge", "head-left", "branch-moved", "stop-ended", "pull-untracked",
+                                "across-merge", "head-left", "branch-moved", "stop-ended", "move-stop-ended", "move-standing",
+                                "pull-untracked",
                                 "restore-remote-taken"])
                 verify(Words.reportDidNothing(kind), kind)
         }
@@ -449,6 +451,25 @@ Item {
                 compare(Words.writeReportedWhy("stop-ended", "", "", op), over, op)
             }
             compare(Words.writeReportedWhy("stop-moved", "", "", "rebase"), "The rebase is on another commit now.")
+        }
+
+        /// A move held to the stop its question showed says where it did not go, the branch behind its mark, over
+        /// what became of that stop — or, asked over conflicts alone, over the operation it found standing. No line
+        /// of these names the branch again.
+        function test_a_move_held_to_its_stop_says_where_it_did_not_go_and_what_stands() {
+            const cases = [["move-stop-ended", "cherry-pick", "The cherry-pick is no longer in progress."],
+                           ["move-stop-moved", "rebase", "The rebase is on another commit now."],
+                           ["move-standing", "rebase", "You are still rebasing. Finish it or put it down first."]]
+            const heading = "Did not switch to topic"
+            for (const [kind, op, why] of cases) {
+                compare(Words.writeReported(kind, "", "topic", [], op), heading, kind)
+                compare(Words.writeReportedWhy(kind, "", "topic", op), why, kind)
+                verify(Words.reportNamesRef(kind), kind)
+                compare(Words.reportMarks(kind, "", "topic", "branch", [], op).map(seat => seat.slice(0, 2)),
+                        [[heading.indexOf("topic"), "branch"]], kind)
+                compare(Words.reportWhyMarks(kind, "", "topic", op, "branch", []), [], kind)
+                compare(Words.rewriteRefusedWhy(kind), "", kind + ": not the plan's")
+            }
         }
 
         /// A write turned down over files needing Git LFS where git cannot run it (`ReportKind::NeedsLfs`): the

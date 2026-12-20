@@ -16,6 +16,7 @@ use super::super::ops_integrate::head;
 use super::super::page_reads::PageRead;
 use super::head::{Asked, Holds, head_stands};
 use super::*;
+use crate::report::StopPress;
 
 /// A write that moves history, or settles what moving it stopped on.
 pub enum HistoryWrite {
@@ -407,7 +408,7 @@ fn resolve(
         OperationKind::Resolve,
         task(move |exec, repo, cancel| async move {
             let state = opstate::detect_at(&repo.git_dir);
-            seen.holds(&state, &repo.git_dir)?;
+            seen.holds(StopPress::WayOut, "", &state, &repo.git_dir)?;
             let Some(op) = integrate::InProgress::from_state(&state) else {
                 return Ok(());
             };

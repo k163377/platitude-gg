@@ -5,7 +5,7 @@
 use super::super::*;
 use super::drain_inputs::{no_answer, reported, settle};
 use platitude_core::OperationKind as K;
-use platitude_core::RemoteWhy;
+use platitude_core::{RemoteWhy, StopPress};
 
 /// The report the last refusal brought (`refusals()`), as the page reads
 /// it into the bar.
@@ -93,6 +93,50 @@ fn a_far_side_refusal_is_named_by_what_was_asked_and_what_for() {
             );
             assert_eq!(report(&tab).kind, format!("{asked}-{}", why_word(why)));
         }
+    }
+}
+
+/// What was pressed on the stop and what became of it, as two words — the
+/// operation the line names beside them, and the branch a move's heading
+/// does. A `match`, so a press added to core stops the build here.
+#[test]
+fn a_press_on_a_stop_is_named_by_what_it_was_and_what_became_of_the_stop() {
+    use platitude_core::report;
+    let asked = |press: StopPress| match press {
+        StopPress::WayOut => ("", ""),
+        StopPress::Leave => ("move-", "topic"),
+    };
+    let mut cases = vec![(
+        report::move_while_standing("topic", "rebase"),
+        "move-standing".to_string(),
+        "topic",
+    )];
+    for press in [StopPress::WayOut, StopPress::Leave] {
+        let (asked, landing) = asked(press);
+        cases.push((
+            report::stop_moved(press, landing, "rebase"),
+            format!("{asked}stop-moved"),
+            landing,
+        ));
+        cases.push((
+            report::stop_ended(press, landing, "rebase"),
+            format!("{asked}stop-ended"),
+            landing,
+        ));
+    }
+    for (refused, named, name) in cases {
+        let mut tab = RepoTab::default();
+        settle(
+            &mut tab,
+            K::Checkout,
+            refused.to_string(),
+            refused.report().cloned(),
+        );
+        let report = report(&tab);
+        assert_eq!(
+            (report.kind, report.name.as_str(), report.fact.as_str()),
+            (named, name, "rebase")
+        );
     }
 }
 

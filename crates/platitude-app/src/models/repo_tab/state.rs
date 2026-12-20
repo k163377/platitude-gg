@@ -603,7 +603,10 @@ impl RepoTab {
         self.ask_session(
             gate,
             if leaving {
-                TreeWrite::CheckoutLeavingOperation { target }
+                TreeWrite::CheckoutLeavingOperation {
+                    target,
+                    stop: self.stop_seen(),
+                }
             } else {
                 TreeWrite::Checkout { target }
             },

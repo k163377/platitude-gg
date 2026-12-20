@@ -5,6 +5,7 @@
 use crate::support::session::{CaptureSink, opened, write_answer, write_result};
 use crate::support::{TestRepo, oid};
 use platitude_core::OperationKind;
+use platitude_core::integrate::StopSeen;
 use platitude_core::session::SessionEvent;
 use platitude_core::session::{StashWrite, TreeWrite};
 
@@ -669,6 +670,7 @@ async fn a_move_out_of_a_stopped_pick_puts_it_in_a_stash() {
             target: platitude_core::branch::CheckoutTarget::Branch {
                 name: "other".into(),
             },
+            stop: StopSeen::of("cherry-pick", 0, String::new()),
         })
         .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Checkout).await, None);
@@ -712,6 +714,7 @@ async fn a_move_out_of_a_stopped_rebase_puts_the_branch_back() {
             target: platitude_core::branch::CheckoutTarget::Branch {
                 name: "other".into(),
             },
+            stop: StopSeen::of("rebase", 1, String::new()),
         })
         .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Checkout).await, None);
@@ -748,6 +751,7 @@ async fn a_move_out_of_unmerged_files_stashes_them_with_no_operation_to_put_down
             target: platitude_core::branch::CheckoutTarget::Branch {
                 name: "other".into(),
             },
+            stop: StopSeen::default(),
         })
         .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Checkout).await, None);
@@ -771,6 +775,7 @@ async fn nothing_in_the_way_means_nothing_is_put_aside() {
             target: platitude_core::branch::CheckoutTarget::Branch {
                 name: "other".into(),
             },
+            stop: StopSeen::default(),
         })
         .expect("accepted");
     assert_eq!(write_result(&sink, OperationKind::Checkout).await, None);

@@ -116,16 +116,24 @@ pub enum TreeWrite {
     /// One write, so nothing can start the move mid-way and nobody can
     /// answer the question twice. Each command stands in the log on its own
     /// line (デザイン規約 §進行中の操作から出る).
-    CheckoutLeavingOperation { target: CheckoutTarget },
+    ///
+    /// `stop` is the operation the question showed as it was answered: where
+    /// another one stands by the write's turn, or that one stands elsewhere,
+    /// the move is refused with nothing touched ([`integrate::StopSeen`]).
+    CheckoutLeavingOperation {
+        target: CheckoutTarget,
+        stop: integrate::StopSeen,
+    },
     /// Moves a local branch onto `start` and lands on it. A branch that fell
     /// behind is a fast-forward and simply moves, and one that stands there
     /// is only landed on; one holding commits `start` does not stops with
     /// [`SessionEvent::MoveNeedsAsk`] and how many they are, nothing touched.
     ///
-    /// `leaving` is [`Self::CheckoutLeavingOperation`]'s agreement, spent
-    /// **after** the check: a move that has to ask leaves the operation
-    /// standing, so a reader who walks away from `Move <branch> to <remote branch>?` still has
-    /// their cherry-pick.
+    /// `leaving` is [`Self::CheckoutLeavingOperation`]'s agreement by its
+    /// stop, `None` where nothing was agreed to, and spent **after** the
+    /// check: a move that has to ask leaves the operation standing, so a
+    /// reader who walks away from `Move <branch> to <remote branch>?` still
+    /// has their cherry-pick.
     ///
     /// `agreed` is the answer to that question: the branch's tip and the
     /// commit it moves onto as the question showed them ([`MoveSeen`]),
@@ -146,7 +154,7 @@ pub enum TreeWrite {
     CheckoutMovingBranch {
         local: String,
         start: String,
-        leaving: bool,
+        leaving: Option<integrate::StopSeen>,
         agreed: Option<MoveSeen>,
     },
     /// Moves the current branch to `at`, carrying the index and the working
@@ -265,13 +273,12 @@ fn moving_to(local: &str) -> Footprint {
     ])
 }
 
-/// [`moving_to`] the branch `target` lands on.
-fn checking_out(target: &CheckoutTarget) -> Footprint {
-    let landed = match target {
+/// The branch a move to `target` lands on.
+fn landing_of(target: &CheckoutTarget) -> &str {
+    match target {
         CheckoutTarget::Branch { name } => name,
         CheckoutTarget::Create { local, .. } | CheckoutTarget::ForceCreate { local, .. } => local,
-    };
-    moving_to(landed)
+    }
 }
 
 impl TreeWrite {
@@ -362,8 +369,8 @@ impl TreeWrite {
                 options,
                 head,
             } => commit(s, message, options, head),
-            Self::Checkout { target } => checkout(s, target, false),
-            Self::CheckoutLeavingOperation { target } => checkout(s, target, true),
+            Self::Checkout { target } => checkout(s, target, None),
+            Self::CheckoutLeavingOperation { target, stop } => checkout(s, target, Some(stop)),
             Self::CheckoutMovingBranch {
                 local,
                 start,
@@ -441,16 +448,19 @@ fn commit(s: Arc<RepoSession>, message: String, options: CommitOptions, seen: He
     )
 }
 
-/// A move to `target`, putting the operation standing in the way down
-/// first where `leaving`.
-fn checkout(s: Arc<RepoSession>, target: CheckoutTarget, leaving: bool) -> Planned {
+/// A move to `target`, putting the stop `leaving` names down first.
+fn checkout(
+    s: Arc<RepoSession>,
+    target: CheckoutTarget,
+    leaving: Option<integrate::StopSeen>,
+) -> Planned {
     Planned::new(
         OperationKind::Checkout,
         AfterWrite::Graph,
-        checking_out(&target),
+        moving_to(landing_of(&target)),
         task(move |exec, repo, cancel| async move {
-            if leaving {
-                leave_operation(&exec, &repo, &cancel).await?;
+            if let Some(stop) = &leaving {
+                leave_operation(&exec, &repo, stop, landing_of(&target), &cancel).await?;
             }
             // Read after the operation is put down: what it had made so far
             // is no part of the log (`discards`).
@@ -499,7 +509,7 @@ fn checkout_moving_branch(
     session: Arc<RepoSession>,
     local: String,
     start: String,
-    leaving: bool,
+    leaving: Option<integrate::StopSeen>,
     agreed: Option<MoveSeen>,
 ) -> Planned {
     Planned::new(
@@ -544,8 +554,8 @@ fn checkout_moving_branch(
                     });
                     return Ok(());
                 }
-                if leaving {
-                    leave_operation(&exec, &repo, &cancel).await?;
+                if let Some(stop) = &leaving {
+                    leave_operation(&exec, &repo, stop, &local, &cancel).await?;
                 }
                 // Onto the commit weighed here: a fetch moving `start`
                 // meanwhile does not carry the branch past it. A branch

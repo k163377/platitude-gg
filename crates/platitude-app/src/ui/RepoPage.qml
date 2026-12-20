@@ -2492,7 +2492,8 @@ FocusScope {
     /// The mark a report's ref wears: the kind's where it says which — a tag's, a branch's —, else the tag where the
     /// repository holds a tag by that name, else the branch.
     function refMarkOf(kind, name) {
-        if (["branch-moved", "branch-gone", "head-left", "head-moved", "pull-untracked"].indexOf(kind) >= 0)
+        if (["branch-moved", "branch-gone", "head-left", "head-moved", "pull-untracked", "move-stop-moved",
+             "move-stop-ended", "move-standing"].indexOf(kind) >= 0)
             return "branch"
         return ["tag-elsewhere", "tag-moved", "tag-gone"].indexOf(kind) >= 0 || tagsModel.tagSides(name) !== ""
                ? "tag" : "branch"

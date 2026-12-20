@@ -35,6 +35,7 @@ use platitude_core::branch::{CheckoutTarget, ResetMode};
 use platitude_core::commit::CommitOptions;
 use platitude_core::conflict::Side;
 use platitude_core::footprint::{Footprint, HeadThere, Reliance, Scope};
+use platitude_core::integrate::StopSeen;
 use platitude_core::remote::{PushForce, PushSpec};
 use platitude_core::session::{
     ElsewhereWrite, FarTagWrite, HistoryWrite, NameWrite, RemoteWrite, SessionEvent, StashWrite,
@@ -610,7 +611,7 @@ witnessed! {
         }, |_| TreeWrite::CheckoutMovingBranch {
             local: "topic".into(),
             start: "origin/topic".into(),
-            leaving: false,
+            leaving: None,
             agreed: None,
         };
         commit: Write::Tree(TreeWrite::Commit { .. }) => staged, |scene| TreeWrite::Commit {
@@ -860,6 +861,7 @@ witnessed! {
                 target: CheckoutTarget::Branch {
                     name: "side".into(),
                 },
+                stop: StopSeen::of("merge", 0, String::new()),
             };
         /// A branch put on a start and switched to in one `switch -C` — how the
         /// branch HEAD stands on is moved (`checkout_moving_branch` lands any

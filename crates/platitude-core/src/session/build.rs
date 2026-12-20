@@ -3,6 +3,7 @@
 
 use super::stash_round::{pop_back_after_failure, pop_back_split_first, stash_everything};
 use super::*;
+use crate::report::StopPress;
 
 /// Everything one `git rebase --interactive` needs, so the carry's two
 /// attempts are the same command, tip check included ([`Replay::run`]).
@@ -348,12 +349,19 @@ pub(super) fn standing_name(state: &OpState) -> &'static str {
 /// With nothing standing, an unmerged index alone (what the exit card's
 /// `--quit` row leaves) is cleared by the same two steps. A clean tree
 /// stashes nothing (exit 0), so no entry is left behind.
+///
+/// Held to the stop the question showed (`seen`) ahead of the move to
+/// `landing` ([`integrate::StopSeen::holds`]). What stands is read with no
+/// process, so the read is the last thing before git.
 pub(super) async fn leave_operation(
     executor: &GitExecutor,
     repo: &RepoInfo,
+    seen: &integrate::StopSeen,
+    landing: &str,
     cancel: &CancellationToken,
 ) -> Result<(), GitError> {
-    let state = opstate::detect(executor, &repo.workdir, cancel).await?;
+    let state = opstate::detect_at(&repo.git_dir);
+    seen.holds(StopPress::Leave, landing, &state, &repo.git_dir)?;
     let standing = integrate::InProgress::from_state(&state);
     if standing == Some(integrate::InProgress::Rebase) {
         return integrate::resolve(

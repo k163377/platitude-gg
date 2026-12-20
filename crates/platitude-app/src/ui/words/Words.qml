@@ -742,6 +742,12 @@ QtObject {
         // card showed.
         case "stop-moved":
         case "stop-ended": return Words.stopUntouched(fact)
+        // A move that puts a stopped operation down first, held to the stop its question showed
+        // (`StopPress::Leave`), or turned down over one it was not asked about (`ReportKind::MoveWhileStanding`):
+        // where it did not go, as any switch pressed for nothing says it. `name` is the branch.
+        case "move-stop-moved":
+        case "move-stop-ended":
+        case "move-standing": return Words.notSwitched(name)
         // Turned down before git ran: the heading any failure of the gesture has, the line says why.
         case "pull-untracked": return Words.writeFailed("pull")
         case "restore-remote-taken":
@@ -1022,13 +1028,15 @@ QtObject {
         case "branch-gone":
         case "tag-gone":
             return qsTr("%1 is already gone.").arg(name)
-        // A way out of a stopped rebase pressed on a step the rebase has left (`ReportKind::StopMoved`): the card
-        // showed the commit it was stopped on, and it stands on another.
+        // A press on a stopped rebase, on a step the rebase has left (`ReportKind::StopMoved`): it was made on the
+        // commit the rebase stood on, which stands on another.
         case "stop-moved":
+        case "move-stop-moved":
             return qsTr("The rebase is on another commit now.")
-        // The operation the card showed is over, and another stands (`ReportKind::StopEnded`), in git's own word
-        // for one standing (`no cherry-pick or revert in progress`). `fact` is the one the card showed.
+        // The operation the press was made on is over (`ReportKind::StopEnded`), in git's own word for one standing
+        // (`no cherry-pick or revert in progress`). `fact` is that operation.
         case "stop-ended":
+        case "move-stop-ended":
             switch (fact) {
             case "merge": return qsTr("The merge is no longer in progress.")
             case "cherry-pick": return qsTr("The cherry-pick is no longer in progress.")
@@ -1212,6 +1220,9 @@ QtObject {
         // Turned down here before git ran (`worktrees::move_to`): git moves a worktree into a folder already there.
         case "worktree-rename-taken":
             return qsTr("Something is already there.")
+        // An operation found standing that the move was not asked about (`ReportKind::MoveWhileStanding`), in the
+        // words a rewrite that found one says it in.
+        case "move-standing": return Words.rewriteRefusedWhy("op-standing", fact)
         // The rewrite refusals live in `rewriteRefusedWhy`, which the plan's door reads too. Delegated whole: a
         // second copy of that list gets a new refusal on one side only.
         default: return Words.rewriteRefusedWhy(kind, fact)
@@ -1688,12 +1699,13 @@ QtObject {
                                  "source": seated[fetchers.length + 1]
                              })), seats)
     }
-    /// The heading of the bar a switch or move pressed while something under way holds it brings down
-    /// (`RepoPage.pressHeld`) — turned down here, before git is run (デザイン規約 §答えの要らない報せ「断ったのがこちら自身
-    /// なら」); `otherCommandRunning` says why under it.
+    /// The heading of the bar a switch or move turned down here, before git is run, brings down (デザイン規約
+    /// §答えの要らない報せ「断ったのがこちら自身なら」): pressed while something under way holds it (`RepoPage.pressHeld`,
+    /// `otherCommandRunning` under it), or its turn come on another stop than its question showed (`writeReported`).
     function notSwitched(name) {
         //: A press that moves to a branch or remote branch (a double-click, a switch row, a chip) turned down while
-        //: another command runs; %1 is what was pressed.
+        //: another command runs, or over a stopped operation that is not the one it was asked about; %1 is what was
+        //: pressed, or the branch it was to land on.
         return qsTr("Did not switch to %1").arg(name)
     }
     /// The heading of the bar the rename gesture brings down where it opens no box — on a remote branch with no
@@ -1716,12 +1728,13 @@ QtObject {
     }
     /// Whether a report's lines name a branch or a tag (`writeReported`, `writeReportedWhy`): the far side's
     /// refusals, the pushes, the renames, a delete held to what its row showed, a write held to the branch it was
-    /// pressed on, a pull of a branch that tracks nothing.
+    /// pressed on, a pull of a branch that tracks nothing, a move held to the stop it leaves.
     function reportNamesRef(kind) {
         return kind.startsWith("delete-") || kind.startsWith("update-")
                || ["pre-push", "outdated", "moved", "tag-elsewhere", "pre-push-delete", "moved-delete", "rename",
                    "rename-locked", "branch-moved", "branch-gone", "tag-moved", "tag-gone", "head-left",
-                   "head-moved", "pull-untracked"].indexOf(kind) >= 0
+                   "head-moved", "pull-untracked", "move-stop-moved", "move-stop-ended",
+                   "move-standing"].indexOf(kind) >= 0
     }
     /// Words as markup reads them. Rich text folds runs of spaces and newlines the way HTML does, so all but the last
     /// space of a run is pinned and a newline becomes `<br>`. Pin only those: `NoticeLine` wraps, and a sentence

@@ -328,14 +328,19 @@ pub enum ReportKind {
     TagMoved,
     /// [`Self::BranchGone`] of a tag.
     TagGone,
-    /// A way out of a stopped rebase pressed on a step the rebase has left
-    /// by the write's turn (`HistoryWrite::Resolve`): `--skip` drops
-    /// whichever commit it stands on, so it is refused with nothing
-    /// touched. `fact` is the operation the card showed, as git spells it.
-    StopMoved,
-    /// [`Self::StopMoved`] where another operation stands than the one the
-    /// card showed, which has ended: `--abort` undoes whichever stands.
-    StopEnded,
+    /// A press made on a stopped rebase, on a step the rebase has left by the
+    /// write's turn (`integrate::StopSeen`): `--skip` drops whichever commit
+    /// it stands on, so it is refused with nothing touched. `fact` is the
+    /// operation the press was made on, as git spells it.
+    StopMoved(StopPress),
+    /// [`Self::StopMoved`] where the operation the press was made on has
+    /// ended: `--abort` undoes whichever stands by then.
+    StopEnded(StopPress),
+    /// A move asked about over paths left unmerged, with no operation
+    /// standing, that met one by its turn: putting it down was never asked,
+    /// so it is refused with nothing touched. `name` is the branch the move
+    /// was to land on, `fact` the operation found, as git spells it.
+    MoveWhileStanding,
     /// A write that meets files needing Git LFS where git cannot run it,
     /// its filter required, refused with nothing touched: a `reset --hard`
     /// that would throw a tracked one's changes away uncopied, or that
@@ -386,6 +391,17 @@ pub enum ReportKind {
     /// guessing would turn down rewrites git takes
     /// (`a_reword_whose_commit_let_go_of_an_untracked_file_goes_through`).
     RewriteUntrackedInTheWay,
+}
+
+/// What was pressed on a stopped operation ([`ReportKind::StopEnded`]): what
+/// the heading says did not happen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StopPress {
+    /// One of the operation's ways out, on the exit card.
+    WayOut,
+    /// A move to another branch, which puts the operation down first. The
+    /// report's `name` is the branch it was to land on.
+    Leave,
 }
 
 /// What the far side said no for, as far as its answer tells — the reason
@@ -447,8 +463,9 @@ pub struct WriteReport {
     /// ([`ReportKind::WorktreeBranchLeft`]), the operation a rewrite found
     /// standing ([`ReportKind::RewriteWhileStanding`]), what a write held to
     /// HEAD was asked to do ([`ReportKind::HeadLeft`]), the stopped
-    /// operation a way out was pressed on ([`ReportKind::StopMoved`]). Empty
-    /// for the rest.
+    /// operation a press was made on ([`ReportKind::StopMoved`]), the one a
+    /// move found standing ([`ReportKind::MoveWhileStanding`]). Empty for the
+    /// rest.
     ///
     /// Never git's or anybody's message: the sentence is the screen's
     /// (`Words.writeReportedWhy`, rules-refs/app-ui.md「Rust に文言を置かない」),
@@ -1133,25 +1150,34 @@ pub fn restore_worktree_gone(path: &str) -> crate::error::GitError {
     )
 }
 
-/// A way out of the stopped rebase the exit card showed — `op`, as git
-/// spells it — which stands on another step by now
-/// ([`ReportKind::StopMoved`]).
+/// A press made on the stopped rebase — `op`, as git spells it — which
+/// stands on another step by now ([`ReportKind::StopMoved`]); `landing` is
+/// the branch a move was to land on, empty for the rest.
 #[must_use]
-pub fn stop_moved(op: &str) -> crate::error::GitError {
+pub fn stop_moved(press: StopPress, landing: &str, op: &str) -> crate::error::GitError {
     withheld(
-        WriteReport::local(ReportKind::StopMoved).with_fact(op),
-        format!("the {op} stands on another step than its card showed; nothing was done to it"),
+        WriteReport::about(ReportKind::StopMoved(press), landing).with_fact(op),
+        format!("the {op} stands on another step than the press was made on; nothing was done"),
     )
 }
 
-/// A way out of the stopped operation the exit card showed — `op`, as git
-/// spells it —, where another operation stands by now
+/// [`stop_moved`] where the operation the press was made on has ended
 /// ([`ReportKind::StopEnded`]).
 #[must_use]
-pub fn stop_ended(op: &str) -> crate::error::GitError {
+pub fn stop_ended(press: StopPress, landing: &str, op: &str) -> crate::error::GitError {
     withheld(
-        WriteReport::local(ReportKind::StopEnded).with_fact(op),
-        format!("the {op} its card showed has ended; nothing was done"),
+        WriteReport::about(ReportKind::StopEnded(press), landing).with_fact(op),
+        format!("the {op} the press was made on has ended; nothing was done"),
+    )
+}
+
+/// A move to `landing` asked about with no operation standing, which found
+/// `op` — as git spells it — in its way ([`ReportKind::MoveWhileStanding`]).
+#[must_use]
+pub fn move_while_standing(landing: &str, op: &str) -> crate::error::GitError {
+    withheld(
+        WriteReport::about(ReportKind::MoveWhileStanding, landing).with_fact(op),
+        format!("a {op} is in progress here that the move was not asked about; nothing was done"),
     )
 }
 

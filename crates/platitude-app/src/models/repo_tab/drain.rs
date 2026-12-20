@@ -1,8 +1,8 @@
 //! One tab's feed, drained into the properties QML reads.
 
 use super::*;
-use platitude_core::RemoteWhy;
 use platitude_core::discards::Restored;
+use platitude_core::{RemoteWhy, StopPress};
 
 impl RepoTab {
     pub(super) fn drain(&mut self) {
@@ -719,8 +719,9 @@ impl Reported {
 
 /// The word the page picks a report's two lines by (`Words.writeReported`,
 /// `Words.writeReportedWhy`). A far-side refusal is two words, what was
-/// asked and what for (`update-rule`): the heading turns on the first, the
-/// line under it on the second.
+/// asked and what for (`update-rule`), as is a press on a stopped operation
+/// (`move-stop-ended`): the heading turns on the first, the line under it on
+/// the second.
 fn report_word(kind: ReportKind) -> String {
     let word = match kind {
         ReportKind::RemoteDelete(why) => return format!("delete-{}", remote_why_word(why)),
@@ -791,8 +792,9 @@ fn report_word(kind: ReportKind) -> String {
         ReportKind::BranchGone => "branch-gone",
         ReportKind::TagMoved => "tag-moved",
         ReportKind::TagGone => "tag-gone",
-        ReportKind::StopMoved => "stop-moved",
-        ReportKind::StopEnded => "stop-ended",
+        ReportKind::StopMoved(press) => return format!("{}stop-moved", stop_press_word(press)),
+        ReportKind::StopEnded(press) => return format!("{}stop-ended", stop_press_word(press)),
+        ReportKind::MoveWhileStanding => "move-standing",
         ReportKind::NeedsLfs => "needs-lfs",
         ReportKind::CopyRefused => "copy-refused",
         ReportKind::PullUntracked => "pull-untracked",
@@ -818,6 +820,15 @@ fn remote_why_word(why: RemoteWhy) -> &'static str {
         RemoteWhy::Shallow => "shallow",
         RemoteWhy::Locked => "locked",
         RemoteWhy::Other => "refused",
+    }
+}
+
+/// What a press on a stopped operation was, in front of what became of the
+/// stop; nothing in front for a way out.
+fn stop_press_word(press: StopPress) -> &'static str {
+    match press {
+        StopPress::WayOut => "",
+        StopPress::Leave => "move-",
     }
 }
 

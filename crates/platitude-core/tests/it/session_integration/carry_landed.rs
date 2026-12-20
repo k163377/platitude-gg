@@ -240,7 +240,7 @@ async fn a_refused_move_of_the_branch_head_is_on_is_no_landing() {
             .submit(TreeWrite::CheckoutMovingBranch {
                 local: "main".into(),
                 start: "origin/main".into(),
-                leaving: false,
+                leaving: None,
                 agreed: Some(MoveSeen { tip, onto }),
             })
             .expect("accepted")
@@ -348,7 +348,7 @@ async fn a_branch_moved_and_landed_on_says_what_it_took_whatever_fails_behind_it
             .submit(TreeWrite::CheckoutMovingBranch {
                 local: "other".into(),
                 start: "main".into(),
-                leaving: false,
+                leaving: None,
                 agreed: Some(MoveSeen { tip, onto }),
             })
             .expect("accepted")

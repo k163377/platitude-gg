@@ -1,6 +1,6 @@
 //! A write holds to what its press showed: the commit a name's row stood on
-//! (`writes::held`), where HEAD was (`HeadSeen`), the stop the exit card
-//! named (`integrate::StopSeen`). What changed between the press and the
+//! (`writes::held`), where HEAD was (`HeadSeen`), the stopped operation it
+//! was made on (`integrate::StopSeen`). What changed between the press and the
 //! write's turn — from outside the window, or by a write queued ahead — has
 //! the write refused before git runs anything, never act on what the name
 //! holds by then. A pull is the one that follows instead: git can be handed
@@ -13,9 +13,10 @@ use crate::support::remote::{
 use crate::support::session::{CaptureSink, TestSession, opened, write_answer};
 use crate::support::wait::bounded;
 use crate::support::{TestRepo, oid};
+use platitude_core::branch::CheckoutTarget;
 use platitude_core::commit::CommitOptions;
 use platitude_core::integrate::{Continuation, InProgress, StopSeen};
-use platitude_core::report::ReportKind;
+use platitude_core::report::{ReportKind, StopPress};
 use platitude_core::session::{
     FarTagWrite, HistoryWrite, NameWrite, RemoteWrite, SessionEvent, TreeWrite,
 };
@@ -635,8 +636,8 @@ async fn a_pull_pressed_on_no_branch_is_refused_once_head_is_on_one() {
     session.close_and_wait().await;
 }
 
-/// The stop as the exit card shows it: what the newest status says stands,
-/// read now.
+/// The stop as the screen shows it: what the newest status says stands, read
+/// now.
 async fn stop_shown(sink: &CaptureSink, session: &TestSession) -> StopSeen {
     session.refresh_status();
     bounded("the status read", session.wait_for_snapshot_reads()).await;
@@ -705,7 +706,7 @@ async fn a_skip_pressed_on_a_step_the_rebase_has_left_drops_nothing() {
     let id = session.submit(skip(first)).expect("accepted").id;
     assert_eq!(
         refused_as(&sink, id).await,
-        said(ReportKind::StopMoved, "", "rebase")
+        said(ReportKind::StopMoved(StopPress::WayOut), "", "rebase")
     );
     assert_eq!(rebase_step(&repo), "2", "the second stop still stands");
 
@@ -740,7 +741,7 @@ async fn an_abort_pressed_on_a_stop_that_ended_undoes_no_other() {
     let id = session.submit(abort()).expect("accepted").id;
     assert_eq!(
         refused_as(&sink, id).await,
-        said(ReportKind::StopEnded, "", "merge"),
+        said(ReportKind::StopEnded(StopPress::WayOut), "", "merge"),
         "the merge its card showed is what ended"
     );
     assert!(repo.path.join(".git/CHERRY_PICK_HEAD").exists());
@@ -764,7 +765,10 @@ async fn an_abort_pressed_on_a_pick_gone_on_is_not_told_it_ended() {
         .expect("accepted")
         .id;
     let refused = refused_as(&sink, id).await;
-    assert_ne!(refused.map(|(kind, ..)| kind), Some(ReportKind::StopEnded));
+    assert_ne!(
+        refused.map(|(kind, ..)| kind),
+        Some(ReportKind::StopEnded(StopPress::WayOut))
+    );
     session.close_and_wait().await;
 }
 
@@ -804,7 +808,7 @@ async fn an_abort_undoes_only_what_its_card_showed(op: &str, begun: [(&str, &[&s
     let id = session.submit(abort(shown)).expect("accepted").id;
     assert_eq!(
         refused_as(&sink, id).await,
-        said(ReportKind::StopEnded, "", op),
+        said(ReportKind::StopEnded(StopPress::WayOut), "", op),
         "{line:?} on {branch}, then {next_line:?} on {next_branch}"
     );
     assert_eq!(
@@ -845,4 +849,132 @@ async fn an_abort_pressed_on_a_rebase_undoes_no_other_rebase() {
     ] {
         an_abort_undoes_only_what_its_card_showed("rebase", pair).await;
     }
+}
+
+/// The two writes a question over a standing operation sends, moving to
+/// `landing` — a branch moved onto a start first, and one switched to —,
+/// each as answered on `stop`. The second lands last.
+fn leaving_for(landing: &str, stop: &StopSeen) -> [TreeWrite; 2] {
+    [
+        TreeWrite::CheckoutMovingBranch {
+            local: landing.into(),
+            start: landing.into(),
+            leaving: Some(stop.clone()),
+            agreed: None,
+        },
+        TreeWrite::CheckoutLeavingOperation {
+            target: CheckoutTarget::Branch {
+                name: landing.into(),
+            },
+            stop: stop.clone(),
+        },
+    ]
+}
+
+/// The question of a move shown over `repo` as it stands, `outside` done in
+/// a terminal before its answer's turn: the move to `landing` is refused as
+/// `refusal` and puts nothing down. Answered on what stands then, it lands.
+async fn a_move_leaves_only_the_stop_it_was_asked_on(
+    mut repo: TestRepo,
+    landing: &str,
+    outside: impl FnOnce(&mut TestRepo),
+    refusal: Option<Said>,
+) {
+    let (sink, session) = opened(&repo).await;
+    let shown = stop_shown(&sink, &session).await;
+    outside(&mut repo);
+    let stands = |repo: &mut TestRepo| {
+        (
+            rebase_step(repo),
+            repo.git(&["status", "--porcelain=v2", "--branch"]),
+        )
+    };
+    let before = stands(&mut repo);
+    assert_ne!(before.0, "", "a rebase stands");
+    for write in leaving_for(landing, &shown) {
+        let id = session.submit(write).expect("accepted").id;
+        assert_eq!(refused_as(&sink, id).await, refusal, "{shown:?}");
+        assert_eq!(stands(&mut repo), before, "nothing was put down");
+    }
+
+    let shown = stop_shown(&sink, &session).await;
+    let [_, switch] = leaving_for(landing, &shown);
+    let id = session.submit(switch).expect("accepted").id;
+    assert_eq!(write_answer(&sink, id).await, None);
+    assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]), landing);
+    assert_eq!(rebase_step(&repo), "");
+    session.close_and_wait().await;
+}
+
+/// Putting a rebase down aborts it: one begun since the question was shown,
+/// over the operation it named, is not the question's to undo.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_aborts_no_rebase_its_question_did_not_show() {
+    let rebase_topic = |repo: &mut TestRepo| {
+        repo.git(&["switch", "-q", "topic"]);
+        repo.git_expect_failure(&["rebase", "main"]);
+    };
+    let ended = |op| said(ReportKind::StopEnded(StopPress::Leave), "other", op);
+
+    let mut picking = four_branches_over_one_line();
+    picking.git_expect_failure(&["cherry-pick", "side"]);
+    a_move_leaves_only_the_stop_it_was_asked_on(
+        picking,
+        "other",
+        |repo| {
+            repo.git(&["cherry-pick", "--abort"]);
+            rebase_topic(repo);
+        },
+        ended("cherry-pick"),
+    )
+    .await;
+
+    let mut rebasing = four_branches_over_one_line();
+    rebasing.git(&["switch", "-q", "side"]);
+    rebasing.git_expect_failure(&["rebase", "main"]);
+    a_move_leaves_only_the_stop_it_was_asked_on(
+        rebasing,
+        "other",
+        |repo| {
+            repo.git(&["rebase", "--abort"]);
+            rebase_topic(repo);
+        },
+        ended("rebase"),
+    )
+    .await;
+}
+
+/// A rebase carried on since the question was shown has made more than the
+/// question said it would undo.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_aborts_no_rebase_gone_on_from_the_step_its_question_showed() {
+    a_move_leaves_only_the_stop_it_was_asked_on(
+        rebase_stopped_on_the_first_of_two(),
+        "main",
+        |repo| {
+            repo.git_expect_failure(&["rebase", "--skip"]);
+        },
+        said(ReportKind::StopMoved(StopPress::Leave), "main", "rebase"),
+    )
+    .await;
+}
+
+/// Asked over unmerged paths alone, the move agreed to a stash: an operation
+/// standing by its turn was never asked about.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_asked_over_conflicts_alone_puts_no_operation_down() {
+    let mut conflicted = four_branches_over_one_line();
+    conflicted.git_expect_failure(&["cherry-pick", "side"]);
+    conflicted.git(&["cherry-pick", "--quit"]);
+    a_move_leaves_only_the_stop_it_was_asked_on(
+        conflicted,
+        "other",
+        |repo| {
+            repo.git(&["reset", "-q", "--hard"]);
+            repo.git(&["switch", "-q", "topic"]);
+            repo.git_expect_failure(&["rebase", "main"]);
+        },
+        said(ReportKind::MoveWhileStanding, "other", "rebase"),
+    )
+    .await;
 }

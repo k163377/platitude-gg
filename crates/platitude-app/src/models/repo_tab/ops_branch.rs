@@ -14,6 +14,7 @@ impl RepoTab {
         agreed: Option<platitude_core::session::MoveSeen>,
     ) -> bool {
         let lands = super::holds::lands_of(&start);
+        let leaving = leaving.then(|| self.stop_seen());
         let gate = Gate::Door(Door::SwitchRemote {
             lands: lands.as_ref(),
             local: &local,
