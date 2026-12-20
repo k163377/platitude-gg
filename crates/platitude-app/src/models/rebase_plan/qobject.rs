@@ -129,7 +129,7 @@ impl RebasePlanModel {
     /// The verb menu on row `row` (`RebasePlanPane`), asked as it opens and
     /// frozen while it stands (デザイン規約 §メニュー): [`Self::step_answer`].
     #[qslot]
-    fn step_menu(&mut self, row: i32) -> One<MenuAnswer> {
+    fn step_menu(&self, row: i32) -> One<MenuAnswer> {
         One::new(self.step_answer(row))
     }
 
@@ -201,7 +201,7 @@ impl RebasePlanModel {
     ///
     /// A linear walk: no index survives a reorder ([`Self::move_step`]).
     #[qslot]
-    fn row_of(&mut self, oid_hex: String) -> i32 {
+    fn row_of(&self, oid_hex: String) -> i32 {
         self.steps
             .iter()
             .position(|step| step.oid_hex == oid_hex)
