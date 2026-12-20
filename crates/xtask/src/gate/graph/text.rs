@@ -6,10 +6,10 @@ pub(super) fn is_ident(c: char) -> bool {
 }
 
 /// `text` without its comments (`//` to end of line, nested `/* */`) and
-/// without the insides of its string literals (`"…"`, `r"…"`, `r#"…"#`),
-/// so that neither reads as a path. The quotes and newlines stay, so
-/// lines and spans still line up. Paths in strings are read off the raw
-/// text ([`super::literals::literal_paths`]).
+/// without the insides of its literals (`"…"`, `r"…"`, `r#"…"#`, `'…'`),
+/// so that none reads as a path or as a bracket of the code's. The quotes
+/// and newlines stay, so lines still line up. Paths in strings are read
+/// off the raw text ([`super::literals::literal_paths`]).
 pub(super) fn strip_comments(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let bytes = text.as_bytes();
@@ -39,10 +39,10 @@ pub(super) fn strip_comments(text: &str) -> String {
                 i += 1;
             }
         } else if bytes[i] == b'\'' {
-            // A char literal ('x', '\n', '"') is skipped whole so its quote
-            // cannot open a string; a lifetime tick is copied as it is.
+            // A char literal ('x', '\n', '"') is passed whole so its quote
+            // cannot open a string; a lifetime tick stands as it is.
             let end = char_literal_end(bytes, i);
-            out.push_str(&text[i..end]);
+            out.push_str(if end > i + 1 { "''" } else { "'" });
             i = end;
         } else if let Some((body_start, end, hashes)) = string_literal(bytes, i) {
             out.push_str(&text[i..body_start]);
@@ -68,8 +68,9 @@ pub(super) fn strip_comments(text: &str) -> String {
 fn char_literal_end(bytes: &[u8], at: usize) -> usize {
     let rest = &bytes[at + 1..];
     let body = if rest.first() == Some(&b'\\') {
-        // '\n', '\'', '\\', '\u{…}': everything up to the closing tick.
-        rest.iter().skip(1).position(|b| *b == b'\'').map(|p| p + 2)
+        // '\n', '\'', '\\', '\u{…}': everything up to the closing tick,
+        // which the escaped character is not.
+        rest.iter().skip(2).position(|b| *b == b'\'').map(|p| p + 3)
     } else {
         let c = std::str::from_utf8(rest)
             .ok()
@@ -241,5 +242,18 @@ mod tests {
             "{code}"
         );
         assert_eq!(code.lines().count(), 7, "{code}");
+    }
+
+    /// What a literal holds is no bracket of the code around it, whatever
+    /// it escapes.
+    #[test]
+    fn a_char_literals_own_mark_is_not_the_codes() {
+        let code = strip_comments(
+            "fn f<'a>(c: char) -> &'a [char] { &['{', '\\'', '\\\\', '\\u{7d}','\"', '}'] }\n",
+        );
+        assert_eq!(
+            code,
+            "fn f<'a>(c: char) -> &'a [char] { &['', '', '', '','', ''] }\n"
+        );
     }
 }
