@@ -235,9 +235,13 @@ Item {
                 return
             }
             if (op.at("left")) {
+                // A push is paced elsewhere, and takes the slot it shares with the background reads — the only one in a
+                // pool of four (`process::Limits::of`) — so under the delete this session's reads of the other
+                // worktrees wait for the push the run holds: the page owes them (`readings`) until it is let go.
+                const owedLater = op.deletes ? ["readings"] : []
                 if (!Awaited.all("write_left_away", {
                     "stood": WorktreeStand.arrived(page, op.witnessed("away")),
-                    "page": page !== null && PageSettled.settled(page) }))
+                    "page": page !== null && PageSettled.missing(page).every(read => owedLater.includes(read)) }))
                     return
                 if (!op.deletes) {
                     op.input("returned", () => {
